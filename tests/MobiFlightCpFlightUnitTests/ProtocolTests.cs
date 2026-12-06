@@ -1,0 +1,290 @@
+using MobiFlightCpFlight.Tests;
+using MobiFlightCpFlight.Protocol;
+
+namespace MobiFlightCpFlight.Protocol.Tests
+{
+    [TestClass]
+    public class ProtocolTests
+    {
+        #region Parse
+
+        [TestMethod]
+        public void Parse_ShouldReturnHello_WhenMessageIsKCPF()
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse("KCPF");
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Hello, message.Kind);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldSplitModelAndFirmware_WhenMessageIsModelLine()
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse("CPMCP737EL116");
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Model, message.Kind);
+            Assert.AreEqual("MCP737EL", message.Payload);
+            Assert.AreEqual("116", message.Firmware);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldReturnSerialPayload_WhenMessageIsChiave()
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse("CHIAVE0000000");
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Serial, message.Kind);
+            Assert.AreEqual("0000000", message.Payload);
+        }
+
+        [TestMethod]
+        [DataRow("MOD485", "")]
+        [DataRow("MOD485EFI1EFI2", "EFI1EFI2")]
+        public void Parse_ShouldReturnManifestWithModuleList_WhenMessageIsMod485(string line, string modules)
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse(line);
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Manifest, message.Kind);
+            Assert.AreEqual(modules, message.Payload);
+        }
+
+        [TestMethod]
+        [DataRow("K038", 38)]
+        [DataRow("K010", 10)]
+        [DataRow("K121", 121)]
+        public void Parse_ShouldReturnKeyId_WhenMessageIsKey(string line, int id)
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse(line);
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Key, message.Kind);
+            Assert.AreEqual(id, message.Id);
+        }
+
+        [TestMethod]
+        [DataRow("V03 090", 3, "090")]
+        [DataRow("V02 .78", 2, ".78")]
+        [DataRow("V05+1500", 5, "+1500")]
+        [DataRow("V0412300", 4, "12300")]
+        public void Parse_ShouldReturnDisplayValue_WhenMessageIsKnobReport(string line, int index, string payload)
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse(line);
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.DisplayValue, message.Kind);
+            Assert.AreEqual(index, message.Id);
+            Assert.AreEqual(payload, message.Payload);
+        }
+
+        [TestMethod]
+        [DataRow("")]
+        [DataRow("   ")]
+        [DataRow("garbage")]
+        [DataRow("K0")]
+        public void Parse_ShouldReturnUnknown_WhenMessageIsNotRecognised(string line)
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse(line);
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Unknown, message.Kind);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldNotThrow_WhenMessageIsNull()
+        {
+            // Arrange
+            // Act
+            var message = Mcp737elProtocol.Parse(null);
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Unknown, message.Kind);
+        }
+
+        #endregion
+
+        #region TryParseDisplayValue
+
+        [TestMethod]
+        [DataRow(3, "090", 90.0)]
+        [DataRow(2, ".78", 0.78)]
+        [DataRow(2, "250", 250.0)]
+        [DataRow(5, "+1500", 1500.0)]
+        [DataRow(5, "-0050", -50.0)]
+        [DataRow(4, "12300", 12300.0)]
+        public void TryParseDisplayValue_ShouldReturnValue_WhenPayloadIsNumeric(int index, string payload, double expected)
+        {
+            // Arrange
+            // Act
+            var parsed = Mcp737elProtocol.TryParseDisplayValue(index, payload, out double value);
+
+            // Assert
+            Assert.IsTrue(parsed);
+            Assert.AreEqual(expected, value, 0.0001);
+        }
+
+        [TestMethod]
+        [DataRow(3, "")]
+        [DataRow(3, "abc")]
+        [DataRow(2, ".xx")]
+        public void TryParseDisplayValue_ShouldReturnFalse_WhenPayloadIsNotNumeric(int index, string payload)
+        {
+            // Arrange
+            // Act
+            var parsed = Mcp737elProtocol.TryParseDisplayValue(index, payload, out _);
+
+            // Assert
+            Assert.IsFalse(parsed);
+        }
+
+        #endregion
+
+        #region Commands
+
+        [TestMethod]
+        public void Led_ShouldUseTwoDigitActionAndComponent_WhenBuildingCommand()
+        {
+            // Arrange
+            // Act
+            var on = Mcp737elProtocol.Led(CpFlightLedAction.On, 21);
+            var off = Mcp737elProtocol.Led(CpFlightLedAction.Off, 21);
+            var battery = Mcp737elProtocol.Led(CpFlightLedAction.Off, Mcp737elProtocol.BatteryLed);
+
+            // Assert
+            Assert.AreEqual("L0121", on);
+            Assert.AreEqual("L1121", off);
+            Assert.AreEqual("L1195", battery);
+        }
+
+        [TestMethod]
+        public void ControlToWire_ShouldAppendNul_WhenSendingQ001()
+        {
+            // Arrange
+            // Act
+            var wire = Mcp737elProtocol.ControlToWire(Mcp737elProtocol.QueryCommand);
+
+            // Assert
+            CollectionAssert.AreEqual(new byte[] { (byte)'Q', (byte)'0', (byte)'0', (byte)'1', 0 }, wire);
+        }
+
+        [TestMethod]
+        public void CommandToWire_ShouldNotAppendTerminator_WhenSendingLed()
+        {
+            // Arrange
+            // Act
+            var wire = Mcp737elProtocol.CommandToWire("L0121");
+
+            // Assert
+            Assert.HasCount(5, wire);
+        }
+
+        #endregion
+
+        #region Frame decoder
+
+        [TestMethod]
+        public void Feed_ShouldReturnMessages_WhenSeveralArriveInOneRead()
+        {
+            // Arrange
+            var decoder = new CpFlightFrameDecoder();
+            var bytes = System.Text.Encoding.ASCII.GetBytes("KCPF\0CPMCP737EL116\0");
+
+            // Act
+            var frames = decoder.Feed(bytes, bytes.Length);
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "KCPF", "CPMCP737EL116" }, frames.ToArray());
+        }
+
+        [TestMethod]
+        public void Feed_ShouldJoinMessage_WhenSplitAcrossReads()
+        {
+            // Arrange
+            var decoder = new CpFlightFrameDecoder();
+            var first = System.Text.Encoding.ASCII.GetBytes("K03");
+            var second = System.Text.Encoding.ASCII.GetBytes("8\0");
+
+            // Act
+            var framesAfterFirst = decoder.Feed(first, first.Length);
+            var framesAfterSecond = decoder.Feed(second, second.Length);
+
+            // Assert
+            Assert.IsEmpty(framesAfterFirst);
+            CollectionAssert.AreEqual(new[] { "K038" }, framesAfterSecond.ToArray());
+        }
+
+        [TestMethod]
+        public void Feed_ShouldDropOversizedFrame_WhenNoTerminatorWithinLimit()
+        {
+            // Arrange
+            var decoder = new CpFlightFrameDecoder();
+            var junk = new byte[CpFlightFrameDecoder.MaxFrame + 10];
+            Array.Fill(junk, (byte)'X');
+            var good = System.Text.Encoding.ASCII.GetBytes("\0K021\0");
+
+            // Act
+            decoder.Feed(junk, junk.Length);
+            var frames = decoder.Feed(good, good.Length);
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "K021" }, frames.ToArray());
+        }
+
+        #endregion
+
+        #region Model
+
+        [TestMethod]
+        [DataRow(17, 17, true)]
+        [DataRow(18, 17, false)]
+        [DataRow(19, 19, true)]
+        [DataRow(20, 19, false)]
+        [DataRow(37, 37, true)]
+        [DataRow(38, 37, false)]
+        [DataRow(40, 40, true)]
+        [DataRow(41, 40, false)]
+        public void GetSwitchGroup_ShouldReturnOnKey_WhenKeyBelongsToSwitch(int key, int group, bool isOn)
+        {
+            // Arrange
+            // Act
+            var actualGroup = TestDevices.Mcp737el().GetSwitchGroup(key);
+            var actualIsOn = TestDevices.Mcp737el().IsSwitchOn(key);
+
+            // Assert
+            Assert.AreEqual(group, actualGroup);
+            Assert.AreEqual(isOn, actualIsOn);
+        }
+
+        [TestMethod]
+        [DataRow(10)]
+        [DataRow(21)]
+        [DataRow(121)]
+        [DataRow(99)]
+        public void GetSwitchGroup_ShouldReturnMinusOne_WhenKeyIsMomentaryOrUnknown(int key)
+        {
+            // Arrange
+            // Act
+            var group = TestDevices.Mcp737el().GetSwitchGroup(key);
+
+            // Assert
+            Assert.AreEqual(-1, group);
+        }
+
+        #endregion
+    }
+}

@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MobiFlightCpFlight.Protocol
+{
+    /// <summary>How a key behaves, which decides how its K message is turned into a button event.</summary>
+    public enum CpFlightKeyKind
+    {
+        /// <summary>One message per press-and-release; the panel reports it on release.</summary>
+        Momentary,
+        /// <summary>The "on" position of a two-position switch.</summary>
+        SwitchOn,
+        /// <summary>The "off" position of a two-position switch. Its id is always the "on" key id plus one.</summary>
+        SwitchOff
+    }
+
+    /// <summary>One key (button or switch position) the panel reports as <c>K&lt;id&gt;</c>.</summary>
+    public sealed class CpFlightKeyInfo
+    {
+        /// <summary>The number after K in the panel message.</summary>
+        public int KeyId { get; }
+
+        /// <summary>The name shown to the user.</summary>
+        public string Label { get; }
+
+        public CpFlightKeyKind Kind { get; }
+
+        /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
+        public string Description { get; }
+
+        public CpFlightKeyInfo(int keyId, string label, CpFlightKeyKind kind, string description = "")
+        {
+            KeyId = keyId;
+            Label = label;
+            Kind = kind;
+            Description = description ?? string.Empty;
+        }
+    }
+
+    /// <summary>A numeric window (V01 to V06 on the MCP737EL) as MobiFlight sees it: an LcdDisplay output and an analog input.</summary>
+    public sealed class CpFlightDisplayInfo
+    {
+        /// <summary>The number after V in the panel message (1 for V01).</summary>
+        public int DisplayIndex { get; }
+
+        /// <summary>Unique id, also the LcdDisplay address of the output in the joystick definition.</summary>
+        public string DisplayId { get; }
+
+        public string Label { get; }
+
+        /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
+        public string Description { get; }
+
+        public CpFlightDisplayInfo(int displayIndex, string displayId, string label, string description = "")
+        {
+            DisplayIndex = displayIndex;
+            DisplayId = displayId;
+            Label = label;
+            Description = description ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Everything the host needs to know about one CPFlight model: its keys, LED outputs and displays.
+    /// Instances are read from a <c>*.cpflight.json</c> file by <see cref="CpFlightDeviceDescriptionLoader"/>,
+    /// so a new panel is added by writing a file, not by changing code.
+    /// </summary>
+    public sealed class CpFlightDeviceDescription
+    {
+        private readonly Dictionary<int, CpFlightKeyInfo> _keysById;
+        private readonly Dictionary<int, CpFlightDisplayInfo> _displaysByIndex;
+        private readonly Dictionary<string, CpFlightDisplayInfo> _displaysById;
+        private readonly Dictionary<string, CpFlightOutputInfo> _outputsById;
+
+        /// <summary>The model name the panel reports, for example "MCP737EL".</summary>
+        public string Model { get; }
+
+        /// <summary>Human-readable device name.</summary>
+        public string Label { get; }
+
+        public IReadOnlyList<CpFlightKeyInfo> Keys { get; }
+
+        public IReadOnlyList<CpFlightOutputInfo> Outputs { get; }
+
+        public IReadOnlyList<CpFlightDisplayInfo> Displays { get; }
+
+        /// <summary>The "on" key id of each two-position switch; the "off" key is the next id.</summary>
+        public IReadOnlyList<int> SwitchGroups { get; }
+
+        /// <summary>Where the description was read from (a file path), for error messages and logs.</summary>
+        public string SourceName { get; }
+
+        /// <summary>
+        /// Builds a description from already-validated parts. Use <see cref="CpFlightDeviceDescriptionValidator"/>
+        /// to check parts that came from a file; this constructor only indexes them. Duplicate ids make the
+        /// constructor throw, so a bad description can never be half-built.
+        /// </summary>
+        public CpFlightDeviceDescription(string model, string label, IEnumerable<CpFlightKeyInfo> keys,
+            IEnumerable<CpFlightOutputInfo> outputs, IEnumerable<CpFlightDisplayInfo> displays, string sourceName = "")
+        {
+            Model = model ?? throw new ArgumentNullException(nameof(model));
+            Label = label ?? model;
+            SourceName = sourceName ?? string.Empty;
+            Keys = keys.ToList();
+            Outputs = outputs.ToList();
+            Displays = displays.ToList();
+
+            _keysById = Keys.ToDictionary(key => key.KeyId);
+            _displaysByIndex = Displays.ToDictionary(display => display.DisplayIndex);
+            _displaysById = Displays.ToDictionary(display => display.DisplayId);
+            _outputsById = Outputs.ToDictionary(output => output.Id);
+
+            SwitchGroups = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOn).Select(key => key.KeyId).ToList();
+        }
+
+        public CpFlightKeyInfo FindKey(int keyId)
+            => _keysById.TryGetValue(keyId, out var key) ? key : null;
+
+        public CpFlightDisplayInfo FindDisplay(int displayIndex)
+            => _displaysByIndex.TryGetValue(displayIndex, out var display) ? display : null;
+
+        public CpFlightDisplayInfo FindDisplayById(string displayId)
+            => displayId != null && _displaysById.TryGetValue(displayId, out var display) ? display : null;
+
+        public CpFlightOutputInfo FindOutput(string outputId)
+            => outputId != null && _outputsById.TryGetValue(outputId, out var output) ? output : null;
+
+        /// <summary>The "on" key id of the switch this key belongs to, or -1 for a momentary or unknown key.</summary>
+        public int GetSwitchGroup(int keyId)
+        {
+            var key = FindKey(keyId);
+            if (key == null) return -1;
+            if (key.Kind == CpFlightKeyKind.SwitchOn) return keyId;
+            // The validator guarantees that the "off" key of a switch follows its "on" key.
+            if (key.Kind == CpFlightKeyKind.SwitchOff) return keyId - 1;
+            return -1;
+        }
+
+        public bool IsSwitchOn(int keyId) => FindKey(keyId)?.Kind == CpFlightKeyKind.SwitchOn;
+    }
+}

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<RootNamespace>MobiFlightCpFlight</RootNamespace>
+		<LangVersion>latest</LangVersion>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<Nullable>disable</Nullable>
+		<SignAssembly>False</SignAssembly>
+		<Copyright>MobiFlight 2024 - CC BY-NC 4.0 License</Copyright>
+		<Company>MobiFlight</Company>
+		<Description>CPFlight panel protocol library for MobiFlight</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+			<_Parameter1>MobiFlightCpFlightUnitTests</_Parameter1>
+		</AssemblyAttribute>
+		<AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+			<_Parameter1>MobiFlightUnitTests</_Parameter1>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Newtonsoft.Json" />
+		<PackageReference Include="Newtonsoft.Json.Schema" />
+		<PackageReference Include="System.IO.Ports" />
+		<PackageReference Include="System.Management" />
+	</ItemGroup>
+
+</Project>

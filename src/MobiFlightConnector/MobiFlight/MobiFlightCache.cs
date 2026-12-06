@@ -1,4 +1,5 @@
 ﻿using MobiFlight.Base;
+using MobiFlight.Joysticks.CpFlight;
 using MobiFlight.Monitors;
 using System;
 using System.Collections.Concurrent;
@@ -147,6 +148,15 @@ namespace MobiFlight
                 return;
             }
 
+            // A configured CPFlight panel uses a generic FTDI id that looks like an Arduino: never open it as one,
+            // never offer firmware for it.
+            if (CpFlightSettings.IsPortClaimed(portDetails.Name))
+            {
+                OnCpFlightPortDetected(portDetails);
+                await CheckIfLookUpFinished();
+                return;
+            }
+
             var task = Task.Run(() =>
             {
                 MobiFlightModule module = new MobiFlightModule(portDetails.Name, portDetails.Board)
@@ -177,6 +187,19 @@ namespace MobiFlight
                 OnBusyPortDetected(connectResult, portDetails);
                 await CheckIfLookUpFinished();
                 return;
+            }
+
+            // Opt-in: ask a port without MobiFlight firmware whether it is a CPFlight panel. This runs after the
+            // MobiFlight check, so a MobiFlight board is never sent the CPFlight probe.
+            if (!result.HasMfFirmware() && CpFlightSettings.AutoDetect && CpFlightAutoDetector.IsCandidate(portDetails.HardwareId))
+            {
+                var endpoint = await Task.Run(() => CpFlightAutoDetector.TryDetect(portDetails.Name)).ConfigureAwait(false);
+                if (endpoint != null)
+                {
+                    OnCpFlightPortDetected(portDetails);
+                    await CheckIfLookUpFinished();
+                    return;
+                }
             }
 
             OnCompatibleBoardDetected(result.ToMobiFlightModuleInfo());
@@ -220,6 +243,21 @@ namespace MobiFlight
             };
 
             AvailableComModules.Add(ignoredPort);
+        }
+
+        private void OnCpFlightPortDetected(PortDetails portDetails)
+        {
+            Log.Instance.log($"Skipping {portDetails.Name} since it is used by a CPFlight device.", LogSeverity.Info);
+            var cpFlightPort = new MobiFlightModuleInfo()
+            {
+                Port = portDetails.Name,
+                Type = "CPFlight",
+                Name = $"CPFlight Device at Port {portDetails.Name}",
+                Board = portDetails.Board,
+                HardwareId = portDetails.HardwareId
+            };
+
+            AvailableComModules.Add(cpFlightPort);
         }
 
         private void OnBusyPortDetected(ConnectResult connectResult, PortDetails portDetails)

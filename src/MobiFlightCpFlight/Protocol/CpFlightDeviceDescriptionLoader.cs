@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Schema;
+
+namespace MobiFlightCpFlight.Protocol
+{
+    /// <summary>Raised when a device description file cannot be used; <see cref="Problems"/> lists every reason.</summary>
+    public sealed class CpFlightDeviceDescriptionException : Exception
+    {
+        /// <summary>One readable sentence per problem, in the order they were found.</summary>
+        public IReadOnlyList<string> Problems { get; }
+
+        public CpFlightDeviceDescriptionException(string sourceName, IReadOnlyList<string> problems)
+            : base($"{sourceName}: " + string.Join(" ", problems))
+        {
+            Problems = problems;
+        }
+    }
+
+    /// <summary>
+    /// Reads <c>*.cpflight.json</c> device description files, the same way MobiFlight reads its own
+    /// <c>*.joystick.json</c> files: loose files in a folder next to the program, checked against a JSON schema.
+    /// A file is checked in two steps. First the schema checks the shape of each entry. Then
+    /// <see cref="CpFlightDeviceDescriptionValidator"/> checks the rules that span entries (unique ids, switch pairs).
+    /// </summary>
+    public static class CpFlightDeviceDescriptionLoader
+    {
+        /// <summary>File name pattern of the device description files.</summary>
+        public const string FilePattern = "*.cpflight.json";
+
+        /// <summary>File name of the JSON schema that every description file is checked against.</summary>
+        public const string SchemaFileName = "cpflight-device.schema.json";
+
+        // The shapes below mirror the JSON file. They exist only to read it; callers get the public classes.
+        private sealed class DeviceFile
+        {
+            public string Model { get; set; }
+            public string Label { get; set; }
+            public List<KeyEntry> Keys { get; set; } = new List<KeyEntry>();
+            public List<OutputEntry> Outputs { get; set; } = new List<OutputEntry>();
+            public List<DisplayEntry> Displays { get; set; } = new List<DisplayEntry>();
+        }
+
+        private sealed class KeyEntry
+        {
+            public int Id { get; set; }
+            public string Label { get; set; }
+            [JsonConverter(typeof(StringEnumConverter))]
+            public CpFlightKeyKind Kind { get; set; }
+            public string Description { get; set; }
+        }
+
+        private sealed class OutputEntry
+        {
+            public string Id { get; set; }
+            public int Component { get; set; }
+            [JsonConverter(typeof(StringEnumConverter))]
+            public CpFlightOutputKind Kind { get; set; }
+            public bool? VerifyAfterSend { get; set; }
+            public bool? ClearAtStop { get; set; }
+            public string Description { get; set; }
+        }
+
+        private sealed class DisplayEntry
+        {
+            public int Index { get; set; }
+            public string Id { get; set; }
+            public string Label { get; set; }
+            public string Description { get; set; }
+        }
+
+        /// <summary>Reads the schema file. Throws <see cref="CpFlightDeviceDescriptionException"/> when it is unreadable.</summary>
+        public static JSchema LoadSchema(string schemaFile)
+        {
+            try
+            {
+                return JSchema.Parse(File.ReadAllText(schemaFile));
+            }
+            catch (Exception ex)
+            {
+                // Reading or parsing the schema can fail in several ways (missing file, bad JSON, bad schema keywords);
+                // all of them mean the same thing to the caller: no description can be checked.
+                throw new CpFlightDeviceDescriptionException(schemaFile, new[] { $"The schema file cannot be read: {ex.Message}" });
+            }
+        }
+
+        /// <summary>
+        /// Parses and validates one description file's text.
+        /// Throws <see cref="CpFlightDeviceDescriptionException"/> listing every problem found.
+        /// </summary>
+        /// <param name="json">The text of the description file.</param>
+        /// <param name="schema">The schema from <see cref="LoadSchema"/>.</param>
+        /// <param name="sourceName">Shown in error messages, normally the file path.</param>
+        public static CpFlightDeviceDescription Parse(string json, JSchema schema, string sourceName)
+        {
+            JObject document;
+            try
+            {
+                document = JObject.Parse(json);
+            }
+            catch (JsonReaderException ex)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, new[] { $"The file is not valid JSON: {ex.Message}" });
+            }
+
+            if (!document.IsValid(schema, out IList<string> schemaErrors))
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, schemaErrors.ToList());
+            }
+
+            var file = document.ToObject<DeviceFile>();
+
+            var keys = file.Keys.Select(entry => new CpFlightKeyInfo(entry.Id, entry.Label, entry.Kind, entry.Description)).ToList();
+            var outputs = file.Outputs.Select(entry => new CpFlightOutputInfo(entry.Id, entry.Component, entry.Kind,
+                entry.VerifyAfterSend, entry.ClearAtStop, entry.Description)).ToList();
+            var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Index, entry.Id, entry.Label, entry.Description)).ToList();
+
+            var problems = CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays);
+            if (problems.Count > 0)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, problems);
+            }
+
+            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName);
+        }
+
+        /// <summary>
+        /// Loads every description file below <paramref name="folder"/>. A file that fails is skipped and its problems are
+        /// added to <paramref name="problems"/>, so one broken file never hides the others. When two files describe the
+        /// same model the first one found wins and the second is reported.
+        /// </summary>
+        /// <param name="folder">The folder to search, including its sub-folders (MobiFlight uses "Joysticks").</param>
+        /// <param name="problems">Receives one sentence per problem, each starting with the file path.</param>
+        public static List<CpFlightDeviceDescription> LoadFolder(string folder, List<string> problems)
+        {
+            var devices = new List<CpFlightDeviceDescription>();
+            if (!Directory.Exists(folder))
+            {
+                problems.Add($"The folder '{folder}' does not exist, so no CPFlight device descriptions were loaded.");
+                return devices;
+            }
+
+            var schemaFile = Directory.GetFiles(folder, SchemaFileName, SearchOption.AllDirectories).FirstOrDefault();
+            if (schemaFile == null)
+            {
+                problems.Add($"The schema file {SchemaFileName} was not found below '{folder}'.");
+                return devices;
+            }
+
+            JSchema schema;
+            try
+            {
+                schema = LoadSchema(schemaFile);
+            }
+            catch (CpFlightDeviceDescriptionException ex)
+            {
+                problems.AddRange(ex.Problems.Select(problem => $"{schemaFile}: {problem}"));
+                return devices;
+            }
+
+            foreach (var descriptionFile in Directory.GetFiles(folder, FilePattern, SearchOption.AllDirectories).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var device = Parse(File.ReadAllText(descriptionFile), schema, descriptionFile);
+                    var alreadyLoaded = devices.FirstOrDefault(known => known.Model == device.Model);
+                    if (alreadyLoaded != null)
+                    {
+                        problems.Add($"{descriptionFile}: model {device.Model} is already described by {alreadyLoaded.SourceName}; this file is ignored.");
+                        continue;
+                    }
+
+                    devices.Add(device);
+                }
+                catch (CpFlightDeviceDescriptionException ex)
+                {
+                    problems.AddRange(ex.Problems.Select(problem => $"{descriptionFile}: {problem}"));
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    problems.Add($"{descriptionFile}: the file cannot be read: {ex.Message}");
+                }
+            }
+
+            return devices;
+        }
+    }
+}

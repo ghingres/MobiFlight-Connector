@@ -1,0 +1,39 @@
+# CPFlight MCP737EL support for MobiFlight 
+
+Status: first implementation, not yet compiled or run on hardware. Tested protocol: MCP737EL, firmware 116, USB serial (FTDI 0403:6001, 38400 8N1).
+
+## Setup
+1. Connect the MCP737EL by USB. Close CPFlight's FS_COM and TestCPflightHardware: only one program can own the COM port. If the port is held elsewhere, MobiFlight logs "Access to the path 'COMn' is denied".
+2. Add the panel as a CPFlight endpoint in Settings (pick the serial port), or switch on **auto-detect** (off by default). The controller appears as `JS-CPFLIGHT-MCP737EL-<endpoint name>`.
+3. MobiFlight never offers Arduino firmware for a configured CPFlight port.
+
+## Inputs
+- Buttons: momentary buttons (SPD INTV, ALT INTV, N1, SPEED, C/O, mode buttons, external TO/GA = K121) and the four switches (FD Capt, FD F/O, A/T, A/P disengage; press = ON, release = OFF).
+- Switches and "Scan for input": MobiFlight's scan only accepts a PRESS, so it detects a switch only when you move it to ON. To configure both positions, scan once with the switch moved to ON, then set the **On Press** action for ON and the **On Release** action for OFF in the same input config. Knobs are detected on the first click.
+- Momentary buttons: the panel reports a button when it is released. MobiFlight raises a press followed by a release one update later. Presses closer than about 250 ms are lost by the panel. Hold/repeat events from MobiFlight are harmless.
+- Six analog inputs, one per knob (V01 to V06). The value is the display value sent by the panel; use `@` in the input action.
+- Speed (V02) is a single input: `250` in IAS mode, `0.78` in Mach mode.
+- Heading and courses wrap 359 to 000; other knobs stop at their limits.
+- Switch positions are taken from the panel at startup and after a battery restore.
+
+## Outputs
+- **Panel LEDs never light by themselves.** Pressing a button (for example N1) only sends the key to MobiFlight; the panel does not light the button's LED. Your config must set the LED, ideally from the simulator's mode state (the autopilot mode is on or off) rather than from the press. The same applies to the flight director MA lamps: they do not follow the FD switches unless your config does it. The only LED the panel drives itself is the A/T ARM LED, from the A/T switch position. The panel also does not switch IAS/Mach on the C/O key: your config sends the IAS/Mach mode and value.
+- LEDs (state 0/1): mode button LEDs, MA lamps, V/S, lamp test, backlight. Speed window letter A/B, IAS/Mach mode, A/T disengage as multi-state outputs.
+- Displays: six `LcdDisplay` entries. The adapter clamps: IAS 100-400, Mach .40-.99, altitude 0-50000 (kept in hundreds), V/S +/-6000 (hundreds, always signed), heading/course 000-359. Invalid values are ignored by the panel.
+- **The firmware may change what you write.** The panel can alter, round down or ignore a value even though it accepts the command. In firmware 116: altitude and V/S are truncated towards zero to hundreds and the panel stores the truncated value (altitude 12399 shows 12300; V/S +0750 shows +0700, -0150 shows -0100); speed values outside the knob range (for example 401-500) are shown although the knob stops at 100-400; out-of-range, blank and non-numeric values are ignored and the window keeps its old value; no value blanks a window. After a write, the next knob click continues from the stored (truncated) value, so MobiFlight does not write knob values straight back. This behaviour was tested on **firmware 116 of the MCP737EL only** and may change in later firmware versions (124 is not yet tested). The firmware version is logged at connect.
+- Commands sent before the panel is ready (about 7.6 s after connect) are dropped by the panel, so MobiFlight replays the desired state once when the panel is ready.
+
+## Cold and dark (battery)
+- Output LED 95: 0 = dark, 1 = lit. It only works if the panel's own preference **bAt** is On. Set it on the panel, with no software running: hold C/O for more than 1 s, N1 = next item, SPEED = toggle, C/O = save and exit. With bAt Off the command is ignored; MobiFlight logs a note when connecting but cannot read this setting.
+- MobiFlight sends the battery command only when the state changes.
+- **Your config or script is responsible for the LEDs.** It must not send LED-on commands while cold and dark is enabled, until it is disabled.
+- After cold and dark is enabled and then disabled, **all LEDs are unlit** unless your config sends them again. Resend every LED that should be lit when you disable cold and dark. An LED lit while dark stays lit.
+- The V/S window can reappear after a battery cycle even though the V/S LED is off; resend the V/S LED state.
+- While dark the panel reports nothing. Knob turns are counted and switch changes are seen when it comes back; MobiFlight then raises the changed switches and the changed knob value. Button presses made while dark are lost.
+
+## Connecting and recovery
+- If MobiFlight or the PC stopped without closing the panel, or the USB cable was replugged, the panel is still in its old session. MobiFlight detects this and recovers automatically (about 2.4 s extra). A normal connect pays no extra time.
+- Unplugging the cable keeps the controller in the list. MobiFlight retries every 3 seconds and reconnects (with the stale-session recovery above) when the port is back. A port held by another program is logged once and retried.
+
+## Known limits
+Firmware 124, sessions longer than about 16 minutes, USB-only powered panels, other models (MCP737PRO, EFIS, radios) and the Ethernet devices (CDU737PRO, Ethernet MCP) are not covered.

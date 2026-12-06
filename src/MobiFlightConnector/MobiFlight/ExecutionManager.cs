@@ -278,6 +278,8 @@ namespace MobiFlight
                 joystickManager.Startup();
                 OnJoystickConnectedFinished?.Invoke(sender, e);
             };
+            // A CPFlight panel found by the opt-in auto-detection joins the joysticks without a restart.
+            MobiFlight.Joysticks.CpFlight.CpFlightAutoDetector.EndpointDetected += (sender, endpoint) => joystickManager.ConnectCpFlightEndpoint(endpoint);
 
             OnMidiBoardConnectedFinished += (s, e) => { PublishConnectedDevices(); };
             OnJoystickConnectedFinished += (s, e) => { PublishConnectedDevices(); };
@@ -918,6 +920,13 @@ namespace MobiFlight
             const int AnalogInputThreshold = 20;
 
             var serial = e.Controller.Serial;
+
+            // CPFlight knobs send one event per click, with the display value (for example 220, 221). They are
+            // never noisy, so the first event is enough and the 0-65535 joystick threshold would never be reached.
+            if (serial != null && serial.StartsWith(MobiFlightCpFlight.Session.CpFlightEndpoint.SerialPrefix))
+            {
+                return true;
+            }
 
             if ((SerialNumber.IsJoystickSerial(serial) &&
                 e.Device.Name.Contains(Joystick.AxisPrefix)) || e.InputType == DeviceType.AnalogInput)

@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CPFlight device description",
+  "description": "Describes the keys, LED outputs and displays of one CPFlight serial panel. Rules that span several entries (unique ids, switch pairs) are checked by the C# validator, not by this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [ "Model", "Label", "Keys", "Outputs", "Displays" ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "Model": {
+      "description": "The model name the panel reports in its identification line, for example MCP737EL.",
+      "type": "string",
+      "pattern": "^[A-Z0-9]+$"
+    },
+    "Label": {
+      "description": "Human-readable device name, used in the generated documentation.",
+      "type": "string",
+      "minLength": 1
+    },
+    "Keys": {
+      "description": "Every key (button or switch position) the panel can report as K<id>.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "Id", "Label", "Kind" ],
+        "properties": {
+          "Id": { "description": "The number after K in the panel message.", "type": "integer", "minimum": 0, "maximum": 999 },
+          "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
+          "Kind": {
+            "description": "Momentary = one message per press, reported on release. SwitchOn / SwitchOff = the two positions of a switch; the Off key id must be the On key id plus one.",
+            "enum": [ "Momentary", "SwitchOn", "SwitchOff" ]
+          },
+          "Description": { "type": "string" }
+        }
+      }
+    },
+    "Outputs": {
+      "description": "Every LED or function the host can set with an L command.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "Id", "Component", "Kind" ],
+        "properties": {
+          "Id": { "description": "Unique id; also the output id in the MobiFlight joystick definition.", "type": "string", "minLength": 1 },
+          "Component": { "description": "The two digits at the end of the L command.", "type": "integer", "minimum": 0, "maximum": 99 },
+          "Kind": {
+            "description": "How a state number becomes a command. Led: 0 = off, else on. MachMode, SpeedLetter, AutoThrottleDisengage, Battery and DisplayWindow are special cases implemented in code. DisplayWindow uses an X command (0 = blank the window, else show it).",
+            "enum": [ "Led", "MachMode", "SpeedLetter", "AutoThrottleDisengage", "Battery", "DisplayWindow" ]
+          },
+          "VerifyAfterSend": { "description": "Send the command a second time shortly after, to cover a command the panel missed. Default: true for Led, false otherwise. Set false for lamp test and backlight.", "type": "boolean" },
+          "ClearAtStop": { "description": "Turn the output off when the config stops. Default: true for Led, MachMode and SpeedLetter; false for AutoThrottleDisengage, Battery and DisplayWindow.", "type": "boolean" },
+          "Description": { "type": "string" }
+        }
+      }
+    },
+    "Displays": {
+      "description": "The numeric windows, written with a V command.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "Index", "Id", "Label" ],
+        "properties": {
+          "Index": { "description": "The two digits after V in the panel message (1 for V01).", "type": "integer", "minimum": 1, "maximum": 99 },
+          "Id": { "description": "Unique id; also the LcdDisplay address in the MobiFlight joystick definition.", "type": "string", "minLength": 1 },
+          "Label": { "type": "string", "minLength": 1 },
+          "Description": { "type": "string" }
+        }
+      }
+    }
+  }
+}

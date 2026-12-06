@@ -1,0 +1,415 @@
+using MobiFlightCpFlight.Tests;
+using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Schema;
+
+namespace MobiFlightCpFlight.Protocol.Tests
+{
+    [TestClass]
+    public class DeviceDescriptionTests
+    {
+        private const string MinimalOutputs = "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\"}]";
+        private const string MinimalDisplays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\"}]";
+        private const string MinimalKeys = "[{\"Id\":10,\"Label\":\"SPD INTV\",\"Kind\":\"Momentary\"}]";
+
+        private static JSchema LoadShippedSchema()
+            => CpFlightDeviceDescriptionLoader.LoadSchema(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName));
+
+        /// <summary>Builds the text of a description file; every part can be replaced to create one specific mistake.</summary>
+        private static string DescriptionJson(string keys = MinimalKeys, string outputs = MinimalOutputs, string displays = MinimalDisplays, string model = "TEST1")
+            => "{\"Model\":\"" + model + "\",\"Label\":\"Test panel\",\"Keys\":" + keys + ",\"Outputs\":" + outputs + ",\"Displays\":" + displays + "}";
+
+        private static CpFlightDeviceDescriptionException ParseExpectingFailure(string json)
+            => Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
+                () => CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json"));
+
+        #region Shipped MCP737EL file
+
+        [TestMethod]
+        public void Mcp737el_ShouldLoadWithoutProblems_WhenShippedFileIsRead()
+        {
+            // Arrange
+            var problems = new List<string>();
+
+            // Act
+            var devices = CpFlightDeviceDescriptionLoader.LoadFolder(TestDevices.DeviceFolder, problems);
+
+            // Assert
+            Assert.IsEmpty(problems, string.Join(" ", problems));
+            Assert.HasCount(1, devices);
+            Assert.AreEqual(Mcp737elModel.ModelName, devices[0].Model);
+        }
+
+        [TestMethod]
+        public void Mcp737el_ShouldHaveTheExpectedEntries_WhenLoaded()
+        {
+            // Arrange
+            // Act
+            var device = TestDevices.Mcp737el();
+
+            // Assert
+            Assert.HasCount(26, device.Keys);
+            Assert.HasCount(24, device.Outputs);
+            Assert.HasCount(6, device.Displays);
+            CollectionAssert.AreEqual(new[] { 17, 19, 37, 40 }, device.SwitchGroups.ToArray());
+        }
+
+        [TestMethod]
+        public void Mcp737el_ShouldMatchTheMobiFlightJoystickDefinition_WhenCompared()
+        {
+            // Arrange
+            var definitionFile = Path.Combine(TestDevices.DeviceFolder, "cpflight_mcp737el.joystick.json");
+            var definition = JObject.Parse(File.ReadAllText(definitionFile));
+            var device = TestDevices.Mcp737el();
+
+            // Act
+            var buttonIds = definition["Inputs"].Where(input => (string)input["Type"] == "Button").Select(input => (int)input["Id"]).OrderBy(id => id).ToList();
+            var axisIds = definition["Inputs"].Where(input => (string)input["Type"] == "Axis").Select(input => (int)input["Id"]).OrderBy(id => id).ToList();
+            var outputIds = definition["Outputs"].Select(output => (string)output["Id"]).OrderBy(id => id, StringComparer.Ordinal).ToList();
+
+            var expectedButtonIds = device.Keys.Where(key => key.Kind == CpFlightKeyKind.Momentary).Select(key => key.KeyId)
+                .Concat(device.SwitchGroups).OrderBy(id => id).ToList();
+            // Axis ids 48 to 53 are the usages X to RotationZ, in the order of the displays V01 to V06.
+            var expectedAxisIds = device.Displays.Select(display => display.DisplayIndex + 47).OrderBy(id => id).ToList();
+            var expectedOutputIds = device.Outputs.Select(output => output.Id).Concat(device.Displays.Select(display => display.DisplayId))
+                .OrderBy(id => id, StringComparer.Ordinal).ToList();
+
+            // Assert
+            CollectionAssert.AreEqual(expectedButtonIds, buttonIds);
+            CollectionAssert.AreEqual(expectedAxisIds, axisIds);
+            CollectionAssert.AreEqual(expectedOutputIds, outputIds);
+        }
+
+        [TestMethod]
+        public void Mcp737el_ShouldKeepLampTestAndBacklightOutOfTheRepeat_WhenDefaultsAreApplied()
+        {
+            // Arrange
+            var device = TestDevices.Mcp737el();
+
+            // Act
+            var lampTest = device.FindOutput("LAMP TEST");
+            var backlight = device.FindOutput("BACKLIGHT");
+            var lnav = device.FindOutput("LNAV");
+
+            // Assert
+            Assert.IsFalse(lampTest.VerifyAfterSend);
+            Assert.IsFalse(backlight.VerifyAfterSend);
+            Assert.IsTrue(lnav.VerifyAfterSend);
+        }
+
+        [TestMethod]
+        [DataRow("BATTERY", false)]
+        [DataRow("A/T DISENGAGE", false)]
+        [DataRow("SPEED WINDOW", false)]
+        [DataRow("V/S WINDOW", false)]
+        [DataRow("LNAV", true)]
+        [DataRow("IAS/MACH MODE", true)]
+        [DataRow("SPEED LETTER", true)]
+        [DataRow("LAMP TEST", true)]
+        public void Mcp737el_ShouldClearOutputsAtStop_WhenTheyAreNotBatteryOrDisengage(string outputId, bool expectedClearAtStop)
+        {
+            // Arrange
+            var device = TestDevices.Mcp737el();
+
+            // Act
+            var clearAtStop = device.FindOutput(outputId).ClearAtStop;
+
+            // Assert
+            Assert.AreEqual(expectedClearAtStop, clearAtStop);
+        }
+
+        #endregion
+
+        #region Parse
+
+        [TestMethod]
+        public void Parse_ShouldReturnDescription_WhenFileIsValid()
+        {
+            // Arrange
+            var json = DescriptionJson();
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert
+            Assert.AreEqual("TEST1", device.Model);
+            Assert.AreEqual("N1", device.FindOutput("N1").Id);
+            Assert.AreEqual("SPD INTV", device.FindKey(10).Label);
+            Assert.AreEqual("ONE", device.FindDisplay(1).Label);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenTextIsNotJson()
+        {
+            // Arrange
+            var json = "{ this is not json";
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            StringAssert.Contains(failure.Message, "not valid JSON");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenKeyKindIsUnknown()
+        {
+            // Arrange
+            var json = DescriptionJson(keys: "[{\"Id\":10,\"Label\":\"SPD INTV\",\"Kind\":\"Toggle\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.IsNotEmpty(failure.Problems);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenRequiredFieldIsMissing()
+        {
+            // Arrange
+            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"Kind\":\"Led\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.IsNotEmpty(failure.Problems);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenFieldIsNotInTheSchema()
+        {
+            // Arrange
+            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\",\"Colour\":\"red\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.IsNotEmpty(failure.Problems);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenSwitchOnKeyHasNoOffKey()
+        {
+            // Arrange
+            var json = DescriptionJson(keys: "[{\"Id\":17,\"Label\":\"FD ON\",\"Kind\":\"SwitchOn\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.HasCount(1, failure.Problems);
+            StringAssert.Contains(failure.Problems[0], "key 18");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenSwitchOffKeyHasNoOnKey()
+        {
+            // Arrange
+            var json = DescriptionJson(keys: "[{\"Id\":18,\"Label\":\"FD OFF\",\"Kind\":\"SwitchOff\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.HasCount(1, failure.Problems);
+            StringAssert.Contains(failure.Problems[0], "key 17");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenKeyIdIsUsedTwice()
+        {
+            // Arrange
+            var json = DescriptionJson(keys: "[{\"Id\":10,\"Label\":\"A\",\"Kind\":\"Momentary\"},{\"Id\":10,\"Label\":\"B\",\"Kind\":\"Momentary\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.HasCount(1, failure.Problems);
+            StringAssert.Contains(failure.Problems[0], "Duplicate key id 10");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenOutputComponentIsUsedTwice()
+        {
+            // Arrange
+            var json = DescriptionJson(outputs: "[{\"Id\":\"A\",\"Component\":21,\"Kind\":\"Led\"},{\"Id\":\"B\",\"Component\":21,\"Kind\":\"Led\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.HasCount(1, failure.Problems);
+            StringAssert.Contains(failure.Problems[0], "Duplicate output component number 21");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldAccept_WhenWindowComponentEqualsLedComponent()
+        {
+            // Arrange
+            var json = DescriptionJson(outputs: "[{\"Id\":\"LED\",\"Component\":2,\"Kind\":\"Led\"},{\"Id\":\"WINDOW\",\"Component\":2,\"Kind\":\"DisplayWindow\"}]");
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert
+            Assert.AreEqual("L0102", device.FindOutput("LED").ToCommand(1));
+            Assert.AreEqual("X1102", device.FindOutput("WINDOW").ToCommand(1));
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenWindowComponentIsUsedTwice()
+        {
+            // Arrange
+            var json = DescriptionJson(outputs: "[{\"Id\":\"A\",\"Component\":2,\"Kind\":\"DisplayWindow\"},{\"Id\":\"B\",\"Component\":2,\"Kind\":\"DisplayWindow\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.HasCount(1, failure.Problems);
+            StringAssert.Contains(failure.Problems[0], "Duplicate display window component number 2");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenDisplayIdClashesWithOutputId()
+        {
+            // Arrange
+            var json = DescriptionJson(displays: "[{\"Index\":1,\"Id\":\"N1\",\"Label\":\"ONE\"}]");
+
+            // Act
+            var failure = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.HasCount(1, failure.Problems);
+            StringAssert.Contains(failure.Problems[0], "Display id 'N1'");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldHonourExplicitFlags_WhenFileSetsThem()
+        {
+            // Arrange
+            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\",\"VerifyAfterSend\":false,\"ClearAtStop\":false}]");
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert
+            Assert.IsFalse(device.FindOutput("N1").VerifyAfterSend);
+            Assert.IsFalse(device.FindOutput("N1").ClearAtStop);
+        }
+
+        #endregion
+
+        #region LoadFolder
+
+        [TestMethod]
+        public void LoadFolder_ShouldSkipBrokenAndDuplicateFilesAndKeepTheRest_WhenFolderHasSeveralFiles()
+        {
+            // Arrange
+            var folder = Path.Combine(Path.GetTempPath(), "cpflight-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                File.Copy(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName), Path.Combine(folder, CpFlightDeviceDescriptionLoader.SchemaFileName));
+                File.WriteAllText(Path.Combine(folder, "good.cpflight.json"), DescriptionJson(model: "GOOD1"));
+                File.WriteAllText(Path.Combine(folder, "broken.cpflight.json"), "{ not json");
+                // Sorts after good.cpflight.json, so the first file wins and this one is reported.
+                File.WriteAllText(Path.Combine(folder, "zz-copy.cpflight.json"), DescriptionJson(model: "GOOD1"));
+                var problems = new List<string>();
+
+                // Act
+                var devices = CpFlightDeviceDescriptionLoader.LoadFolder(folder, problems);
+
+                // Assert
+                Assert.HasCount(1, devices);
+                Assert.AreEqual("GOOD1", devices[0].Model);
+                Assert.HasCount(2, problems);
+                Assert.IsTrue(problems.Any(problem => problem.Contains("broken.cpflight.json")));
+                Assert.IsTrue(problems.Any(problem => problem.Contains("already described")));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [TestMethod]
+        public void LoadFolder_ShouldReportProblem_WhenFolderDoesNotExist()
+        {
+            // Arrange
+            var problems = new List<string>();
+            var missingFolder = Path.Combine(Path.GetTempPath(), "cpflight-missing-" + Guid.NewGuid().ToString("N"));
+
+            // Act
+            var devices = CpFlightDeviceDescriptionLoader.LoadFolder(missingFolder, problems);
+
+            // Assert
+            Assert.IsEmpty(devices);
+            Assert.HasCount(1, problems);
+        }
+
+        [TestMethod]
+        public void LoadFolder_ShouldReportProblem_WhenSchemaIsMissing()
+        {
+            // Arrange
+            var folder = Path.Combine(Path.GetTempPath(), "cpflight-noschema-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                File.WriteAllText(Path.Combine(folder, "good.cpflight.json"), DescriptionJson());
+                var problems = new List<string>();
+
+                // Act
+                var devices = CpFlightDeviceDescriptionLoader.LoadFolder(folder, problems);
+
+                // Assert
+                Assert.IsEmpty(devices);
+                Assert.HasCount(1, problems);
+                StringAssert.Contains(problems[0], CpFlightDeviceDescriptionLoader.SchemaFileName);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        #endregion
+
+        #region Documentation
+
+        [TestMethod]
+        public void ToMarkdown_ShouldListEveryKeyOutputAndDisplay_WhenGenerated()
+        {
+            // Arrange
+            var device = TestDevices.Mcp737el();
+
+            // Act
+            var markdown = CpFlightDeviceDocumentation.ToMarkdown(device);
+
+            // Assert
+            foreach (var key in device.Keys) StringAssert.Contains(markdown, "| K" + key.KeyId.ToString("D3") + " |");
+            foreach (var output in device.Outputs) StringAssert.Contains(markdown, "| " + output.Id + " | " + output.Component.ToString("D2") + " |");
+            foreach (var display in device.Displays) StringAssert.Contains(markdown, "| V" + display.DisplayIndex.ToString("D2") + " |");
+        }
+
+        [TestMethod]
+        public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenDeviceFileIsUnchanged()
+        {
+            // Arrange
+            var pagePath = Path.Combine(TestDevices.RepositoryRoot, "docs", "cpflight", "mcp737el.md");
+            var checkedInPage = File.ReadAllText(pagePath).Replace("\r\n", "\n");
+
+            // Act
+            var generatedPage = CpFlightDeviceDocumentation.ToMarkdown(TestDevices.Mcp737el());
+
+            // Assert
+            Assert.AreEqual(checkedInPage, generatedPage,
+                "docs/cpflight/mcp737el.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for mcp737el.cpflight.json.");
+        }
+
+        #endregion
+    }
+}

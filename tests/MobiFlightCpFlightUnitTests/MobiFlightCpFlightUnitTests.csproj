@@ -1,0 +1,13 @@
+<Project Sdk="MSTest.Sdk">
+
+	<PropertyGroup>
+		<LangVersion>latest</LangVersion>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>disable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\MobiFlightCpFlight\MobiFlightCpFlight.csproj" />
+	</ItemGroup>
+
+</Project>

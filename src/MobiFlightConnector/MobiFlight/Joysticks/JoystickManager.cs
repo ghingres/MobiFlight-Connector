@@ -2,6 +2,8 @@
 using MobiFlight.BrowserMessages;
 using MobiFlight.Joysticks;
 using MobiFlight.Joysticks.Cdu;
+using MobiFlight.Joysticks.CpFlight;
+using MobiFlightCpFlight.Session;
 using Newtonsoft.Json;
 using SharpDX.DirectInput;
 using System;
@@ -78,7 +80,11 @@ namespace MobiFlight
         /// <returns>The first definition matching the product id, or null if none found.</returns>
         private JoystickDefinition GetDefinitionByProductId(int vendorId, int productId)
         {
-            return Definitions.Find(def => (def.ProductId == productId && def.VendorId == vendorId));
+            // The CPFlight panels share a generic FTDI id with other serial devices; they are never DirectInput or HID controllers.
+            return Definitions.Find(def =>
+                def.ProductId == productId &&
+                def.VendorId == vendorId &&
+                def.InstanceName != CpFlightMcp737el.DefinitionName);
         }
 
         /// <summary>
@@ -200,6 +206,7 @@ namespace MobiFlight
 
             await ConnectDirectInputControllers().ConfigureAwait(false);
             ConnectHidControllers();
+            ConnectCpFlightControllers();
 
             if (JoysticksConnected())
             {
@@ -393,6 +400,67 @@ namespace MobiFlight
             {
                 Log.Instance.log($"Error enumerating HID controllers: {ex.Message}", LogSeverity.Error);
             }
+        }
+
+        /// <summary>Connects the CPFlight panels the user configured (serial ports, see CpFlightSettings).</summary>
+        private void ConnectCpFlightControllers()
+        {
+            try
+            {
+                List<string> excludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
+                foreach (var endpoint in CpFlightSettings.GetConnectableEndpoints())
+                {
+                    AddCpFlightController(endpoint, excludedJoysticks);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Error connecting CPFlight devices: {ex.Message}", LogSeverity.Error);
+            }
+        }
+
+        /// <summary>Connects a panel found by the CPFlight auto-detection after the joysticks were started.</summary>
+        public void ConnectCpFlightEndpoint(CpFlightEndpoint endpoint)
+        {
+            if (!Properties.Settings.Default.EnableJoystickSupport) return;
+
+            List<string> excludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
+            if (!AddCpFlightController(endpoint, excludedJoysticks)) return;
+
+            // The poll timer only runs once a controller is connected.
+            Startup();
+            Connected?.Invoke(this, null);
+        }
+
+        private bool AddCpFlightController(CpFlightEndpoint endpoint, List<string> excludedJoysticks)
+        {
+            var definition = GetDefinitionByInstanceName(CpFlightMcp737el.DefinitionName);
+            if (definition == null)
+            {
+                Log.Instance.log($"No joystick definition found for {CpFlightMcp737el.DefinitionName}.", LogSeverity.Error);
+                return false;
+            }
+
+            var joystick = new CpFlightMcp737el(definition, endpoint);
+            if (TryExcludeJoystick(joystick, excludedJoysticks))
+            {
+                return false;
+            }
+
+            if (!Joysticks.TryAdd(joystick.Serial, joystick))
+            {
+                Log.Instance.log(
+                    $"Error adding CPFlight controller: {endpoint} / {joystick.Serial}. Likely Joystick Serial conflict.",
+                    LogSeverity.Error
+                );
+                return false;
+            }
+
+            Log.Instance.log($"Adding CPFlight controller: {definition.InstanceName} on {endpoint.Port}", LogSeverity.Info);
+            joystick.OnButtonPressed += Js_OnButtonPressed;
+            joystick.OnDisconnected += Js_OnDisconnected;
+            joystick.Connect(Handle);
+            return true;
         }
 
         private void Js_OnDisconnected(object sender, EventArgs e)
