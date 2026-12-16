@@ -13,13 +13,13 @@ Messages the panel sends as `K<id>`. A momentary key is reported when it is rele
 | K012 | ALT INTV | Momentary | Momentary. Altitude intervention. Reported when the button is released. |
 | K017 | FD F/O ON | SwitchOn |  |
 | K018 | FD F/O OFF | SwitchOff |  |
-| K019 | A/T ARM | SwitchOn |  |
+| K019 | A/T ARM | SwitchOn | Plain toggle switch on the MCP737EL: it stays where the pilot puts it and does not snap off when the sim disconnects the auto-throttle (the MCP737PRO has an electromagnet that does). |
 | K020 | A/T OFF | SwitchOff |  |
 | K021 | N1 | Momentary |  |
 | K022 | SPEED | Momentary |  |
 | K023 | C/O | Momentary |  |
 | K024 | LVL CHG | Momentary |  |
-| K025 | HDG SEL | Momentary |  |
+| K025 | HDG SEL | Momentary | Reported on release. On the MCP737EL, holding it for about 2 seconds shows the bank angle limit in the heading window; turning the heading knob then sends V09 (see BANK ANGLE). The release of that hold is still reported here. |
 | K026 | VNAV | Momentary |  |
 | K027 | LNAV | Momentary |  |
 | K028 | VOR LOC | Momentary |  |
@@ -62,7 +62,7 @@ LEDs and functions the host sets with an `L` command, or an `X` command for disp
 | BACKLIGHT | 98 | 0 = L1198, 1 = L0198 | no | yes | Panel backlight. Sent once; sending it again has no effect. |
 | IAS/MACH MODE | 55 | 0 = L1155, 1 = L1055 | no | yes | 0 = IAS (L1155), anything else = Mach (L1055). The panel keeps a separate value for each mode, so the speed window is written again after every change. |
 | SPEED LETTER | 96 | 0 = L1196, 1 = L0196, 2 = L2196 | no | yes | 0 = no letter (L1196), 1 = flashing A (L0196), 2 or more = flashing B (L2196). |
-| A/T DISENGAGE | 97 | 0 = nothing sent, 1 = L0097 | no | no | 1 sends the software auto-throttle disengage (L0097). 0 sends nothing. |
+| A/T DISENGAGE | 97 | 0 = nothing sent, 1 = L0097 | no | no | 1 sends L0097. On the MCP737EL this only makes the A/T light blink: the switch is a plain toggle and nothing is disconnected (on the MCP737PRO the same command disconnects the auto-throttle). 0 sends nothing. |
 | BATTERY | 95 | 0 = L1195, 1 = L0195 | no | no | 0 = cold and dark (L1195), anything else = lit (L0195). Needs the panel setting bAt = On. |
 | SPEED WINDOW | 02 | 0 = X1002, 1 = X1102 | no | no | 0 blanks the speed window (X1002), anything else shows it (X1102). The window keeps its value and its knob while blank. |
 | V/S WINDOW | 05 | 0 = X1005, 1 = X1105 | no | no | 0 blanks the vertical speed window (X1005), anything else shows it (X1105). LED 31 controls the same window; the last command wins. |

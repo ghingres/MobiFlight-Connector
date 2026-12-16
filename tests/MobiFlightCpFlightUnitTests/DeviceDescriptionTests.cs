@@ -69,7 +69,10 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var expectedButtonIds = device.Keys.Where(key => key.Kind == CpFlightKeyKind.Momentary).Select(key => key.KeyId)
                 .Concat(device.SwitchGroups).OrderBy(id => id).ToList();
             // Axis ids 48 to 53 are the usages X to RotationZ, in the order of the displays V01 to V06.
-            var expectedAxisIds = device.Displays.Select(display => display.DisplayIndex + 47).OrderBy(id => id).ToList();
+            // Axis id 54 (Slider1) is the bank angle selector, reported as V09: it is an input only, so no display
+            // describes it. MobiFlight only accepts axis ids 48 to 55.
+            const int bankAngleAxisId = 54;
+            var expectedAxisIds = device.Displays.Select(display => display.DisplayIndex + 47).Append(bankAngleAxisId).OrderBy(id => id).ToList();
             var expectedOutputIds = device.Outputs.Select(output => output.Id).Concat(device.Displays.Select(display => display.DisplayId))
                 .OrderBy(id => id, StringComparer.Ordinal).ToList();
 
@@ -77,6 +80,20 @@ namespace MobiFlightCpFlight.Protocol.Tests
             CollectionAssert.AreEqual(expectedButtonIds, buttonIds);
             CollectionAssert.AreEqual(expectedAxisIds, axisIds);
             CollectionAssert.AreEqual(expectedOutputIds, outputIds);
+        }
+
+        [TestMethod]
+        public void Mcp737el_ShouldUseOnlyAxisIdsMobiFlightAccepts_WhenJoystickDefinitionIsRead()
+        {
+            // Arrange: MobiFlight can only name axis ids 48 to 55 (X, Y, Z, RotationX, RotationY, RotationZ, Slider1, Slider2).
+            var definitionFile = Path.Combine(TestDevices.DeviceFolder, "cpflight_mcp737el.joystick.json");
+            var definition = JObject.Parse(File.ReadAllText(definitionFile));
+
+            // Act
+            var axisIds = definition["Inputs"].Where(input => (string)input["Type"] == "Axis").Select(input => (int)input["Id"]).ToList();
+
+            // Assert
+            Assert.IsTrue(axisIds.All(id => id >= 48 && id <= 55), "Axis ids: " + string.Join(", ", axisIds));
         }
 
         [TestMethod]

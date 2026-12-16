@@ -31,7 +31,8 @@
     { "Id": 50, "Type": "Axis", "Label": "HEADING" },
     { "Id": 51, "Type": "Axis", "Label": "ALTITUDE" },
     { "Id": 52, "Type": "Axis", "Label": "VERTICAL SPEED" },
-    { "Id": 53, "Type": "Axis", "Label": "COURSE F/O" }
+    { "Id": 53, "Type": "Axis", "Label": "COURSE F/O" },
+    { "Id": 54, "Type": "Axis", "Label": "BANK ANGLE" }
   ],
   "Outputs": [
     { "Id": "N1", "Label": "N1", "Byte": 21 },

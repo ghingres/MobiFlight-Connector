@@ -46,6 +46,11 @@ namespace MobiFlight.Joysticks.CpFlight
         // The speed window (V02). It shows IAS or Mach, depending on the IAS/MACH MODE output.
         private const int SpeedDisplayIndex = 2;
 
+        // The bank angle limit selector. The panel reports it as V09 (10, 15, 20, 25 or 30). MobiFlight only accepts axis
+        // ids 48 to 55, so it is exposed as axis 54 (Slider1); the six knob windows use axis ids 48 to 53 (display + 47).
+        private const int BankAngleAxisId = 54;
+        private const int BankAngleDisplayIndex = 9;
+
         private readonly Dictionary<string, int> _desiredLeds = new();
         private readonly Dictionary<string, int> _sentLeds = new();
         private readonly Dictionary<int, string> _desiredDisplays = new();
@@ -242,8 +247,11 @@ namespace MobiFlight.Joysticks.CpFlight
                 else if (input.Type == JoystickDeviceType.Axis)
                 {
                     // Axis ids 48 to 53 are the usages X to RotationZ, in the order of the displays V01 to V06.
+                    // Axis id 54 is the bank angle selector: the panel reports it as V09 (10, 15, 20, 25 or 30) while
+                    // HDG SEL is held, and has no display window of its own that the host can write.
                     Axes.Add(new JoystickDevice { Name = input.Name, Label = input.Label, Type = DeviceType.AnalogInput, JoystickDeviceType = JoystickDeviceType.Axis });
-                    _axisIndexByDisplay[input.Id - 47] = Axes.Count - 1;
+                    var displayIndex = input.Id == BankAngleAxisId ? BankAngleDisplayIndex : input.Id - 47;
+                    _axisIndexByDisplay[displayIndex] = Axes.Count - 1;
                 }
             });
         }
@@ -455,10 +463,15 @@ namespace MobiFlight.Joysticks.CpFlight
         }
 
         // Turns the button LEDs off when the config stops. The battery state stays as the config left it.
+        // The display windows are left showing what they show, but the adapter forgets the values the config wanted:
+        // without a running config nothing keeps them current, and writing the old value back after a knob turn
+        // would undo the turn.
         protected override void OnStop()
         {
             lock (_gate)
             {
+                ForgetDisplayValues();
+
                 foreach (var output in _device.Outputs)
                 {
                     if (!output.ClearAtStop) continue;
@@ -476,6 +489,17 @@ namespace MobiFlight.Joysticks.CpFlight
 
                 FlushOutputs();
             }
+        }
+
+        // Forgets every wanted, sent and knob-reported display value, and any knob hold. The next config run then
+        // writes its first value to each window even if it equals the value the previous run wrote.
+        private void ForgetDisplayValues()
+        {
+            _desiredDisplays.Clear();
+            _desiredRaw.Clear();
+            _sentDisplays.Clear();
+            _knobValue.Clear();
+            _knobHold.Clear();
         }
 
         private void SetDesiredLed(string id, int state)

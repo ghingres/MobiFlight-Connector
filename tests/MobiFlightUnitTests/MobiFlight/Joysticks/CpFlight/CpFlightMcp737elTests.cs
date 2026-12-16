@@ -155,14 +155,15 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
-        public void Definition_ShouldUseAxisIds48To53_WhenLoaded()
+        public void Definition_ShouldUseAxisIds48To54_WhenLoaded()
         {
             // Arrange
             // Act
             var axisIds = _definition.Inputs.Where(i => i.Type == JoystickDeviceType.Axis).Select(i => i.Id).OrderBy(i => i).ToList();
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 48, 49, 50, 51, 52, 53 }, axisIds);
+            // 48 to 53 are the six knob windows (V01 to V06); 54 is the bank angle selector (V09).
+            CollectionAssert.AreEqual(new[] { 48, 49, 50, 51, 52, 53, 54 }, axisIds);
         }
 
         #endregion
@@ -236,6 +237,38 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Assert.AreEqual(DeviceType.AnalogInput, _events[0].InputType);
             Assert.AreEqual(axis.Name, _events[0].Device.Name);
             Assert.AreEqual(0.78, _events[0].Value, 0.0001);
+        }
+
+        [TestMethod]
+        public void Definition_ShouldGiveEveryInputAName_WhenJoystickDefinitionIsRead()
+        {
+            // Arrange: reading the Name of an axis with an id that MobiFlight cannot map throws, and that stops MobiFlight starting.
+            var inputs = _definition.Inputs;
+
+            // Act
+            var names = inputs.Select(input => input.Name).ToList();
+
+            // Assert
+            Assert.HasCount(inputs.Count, names);
+            Assert.IsTrue(names.All(name => !string.IsNullOrEmpty(name)));
+        }
+
+        [TestMethod]
+        public void Update_ShouldRaiseBankAngleValue_WhenBankAngleKnobIsTurned()
+        {
+            // Arrange: the panel reports the bank angle limit as V09 while HDG SEL is held and the heading knob is turned.
+            StartUntilDumpComplete();
+            _events.Clear();
+            var bankAngleAxis = _definition.Inputs.First(i => i.Label == "BANK ANGLE");
+
+            // Act
+            Step(500, "V0925");
+
+            // Assert
+            Assert.HasCount(1, _events);
+            Assert.AreEqual(DeviceType.AnalogInput, _events[0].InputType);
+            Assert.AreEqual(bankAngleAxis.Name, _events[0].Device.Name);
+            Assert.AreEqual(25, _events[0].Value, 0.0001);
         }
 
         [TestMethod]
@@ -341,6 +374,41 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Step(600);
 
             // Assert
+            Assert.AreEqual(2, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
+        }
+
+        [TestMethod]
+        public void KnobTurn_ShouldNotBeUndone_WhenNoConfigIsRunning()
+        {
+            // Arrange: a config ran and wrote the heading, then stopped.
+            StartUntilDumpComplete();
+            _panel.SetLcdDisplay("LCD HEADING", "90");
+            _panel.UpdateOutputDeviceStates();
+            _panel.Stop();
+
+            // Act: the pilot turns the heading knob while MobiFlight is not running a config.
+            Step(500, "V03 012");
+            Step(1000);
+
+            // Assert: the old config value was not written back over the knob.
+            Assert.AreEqual(1, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldWriteFirstValueAgain_WhenConfigRunsAgainAfterKnobTurn()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            _panel.SetLcdDisplay("LCD HEADING", "90");
+            _panel.UpdateOutputDeviceStates();
+            _panel.Stop();
+            Step(500, "V03 012");
+
+            // Act: the next run starts with the same value as the previous one.
+            _panel.SetLcdDisplay("LCD HEADING", "90");
+            Step(600);
+
+            // Assert: the panel shows 012 now, so 090 has to be written again.
             Assert.AreEqual(2, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
         }
 
