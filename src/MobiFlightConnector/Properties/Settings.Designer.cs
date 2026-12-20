@@ -707,5 +707,17 @@ namespace MobiFlight.Properties {
                 this["CloudSettingsSyncEnabled"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("{}")]
+        public string ControllerSettings {
+            get {
+                return ((string)(this["ControllerSettings"]));
+            }
+            set {
+                this["ControllerSettings"] = value;
+            }
+        }
     }
 }
