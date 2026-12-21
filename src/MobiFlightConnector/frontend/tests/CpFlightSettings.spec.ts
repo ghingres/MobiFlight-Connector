@@ -1,0 +1,229 @@
+import { test, expect } from "./fixtures"
+import { CommandUpdateCpFlightSettings } from "@/types/commands"
+import { CpFlightSettingsUpdate } from "@/types/cpflight"
+
+/** What the backend sends when the dialog opens: no panel yet, two serial ports */
+const emptySettings: CpFlightSettingsUpdate = {
+  Endpoints: [],
+  AutoDetect: false,
+  // The EL and NG connect by USB only; the PRO can use USB or TCP/IP
+  Models: [
+    { Model: "MCP737EL", Label: "MCP737EL", Connections: ["Serial"] },
+    { Model: "MCP737NG", Label: "MCP737NG", Connections: ["Serial"] },
+    { Model: "MCP737PRO", Label: "MCP737PRO", Connections: ["Serial", "Tcp"] },
+  ],
+  DefaultTcpPort: 4500,
+  Ports: [
+    { PortName: "COM5", IsCandidate: true },
+    { PortName: "COM1", IsCandidate: false },
+  ],
+  Problems: [],
+}
+
+test.describe("CPFlight panels dialog", () => {
+  test("CPFlight panels - Adds a serial panel and a TCP/IP panel and applies the list", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandUpdateCpFlightSettings")
+    await mobiFlightPage.initWithConnectedControllers()
+
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: emptySettings,
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+
+    await test.step("Show the add form with the model and the ports", async () => {
+      await expect(
+        dialog.getByText("No CPFlight panels added yet."),
+      ).toBeVisible()
+      await expect(
+        dialog.getByRole("button", { name: "Add panel" }),
+      ).toBeVisible()
+      await expect(dialog.getByRole("combobox", { name: "Model" })).toHaveValue(
+        "MCP737EL",
+      )
+    })
+
+    await test.step("Add a serial panel", async () => {
+      await dialog
+        .getByRole("combobox", { name: "Serial port" })
+        .selectOption("COM5")
+      await dialog.getByRole("button", { name: "Add panel" }).click()
+      await expect(dialog.getByText("MCP737EL 1")).toBeVisible()
+      await expect(dialog.getByText("Serial port COM5")).toBeVisible()
+    })
+
+    await test.step("Offer a used port no more", async () => {
+      await expect(dialog.getByRole("option", { name: /COM5/ })).toHaveCount(0)
+    })
+
+    await test.step("Add a TCP/IP panel and warn that it cannot connect yet", async () => {
+      // Only the PRO can use TCP/IP
+      await dialog
+        .getByRole("combobox", { name: "Model" })
+        .selectOption("MCP737PRO")
+      await dialog.getByRole("radio", { name: "TCP/IP" }).click()
+      await expect(dialog.getByLabel("TCP port")).toHaveValue("4500")
+      await dialog.getByLabel("Host name or IP address").fill("192.168.1.40")
+      await dialog.getByRole("button", { name: "Add panel" }).click()
+      await expect(dialog.getByText("MCP737PRO 1")).toBeVisible()
+      await expect(dialog.getByText("TCP/IP 192.168.1.40:4500")).toBeVisible()
+      await expect(dialog.getByText(/cannot connect yet/)).toBeVisible()
+    })
+
+    await test.step("Send the whole list when Apply is pressed", async () => {
+      await dialog.getByRole("button", { name: "Apply changes" }).click()
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      expect(commands).toHaveLength(1)
+      const payload = (commands[0] as CommandUpdateCpFlightSettings).payload
+      expect(payload.Endpoints.map((e) => e.Name)).toEqual(["1", "1"])
+      expect(payload.Endpoints[0]).toMatchObject({
+        Model: "MCP737EL",
+        Type: "Serial",
+        Port: "COM5",
+      })
+      expect(payload.Endpoints[1]).toMatchObject({
+        Model: "MCP737PRO",
+        Type: "Tcp",
+        Host: "192.168.1.40",
+        TcpPort: 4500,
+      })
+    })
+  })
+
+  test("CPFlight panels - Offers TCP/IP only for the models that support it", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: emptySettings,
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const model = dialog.getByRole("combobox", { name: "Model" })
+    const tcpChoice = dialog.getByRole("radio", { name: "TCP/IP" })
+
+    await test.step("Disable TCP/IP and say why for the USB-only EL", async () => {
+      await expect(model).toHaveValue("MCP737EL")
+      await expect(tcpChoice).toBeDisabled()
+      await expect(
+        dialog.getByText("This model connects by USB only."),
+      ).toBeVisible()
+    })
+
+    await test.step("Enable TCP/IP for the PRO", async () => {
+      await model.selectOption("MCP737PRO")
+      await expect(tcpChoice).toBeEnabled()
+      await expect(
+        dialog.getByText("This model connects by USB only."),
+      ).toBeHidden()
+    })
+
+    await test.step("Go back to USB when the model changes to one without TCP/IP", async () => {
+      await tcpChoice.click()
+      await expect(dialog.getByLabel("Host name or IP address")).toBeVisible()
+      await model.selectOption("MCP737NG")
+      await expect(tcpChoice).toBeDisabled()
+      await expect(
+        dialog.getByRole("combobox", { name: "Serial port" }),
+      ).toBeVisible()
+    })
+  })
+
+  test("CPFlight panels - Flags a stored panel whose model cannot use its connection", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [
+          {
+            Name: "1",
+            Model: "MCP737EL",
+            Type: "Tcp",
+            Port: "",
+            Host: "192.168.1.40",
+            TcpPort: 4500,
+            Enabled: true,
+          },
+        ],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+
+    const problem = dialog.getByText("This model cannot be connected this way")
+    await expect(problem).toBeVisible()
+
+    // Removing the panel clears the problem, so the list can be applied
+    await dialog.getByRole("button", { name: "Remove MCP737EL 1" }).click()
+    await expect(problem).toBeHidden()
+    await expect(
+      dialog.getByRole("button", { name: "Apply changes" }),
+    ).toBeEnabled()
+  })
+
+  test("CPFlight panels - Closes after the backend accepts the change and stays open when it refuses", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: emptySettings,
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    await dialog
+      .getByRole("combobox", { name: "Serial port" })
+      .selectOption("COM5")
+    await dialog.getByRole("button", { name: "Add panel" }).click()
+
+    await test.step("Stay open and show the reasons when the backend refuses", async () => {
+      await dialog.getByRole("button", { name: "Apply changes" }).click()
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightSettingsUpdate",
+        payload: { ...emptySettings, Problems: ["1: something is wrong."] },
+      })
+      await expect(dialog.getByText("1: something is wrong.")).toBeVisible()
+    })
+
+    await test.step("Close when the backend accepts the change", async () => {
+      await dialog.getByRole("button", { name: "Apply changes" }).click()
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightSettingsUpdate",
+        payload: {
+          ...emptySettings,
+          Endpoints: [
+            {
+              Name: "1",
+              Model: "MCP737EL",
+              Type: "Serial",
+              Port: "COM5",
+              Host: "",
+              TcpPort: 4500,
+              Enabled: true,
+            },
+          ],
+        },
+      })
+      await expect(dialog).toBeHidden()
+    })
+  })
+})

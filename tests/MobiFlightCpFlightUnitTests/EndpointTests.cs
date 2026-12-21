@@ -139,5 +139,248 @@ namespace MobiFlightCpFlight.Session.Tests
         }
 
         #endregion
+
+        #region Validation
+
+        private static readonly string[] KnownModels = [CpFlightEndpoint.DefaultModel];
+
+        [TestMethod]
+        public void Validate_ShouldReturnNoProblems_WhenSerialAndTcpEndpointsAreValid()
+        {
+            // Arrange
+            var endpoints = new[]
+            {
+                new CpFlightEndpoint { Name = "1", Port = "COM5" },
+                new CpFlightEndpoint { Name = "2", Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 4500 },
+            };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.IsEmpty(problems);
+        }
+
+        [TestMethod]
+        [DataRow("")]
+        [DataRow("tty0")]
+        [DataRow("COM")]
+        [DataRow("COM1234")]
+        public void Validate_ShouldReportPort_WhenSerialPortIsNotAComPort(string port)
+        {
+            // Arrange
+            var endpoints = new[] { new CpFlightEndpoint { Name = "1", Port = port } };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains("serial port", problems[0]);
+        }
+
+        [TestMethod]
+        public void Validate_ShouldReportDuplicate_WhenTwoEndpointsUseTheSameComPortInDifferentCase()
+        {
+            // Arrange
+            var endpoints = new[]
+            {
+                new CpFlightEndpoint { Name = "1", Port = "COM5" },
+                new CpFlightEndpoint { Name = "2", Port = "com5" },
+            };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains("already uses COM5", problems[0]);
+        }
+
+        [TestMethod]
+        public void Validate_ShouldReportDuplicate_WhenTwoEndpointsUseTheSameHostAndTcpPort()
+        {
+            // Arrange
+            var endpoints = new[]
+            {
+                new CpFlightEndpoint { Name = "1", Type = CpFlightEndpointType.Tcp, Host = "Panel.local", TcpPort = 4500 },
+                new CpFlightEndpoint { Name = "2", Type = CpFlightEndpointType.Tcp, Host = "panel.LOCAL", TcpPort = 4500 },
+            };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains("already uses", problems[0]);
+        }
+
+        [TestMethod]
+        public void Validate_ShouldAcceptSameHost_WhenTcpPortsDiffer()
+        {
+            // Arrange
+            var endpoints = new[]
+            {
+                new CpFlightEndpoint { Name = "1", Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 4500 },
+                new CpFlightEndpoint { Name = "2", Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 6000 },
+            };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.IsEmpty(problems);
+        }
+
+        [TestMethod]
+        [DataRow("", 4500, "host name")]
+        [DataRow("has space", 4500, "host name")]
+        [DataRow("192.168.1.40", 0, "TCP port")]
+        [DataRow("192.168.1.40", 65536, "TCP port")]
+        public void Validate_ShouldReportAddress_WhenTcpHostOrPortIsNotUsable(string host, int tcpPort, string expectedPart)
+        {
+            // Arrange
+            var endpoints = new[] { new CpFlightEndpoint { Name = "1", Type = CpFlightEndpointType.Tcp, Host = host, TcpPort = tcpPort } };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains(expectedPart, problems[0]);
+        }
+
+        [TestMethod]
+        public void Validate_ShouldReportName_WhenNameIsTooLongOrHasOtherCharacters()
+        {
+            // Arrange
+            var endpoints = new[]
+            {
+                new CpFlightEndpoint { Name = "has space", Port = "COM5" },
+                new CpFlightEndpoint { Name = new string('a', 17), Port = "COM6" },
+            };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(2, problems);
+            Assert.IsTrue(problems.All(problem => problem.Contains("name must be")));
+        }
+
+        [TestMethod]
+        public void Validate_ShouldReportName_WhenTwoEndpointsOfOneModelShareAName()
+        {
+            // Arrange
+            var endpoints = new[]
+            {
+                new CpFlightEndpoint { Name = "1", Port = "COM5" },
+                new CpFlightEndpoint { Name = "1", Port = "COM6" },
+            };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains("already uses this name", problems[0]);
+        }
+
+        [TestMethod]
+        public void Validate_ShouldReportModel_WhenNoDeviceDescriptionExistsForIt()
+        {
+            // Arrange
+            var endpoints = new[] { new CpFlightEndpoint { Name = "1", Model = "CDU737PRO", Port = "COM5" } };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains("CDU737PRO", problems[0]);
+        }
+
+        [TestMethod]
+        public void Validate_ShouldReportEmptyEntry_WhenListContainsNull()
+        {
+            // Arrange
+            var endpoints = new CpFlightEndpoint[] { null };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+        }
+
+        #endregion
+
+        #region Model connections
+
+        // The EL and NG are USB only; the PRO can use USB or TCP/IP.
+        private static readonly Dictionary<string, IReadOnlyList<CpFlightEndpointType>> ConnectionsByModel = new()
+        {
+            ["MCP737EL"] = new[] { CpFlightEndpointType.Serial },
+            ["MCP737NG"] = new[] { CpFlightEndpointType.Serial },
+            ["MCP737PRO"] = new[] { CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp },
+        };
+
+        private static CpFlightEndpoint EndpointFor(string model, CpFlightEndpointType type)
+            => new() { Name = "1", Model = model, Type = type, Port = "COM5", Host = "192.168.1.40", TcpPort = 4500 };
+
+        [TestMethod]
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        public void Validate_ShouldReportConnection_WhenUsbOnlyModelUsesTcp(string model)
+        {
+            // Arrange
+            var endpoints = new[] { EndpointFor(model, CpFlightEndpointType.Tcp) };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, ConnectionsByModel);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains("cannot be connected by TCP/IP", problems[0]);
+            Assert.Contains("USB only", problems[0]);
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL", CpFlightEndpointType.Serial)]
+        [DataRow("MCP737NG", CpFlightEndpointType.Serial)]
+        [DataRow("MCP737PRO", CpFlightEndpointType.Serial)]
+        [DataRow("MCP737PRO", CpFlightEndpointType.Tcp)]
+        public void Validate_ShouldReturnNoProblems_WhenModelSupportsTheConnection(string model, CpFlightEndpointType type)
+        {
+            // Arrange
+            var endpoints = new[] { EndpointFor(model, type) };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, ConnectionsByModel);
+
+            // Assert
+            Assert.IsEmpty(problems, string.Join(" ", problems));
+        }
+
+        [TestMethod]
+        public void Validate_ShouldReportBothProblems_WhenAnEndpointHasAnUnknownModelAndAnotherUsesTheWrongConnection()
+        {
+            // Arrange
+            var endpoints = new[]
+            {
+                new CpFlightEndpoint { Name = "1", Model = "CDU737PRO", Port = "COM5" },
+                new CpFlightEndpoint { Name = "2", Model = "MCP737EL", Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 4500 },
+            };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, ConnectionsByModel);
+
+            // Assert
+            Assert.HasCount(2, problems);
+            Assert.Contains("CDU737PRO", problems[0]);
+            Assert.Contains("TCP/IP", problems[1]);
+        }
+
+        #endregion
     }
 }

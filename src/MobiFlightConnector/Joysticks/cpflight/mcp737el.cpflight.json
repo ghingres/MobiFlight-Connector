@@ -2,6 +2,7 @@
   "$schema": "cpflight-device.schema.json",
   "Model": "MCP737EL",
   "Label": "CPFlight MCP737EL mode control panel",
+  "Connections": [ "Serial" ],
   "Keys": [
     {"Id": 10, "Label": "SPD INTV", "Kind": "Momentary", "Description": "Momentary. Speed intervention. Reported when the button is released."},
     {"Id": 12, "Label": "ALT INTV", "Kind": "Momentary", "Description": "Momentary. Altitude intervention. Reported when the button is released."},

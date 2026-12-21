@@ -64,6 +64,65 @@
           "Description": "We stopped project execution so you can test the device. Hit \"Run\" again when you are ready."
         }
       }
+    },
+    "CpFlight": {
+      "Button": "CPFlight panels",
+      "Title": "CPFlight panels",
+      "Description": "Add the CPFlight panels that MobiFlight should connect to, by USB serial port or by TCP/IP address.",
+      "List": {
+        "Label": "Configured CPFlight panels",
+        "Empty": "No CPFlight panels added yet."
+      },
+      "Row": {
+        "Serial": "Serial port {{port}}",
+        "Tcp": "TCP/IP {{host}}:{{port}}",
+        "Enable": "Enable {{name}}",
+        "Remove": "Remove {{name}}"
+      },
+      "Add": {
+        "Title": "Add a panel",
+        "Model": "Model",
+        "Connection": "Connection",
+        "Serial": "USB serial port",
+        "Tcp": "TCP/IP",
+        "Port": "Serial port",
+        "PortPlaceholder": "Select a port",
+        "PortCandidate": "{{port}} (looks like a CPFlight panel)",
+        "NoPorts": "No free serial port found. Connect the panel and open this dialog again.",
+        "Host": "Host name or IP address",
+        "TcpPort": "TCP port",
+        "UsbOnly": "This model connects by USB only.",
+        "Button": "Add panel"
+      },
+      "AutoDetect": {
+        "Label": "Detect CPFlight panels automatically",
+        "Hint": "Probes unknown serial ports at start-up. Leave this off if other devices share your serial ports."
+      },
+      "TcpNotSupported": "TCP/IP connections are saved but cannot connect yet. Only USB serial panels work at the moment.",
+      "Problems": {
+        "BackendRefused": "MobiFlight did not accept the change:",
+        "Panel": "{{name}}:",
+        "NameInvalid": "The name must be 1 to 16 letters, digits, - or _.",
+        "ModelUnknown": "The model is not known.",
+        "ConnectionNotSupported": "This model cannot be connected this way. Remove the panel and add it again with a connection the model supports.",
+        "NameInUse": "Another panel of this model already uses this name.",
+        "PortInvalid": "The serial port must look like COM5.",
+        "HostMissing": "Enter the host name or IP address.",
+        "TcpPortInvalid": "The TCP port must be a number from 1 to 65535.",
+        "ConnectionInUse": "Another panel already uses this port or address."
+      },
+      "Footer": {
+        "Cancel": "Cancel",
+        "Apply": "Apply changes",
+        "ProblemCount_one": "{{count}} problem",
+        "ProblemCount_other": "{{count}} problems"
+      },
+      "Discard": {
+        "Title": "Discard changes?",
+        "Description": "Your changes to the CPFlight panels are not applied yet.",
+        "Keep": "Keep editing",
+        "Discard": "Discard changes"
+      }
     }
   }
 }

@@ -64,6 +64,65 @@
           "Description": "Wir haben die Projektausführung gestoppt, damit du das Gerät testen kannst. Klicke wieder auf „Start“, wenn du so weit bist."
         }
       }
+    },
+    "CpFlight": {
+      "Button": "CPFlight-Panels",
+      "Title": "CPFlight-Panels",
+      "Description": "Füge die CPFlight-Panels hinzu, mit denen sich MobiFlight verbinden soll – per USB-Seriell-Port oder per TCP/IP-Adresse.",
+      "List": {
+        "Label": "Konfigurierte CPFlight-Panels",
+        "Empty": "Noch keine CPFlight-Panels hinzugefügt."
+      },
+      "Row": {
+        "Serial": "Serieller Port {{port}}",
+        "Tcp": "TCP/IP {{host}}:{{port}}",
+        "Enable": "{{name}} aktivieren",
+        "Remove": "{{name}} entfernen"
+      },
+      "Add": {
+        "Title": "Panel hinzufügen",
+        "Model": "Modell",
+        "Connection": "Verbindung",
+        "Serial": "USB-Seriell-Port",
+        "Tcp": "TCP/IP",
+        "Port": "Serieller Port",
+        "PortPlaceholder": "Port auswählen",
+        "PortCandidate": "{{port}} (sieht nach einem CPFlight-Panel aus)",
+        "NoPorts": "Kein freier serieller Port gefunden. Schließe das Panel an und öffne diesen Dialog erneut.",
+        "Host": "Hostname oder IP-Adresse",
+        "TcpPort": "TCP-Port",
+        "UsbOnly": "Dieses Modell wird nur per USB angeschlossen.",
+        "Button": "Panel hinzufügen"
+      },
+      "AutoDetect": {
+        "Label": "CPFlight-Panels automatisch erkennen",
+        "Hint": "Prüft beim Start unbekannte serielle Ports. Lass diese Option aus, wenn andere Geräte deine seriellen Ports nutzen."
+      },
+      "TcpNotSupported": "TCP/IP-Verbindungen werden gespeichert, können aber noch nicht verbinden. Derzeit funktionieren nur USB-Seriell-Panels.",
+      "Problems": {
+        "BackendRefused": "MobiFlight hat die Änderung nicht akzeptiert:",
+        "Panel": "{{name}}:",
+        "NameInvalid": "Der Name muss aus 1 bis 16 Buchstaben, Ziffern, - oder _ bestehen.",
+        "ModelUnknown": "Das Modell ist nicht bekannt.",
+        "ConnectionNotSupported": "Dieses Modell kann so nicht verbunden werden. Entferne das Gerät und füge es mit einer vom Modell unterstützten Verbindung erneut hinzu.",
+        "NameInUse": "Ein anderes Panel dieses Modells verwendet diesen Namen bereits.",
+        "PortInvalid": "Der serielle Port muss wie COM5 aussehen.",
+        "HostMissing": "Gib den Hostnamen oder die IP-Adresse ein.",
+        "TcpPortInvalid": "Der TCP-Port muss eine Zahl von 1 bis 65535 sein.",
+        "ConnectionInUse": "Ein anderes Panel verwendet diesen Port oder diese Adresse bereits."
+      },
+      "Footer": {
+        "Cancel": "Abbrechen",
+        "Apply": "Änderungen übernehmen",
+        "ProblemCount_one": "{{count}} Problem",
+        "ProblemCount_other": "{{count}} Probleme"
+      },
+      "Discard": {
+        "Title": "Änderungen verwerfen?",
+        "Description": "Deine Änderungen an den CPFlight-Panels sind noch nicht übernommen.",
+        "Keep": "Weiter bearbeiten",
+        "Discard": "Änderungen verwerfen"
+      }
     }
   }
 }

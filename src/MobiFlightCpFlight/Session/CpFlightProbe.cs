@@ -6,7 +6,7 @@ namespace MobiFlightCpFlight.Session
 {
     public enum CpFlightProbeOutcome
     {
-        /// <summary>An MCP737EL answered.</summary>
+        /// <summary>A CPFlight panel of a supported model answered (EL, NG or PRO).</summary>
         Recognized,
         /// <summary>A CPFlight panel of another model answered; not supported yet.</summary>
         OtherModel,
@@ -32,13 +32,22 @@ namespace MobiFlightCpFlight.Session
     {
         public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(4);
 
+        /// <param name="transport">The opened port to probe.</param>
+        /// <param name="timeout">How long to wait for the model line; <see cref="DefaultTimeout"/> when null.</param>
+        /// <param name="now">Clock, replaced in tests.</param>
+        /// <param name="sleep">Wait between polls, replaced in tests.</param>
+        /// <param name="isSupportedModel">
+        /// Says whether a model name reported by the panel has a device description. When null only the MCP737EL counts,
+        /// which keeps callers that know no catalog working.
+        /// </param>
         public static CpFlightProbeResult Run(ICpFlightTransport transport, TimeSpan? timeout = null,
-            Func<DateTime> now = null, Action<TimeSpan> sleep = null)
+            Func<DateTime> now = null, Action<TimeSpan> sleep = null, Func<string, bool> isSupportedModel = null)
         {
             ArgumentNullException.ThrowIfNull(transport);
             var clock = now ?? (() => DateTime.UtcNow);
             var wait = sleep ?? (span => Thread.Sleep(span));
             var limit = timeout ?? DefaultTimeout;
+            var isSupported = isSupportedModel ?? (model => model == Mcp737elModel.ModelName);
 
             using (var session = new CpFlightSession(transport, clock, resendQ001: false))
             {
@@ -64,7 +73,7 @@ namespace MobiFlightCpFlight.Session
                     {
                         var result = new CpFlightProbeResult
                         {
-                            Outcome = session.Info.Model == Mcp737elModel.ModelName
+                            Outcome = isSupported(session.Info.Model)
                                 ? CpFlightProbeOutcome.Recognized
                                 : CpFlightProbeOutcome.OtherModel,
                             Model = session.Info.Model,

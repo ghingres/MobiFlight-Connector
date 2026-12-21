@@ -1,10 +1,10 @@
-# CPFlight MCP737EL support for MobiFlight 
+# CPFlight MCP737 support for MobiFlight (EL, NG and PRO)
 
-Status: first implementation, not yet compiled or run on hardware. Tested protocol: MCP737EL, firmware 116, USB serial (FTDI 0403:6001, 38400 8N1).
+Status: first implementation, not yet compiled or run on hardware. Tested protocol: MCP737EL, firmware 116, USB serial (FTDI 0403:6001, 38400 8N1). The MCP737PRO (firmware 117) is known from a startup capture only; the MCP737NG is described from CPFlight's documentation and not tested. See `docs/cpflight/mcp737-models.md`.
 
 ## Setup
-1. Connect the MCP737EL by USB. Close CPFlight's FS_COM and TestCPflightHardware: only one program can own the COM port. If the port is held elsewhere, MobiFlight logs "Access to the path 'COMn' is denied".
-2. Add the panel as a CPFlight endpoint in Settings (pick the serial port), or switch on **auto-detect** (off by default). The controller appears as `JS-CPFLIGHT-MCP737EL-<endpoint name>`.
+1. Connect the MCP737 (EL, NG or PRO) by USB. Close CPFlight's FS_COM and TestCPflightHardware: only one program can own the COM port. If the port is held elsewhere, MobiFlight logs "Access to the path 'COMn' is denied".
+2. Add the panel in Controller Management > **CPFlight panels** (pick the model and the serial port), or switch on **auto-detect** (off by default). The controller appears as `JS-CPFLIGHT-<MODEL>-<endpoint name>`, for example `JS-CPFLIGHT-MCP737EL-1`.
 3. MobiFlight never offers Arduino firmware for a configured CPFlight port.
 
 ## Inputs

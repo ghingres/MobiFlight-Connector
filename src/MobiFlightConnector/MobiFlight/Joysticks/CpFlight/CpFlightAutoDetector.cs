@@ -1,3 +1,4 @@
+using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
 using System;
 using System.Linq;
@@ -7,7 +8,7 @@ using System.Threading;
 namespace MobiFlight.Joysticks.CpFlight
 {
     /// <summary>
-    /// Opt-in detection of an MCP737EL on an FTDI serial port that MobiFlight found no MobiFlight firmware on.
+    /// Opt-in detection of an MCP737 panel (EL, NG or PRO, whichever has a device description) on an FTDI serial port that MobiFlight found no MobiFlight firmware on.
     /// MobiFlight calls <see cref="TryDetect"/> after its own check, so Arduino boards are never touched.
     /// The CPFlight panel uses a generic FTDI chip (0403:6001), so a match on the ids alone proves nothing: the panel
     /// itself has to answer the probe.
@@ -24,7 +25,7 @@ namespace MobiFlight.Joysticks.CpFlight
             => !string.IsNullOrEmpty(hardwareId) && FtdiDefault.IsMatch(hardwareId);
 
         /// <summary>
-        /// Probes the port. When an MCP737EL answers, adds it to the endpoint list and raises
+        /// Probes the port. When a supported panel answers, adds it to the endpoint list and raises
         /// <see cref="EndpointDetected"/>. Returns the endpoint, or null when the port is not a supported panel.
         /// </summary>
         public static CpFlightEndpoint TryDetect(string portName, Func<string, ICpFlightTransport> transportFactory = null)
@@ -35,7 +36,7 @@ namespace MobiFlight.Joysticks.CpFlight
             CpFlightProbeResult result;
             using (var transport = factory(portName))
             {
-                result = CpFlightProbe.Run(transport);
+                result = CpFlightProbe.Run(transport, isSupportedModel: model => CpFlightDeviceCatalog.Find(model) != null);
             }
 
             switch (result.Outcome)

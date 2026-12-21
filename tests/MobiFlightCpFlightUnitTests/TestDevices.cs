@@ -9,7 +9,7 @@ namespace MobiFlightCpFlight.Tests
         private const string DeviceFolderInRepository = "src/MobiFlightConnector/Joysticks/cpflight";
 
         private static readonly object Gate = new object();
-        private static CpFlightDeviceDescription _mcp737el;
+        private static List<CpFlightDeviceDescription> _devices;
 
         /// <summary>Absolute path of the folder with the shipped device description files.</summary>
         public static string DeviceFolder
@@ -32,17 +32,22 @@ namespace MobiFlightCpFlight.Tests
             => Path.GetFullPath(Path.Combine(DeviceFolder, "..", "..", "..", ".."));
 
         /// <summary>The shipped MCP737EL description. Fails the test with the loader's problems when the file is broken.</summary>
-        public static CpFlightDeviceDescription Mcp737el()
+        public static CpFlightDeviceDescription Mcp737el() => Load(Mcp737elModel.ModelName);
+
+        /// <summary>The shipped description of a model (MCP737EL, MCP737NG or MCP737PRO). Fails the test when the files are broken or the model is missing.</summary>
+        public static CpFlightDeviceDescription Load(string model)
         {
             lock (Gate)
             {
-                if (_mcp737el != null) return _mcp737el;
+                if (_devices == null)
+                {
+                    var problems = new List<string>();
+                    var devices = CpFlightDeviceDescriptionLoader.LoadFolder(DeviceFolder, problems);
+                    Assert.IsEmpty(problems, string.Join(" ", problems));
+                    _devices = devices;
+                }
 
-                var problems = new List<string>();
-                var devices = CpFlightDeviceDescriptionLoader.LoadFolder(DeviceFolder, problems);
-                Assert.IsEmpty(problems, string.Join(" ", problems));
-                _mcp737el = devices.Single(device => device.Model == Mcp737elModel.ModelName);
-                return _mcp737el;
+                return _devices.Single(device => device.Model == model);
             }
         }
     }

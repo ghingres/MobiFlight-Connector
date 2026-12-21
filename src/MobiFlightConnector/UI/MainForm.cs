@@ -356,6 +356,18 @@ namespace MobiFlight.UI
                 commandRemoveControllerHandler.Handle(message);
             });
 
+            var cpFlightSettingsHandler = new CpFlightSettingsHandler(() => execManager);
+            // Not on the UI thread: answering only reads the settings and lists the serial ports (a slow WMI query).
+            MessageExchange.Instance.Subscribe<CommandRequestCpFlightSettings>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+            // OnUiThread: applying the change restarts the HID controller manager, like CommandUpdateControllerSettings.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandUpdateCpFlightSettings>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+
             // OnUiThread: SetTitle touches Form.Text.
             MessageExchange.Instance.SubscribeOnUiThread<CommandDiscardChanges>((message) =>
             {

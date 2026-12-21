@@ -62,6 +62,40 @@ namespace MobiFlightCpFlight.Session.Tests
         }
 
         [TestMethod]
+        [DataRow("CPMCP737PRO117", "MCP737PRO", "117")]
+        [DataRow("CPMCP737NG105", "MCP737NG", "105")]
+        public void Run_ShouldRecognizeTheModel_WhenCallerSaysItIsSupported(string modelLine, string expectedModel, string expectedFirmware)
+        {
+            // Arrange
+            _port.Receive("KCPF", modelLine);
+
+            // Act
+            var result = CpFlightProbe.Run(_port, CpFlightProbe.DefaultTimeout, _clock.Read,
+                span => _clock.AdvanceMs((int)span.TotalMilliseconds),
+                isSupportedModel: model => model is "MCP737EL" or "MCP737NG" or "MCP737PRO");
+
+            // Assert
+            Assert.AreEqual(CpFlightProbeOutcome.Recognized, result.Outcome);
+            Assert.AreEqual(expectedModel, result.Model);
+            Assert.AreEqual(expectedFirmware, result.Firmware);
+        }
+
+        [TestMethod]
+        public void Run_ShouldReportOtherModel_WhenCallerSaysTheModelIsNotSupported()
+        {
+            // Arrange
+            _port.Receive("KCPF", "CPMCP737EL116");
+
+            // Act
+            var result = CpFlightProbe.Run(_port, CpFlightProbe.DefaultTimeout, _clock.Read,
+                span => _clock.AdvanceMs((int)span.TotalMilliseconds),
+                isSupportedModel: model => false);
+
+            // Assert
+            Assert.AreEqual(CpFlightProbeOutcome.OtherModel, result.Outcome);
+        }
+
+        [TestMethod]
         public void Run_ShouldReportSilent_WhenNothingAnswers()
         {
             // Arrange

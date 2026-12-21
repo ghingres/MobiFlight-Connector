@@ -8,6 +8,7 @@ import {
   DeviceReference,
 } from "@/types/controller"
 import { vJoyDefinition } from "@/types/controller"
+import { CpFlightSettingsUpdate } from "@/types/cpflight"
 
 export type AppMessageKey =
   | "StatusBarUpdate"
@@ -40,6 +41,7 @@ export type AppMessageKey =
   | "ProfileMoveUndone"
   | "LcdDisplayPreview"
   | "InputEvent"
+  | "CpFlightSettingsUpdate"
 
 export type AppMessagePayload =
   | StatusBarUpdate
@@ -69,6 +71,7 @@ export type AppMessagePayload =
   | ProfileMoveUndone
   | LcdDisplayPreview
   | InputEvent
+  | CpFlightSettingsUpdate
 
 // LcdDisplayPreview
 // is sent from the backend as the answer to CommandLcdDisplayPreview

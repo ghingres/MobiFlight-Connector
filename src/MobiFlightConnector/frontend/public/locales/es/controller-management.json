@@ -64,6 +64,65 @@
           "Description": "Detuvimos la ejecución del proyecto para que puedas probar el dispositivo. Pulsa «Ejecutar» de nuevo cuando estés listo."
         }
       }
+    },
+    "CpFlight": {
+      "Button": "Paneles CPFlight",
+      "Title": "Paneles CPFlight",
+      "Description": "Añade los paneles CPFlight a los que MobiFlight debe conectarse, por puerto serie USB o por dirección TCP/IP.",
+      "List": {
+        "Label": "Paneles CPFlight configurados",
+        "Empty": "Todavía no has añadido ningún panel CPFlight."
+      },
+      "Row": {
+        "Serial": "Puerto serie {{port}}",
+        "Tcp": "TCP/IP {{host}}:{{port}}",
+        "Enable": "Activar {{name}}",
+        "Remove": "Quitar {{name}}"
+      },
+      "Add": {
+        "Title": "Añadir un panel",
+        "Model": "Modelo",
+        "Connection": "Conexión",
+        "Serial": "Puerto serie USB",
+        "Tcp": "TCP/IP",
+        "Port": "Puerto serie",
+        "PortPlaceholder": "Selecciona un puerto",
+        "PortCandidate": "{{port}} (parece un panel CPFlight)",
+        "NoPorts": "No se encontró ningún puerto serie libre. Conecta el panel y abre este diálogo otra vez.",
+        "Host": "Nombre de host o dirección IP",
+        "TcpPort": "Puerto TCP",
+        "UsbOnly": "Este modelo solo se conecta por USB.",
+        "Button": "Añadir panel"
+      },
+      "AutoDetect": {
+        "Label": "Detectar paneles CPFlight automáticamente",
+        "Hint": "Sondea los puertos serie desconocidos al iniciar. Déjalo desactivado si otros dispositivos usan tus puertos serie."
+      },
+      "TcpNotSupported": "Las conexiones TCP/IP se guardan, pero todavía no pueden conectarse. Por ahora solo funcionan los paneles USB serie.",
+      "Problems": {
+        "BackendRefused": "MobiFlight no aceptó el cambio:",
+        "Panel": "{{name}}:",
+        "NameInvalid": "El nombre debe tener de 1 a 16 letras, dígitos, - o _.",
+        "ModelUnknown": "El modelo no es conocido.",
+        "ConnectionNotSupported": "Este modelo no se puede conectar así. Elimina el panel y vuelve a añadirlo con una conexión que el modelo admita.",
+        "NameInUse": "Otro panel de este modelo ya usa este nombre.",
+        "PortInvalid": "El puerto serie debe tener el formato COM5.",
+        "HostMissing": "Introduce el nombre de host o la dirección IP.",
+        "TcpPortInvalid": "El puerto TCP debe ser un número del 1 al 65535.",
+        "ConnectionInUse": "Otro panel ya usa este puerto o esta dirección."
+      },
+      "Footer": {
+        "Cancel": "Cancelar",
+        "Apply": "Aplicar cambios",
+        "ProblemCount_one": "{{count}} problema",
+        "ProblemCount_other": "{{count}} problemas"
+      },
+      "Discard": {
+        "Title": "¿Descartar los cambios?",
+        "Description": "Tus cambios en los paneles CPFlight todavía no se han aplicado.",
+        "Keep": "Seguir editando",
+        "Discard": "Descartar cambios"
+      }
     }
   }
 }

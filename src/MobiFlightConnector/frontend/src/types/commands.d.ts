@@ -1,4 +1,5 @@
 import Settings from "./settings"
+import { CpFlightEndpoint } from "./cpflight"
 
 // FrontendMessages are messages
 // that are sent from the frontend to the backend
@@ -28,6 +29,8 @@ export type CommandMessageKey =
   | "CommandLcdDisplayPreview"
   | "CommandWatchController"
   | "CommandRemoveController"
+  | "CommandRequestCpFlightSettings"
+  | "CommandUpdateCpFlightSettings"
 
 export type CommandMessage =
   | CommandConfigContextMenu
@@ -55,6 +58,8 @@ export type CommandMessage =
   | CommandLcdDisplayPreview
   | CommandWatchController
   | CommandRemoveController
+  | CommandRequestCpFlightSettings
+  | CommandUpdateCpFlightSettings
 
 export interface CommandMessageBase {
   key: CommandMessageKey
@@ -273,6 +278,24 @@ export interface CommandUpdateControllerSettings extends CommandMessageBase {
   payload: {
     Serial: string
     Enabled: boolean
+  }
+}
+
+// CommandRequestCpFlightSettings
+// asks the backend for the CPFlight settings and a fresh list of serial ports;
+// the answer is a CpFlightSettingsUpdate message
+export interface CommandRequestCpFlightSettings extends CommandMessageBase {
+  key: "CommandRequestCpFlightSettings"
+  payload: Record<string, never>
+}
+
+// CommandUpdateCpFlightSettings
+// replaces the whole list of CPFlight panels and the auto-detect switch
+export interface CommandUpdateCpFlightSettings extends CommandMessageBase {
+  key: "CommandUpdateCpFlightSettings"
+  payload: {
+    Endpoints: CpFlightEndpoint[]
+    AutoDetect: boolean
   }
 }
 

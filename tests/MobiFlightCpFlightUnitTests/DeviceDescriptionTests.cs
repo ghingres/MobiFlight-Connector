@@ -1,3 +1,4 @@
+using MobiFlightCpFlight.Session;
 using MobiFlightCpFlight.Tests;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Schema;
@@ -15,17 +16,19 @@ namespace MobiFlightCpFlight.Protocol.Tests
             => CpFlightDeviceDescriptionLoader.LoadSchema(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName));
 
         /// <summary>Builds the text of a description file; every part can be replaced to create one specific mistake.</summary>
-        private static string DescriptionJson(string keys = MinimalKeys, string outputs = MinimalOutputs, string displays = MinimalDisplays, string model = "TEST1")
-            => "{\"Model\":\"" + model + "\",\"Label\":\"Test panel\",\"Keys\":" + keys + ",\"Outputs\":" + outputs + ",\"Displays\":" + displays + "}";
+        private static string DescriptionJson(string keys = MinimalKeys, string outputs = MinimalOutputs, string displays = MinimalDisplays, string model = "TEST1", string connections = null)
+            => "{\"Model\":\"" + model + "\",\"Label\":\"Test panel\","
+                + (connections == null ? string.Empty : "\"Connections\":" + connections + ",")
+                + "\"Keys\":" + keys + ",\"Outputs\":" + outputs + ",\"Displays\":" + displays + "}";
 
         private static CpFlightDeviceDescriptionException ParseExpectingFailure(string json)
             => Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
                 () => CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json"));
 
-        #region Shipped MCP737EL file
+        #region Shipped device files
 
         [TestMethod]
-        public void Mcp737el_ShouldLoadWithoutProblems_WhenShippedFileIsRead()
+        public void ShippedFiles_ShouldLoadWithoutProblems_WhenTheFolderIsRead()
         {
             // Arrange
             var problems = new List<string>();
@@ -35,8 +38,39 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.IsEmpty(problems, string.Join(" ", problems));
-            Assert.HasCount(1, devices);
-            Assert.AreEqual(Mcp737elModel.ModelName, devices[0].Model);
+            CollectionAssert.AreEquivalent(new[] { "MCP737EL", "MCP737NG", "MCP737PRO" }, devices.Select(device => device.Model).ToArray());
+        }
+
+        [TestMethod]
+        [DataRow("MCP737NG")]
+        [DataRow("MCP737PRO")]
+        public void ShippedFiles_ShouldHaveTheSameKeysOutputsAndDisplaysAsTheEl_WhenCompared(string model)
+        {
+            // Arrange: the MCP737 models speak the same commands; the files only differ in descriptions and connections.
+            var el = TestDevices.Mcp737el();
+
+            // Act
+            var device = TestDevices.Load(model);
+
+            // Assert
+            CollectionAssert.AreEqual(el.Keys.Select(key => (key.KeyId, key.Label, key.Kind)).ToList(), device.Keys.Select(key => (key.KeyId, key.Label, key.Kind)).ToList());
+            CollectionAssert.AreEqual(el.Outputs.Select(output => (output.Id, output.Component, output.Kind)).ToList(), device.Outputs.Select(output => (output.Id, output.Component, output.Kind)).ToList());
+            CollectionAssert.AreEqual(el.Displays.Select(display => (display.DisplayIndex, display.DisplayId)).ToList(), device.Displays.Select(display => (display.DisplayIndex, display.DisplayId)).ToList());
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL", false)]
+        [DataRow("MCP737NG", false)]
+        [DataRow("MCP737PRO", true)]
+        public void ShippedFiles_ShouldOfferTcpOnlyForThePro_WhenConnectionsAreRead(string model, bool expectedTcp)
+        {
+            // Arrange
+            // Act
+            var device = TestDevices.Load(model);
+
+            // Assert
+            Assert.IsTrue(device.SupportsConnection(CpFlightEndpointType.Serial));
+            Assert.AreEqual(expectedTcp, device.SupportsConnection(CpFlightEndpointType.Tcp));
         }
 
         [TestMethod]
@@ -54,12 +88,15 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        public void Mcp737el_ShouldMatchTheMobiFlightJoystickDefinition_WhenCompared()
+        [DataRow("MCP737EL", "cpflight_mcp737el.joystick.json")]
+        [DataRow("MCP737NG", "cpflight_mcp737ng.joystick.json")]
+        [DataRow("MCP737PRO", "cpflight_mcp737pro.joystick.json")]
+        public void ShippedFiles_ShouldMatchTheMobiFlightJoystickDefinition_WhenCompared(string model, string definitionFileName)
         {
             // Arrange
-            var definitionFile = Path.Combine(TestDevices.DeviceFolder, "cpflight_mcp737el.joystick.json");
+            var definitionFile = Path.Combine(TestDevices.DeviceFolder, definitionFileName);
             var definition = JObject.Parse(File.ReadAllText(definitionFile));
-            var device = TestDevices.Mcp737el();
+            var device = TestDevices.Load(model);
 
             // Act
             var buttonIds = definition["Inputs"].Where(input => (string)input["Type"] == "Button").Select(input => (int)input["Id"]).OrderBy(id => id).ToList();
@@ -80,13 +117,17 @@ namespace MobiFlightCpFlight.Protocol.Tests
             CollectionAssert.AreEqual(expectedButtonIds, buttonIds);
             CollectionAssert.AreEqual(expectedAxisIds, axisIds);
             CollectionAssert.AreEqual(expectedOutputIds, outputIds);
+            Assert.AreEqual("CPFlight " + model, (string)definition["InstanceName"]);
         }
 
         [TestMethod]
-        public void Mcp737el_ShouldUseOnlyAxisIdsMobiFlightAccepts_WhenJoystickDefinitionIsRead()
+        [DataRow("cpflight_mcp737el.joystick.json")]
+        [DataRow("cpflight_mcp737ng.joystick.json")]
+        [DataRow("cpflight_mcp737pro.joystick.json")]
+        public void ShippedFiles_ShouldUseOnlyAxisIdsMobiFlightAccepts_WhenJoystickDefinitionIsRead(string definitionFileName)
         {
             // Arrange: MobiFlight can only name axis ids 48 to 55 (X, Y, Z, RotationX, RotationY, RotationZ, Slider1, Slider2).
-            var definitionFile = Path.Combine(TestDevices.DeviceFolder, "cpflight_mcp737el.joystick.json");
+            var definitionFile = Path.Combine(TestDevices.DeviceFolder, definitionFileName);
             var definition = JObject.Parse(File.ReadAllText(definitionFile));
 
             // Act
@@ -318,6 +359,50 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.IsFalse(device.FindOutput("N1").ClearAtStop);
         }
 
+        [TestMethod]
+        public void Parse_ShouldDefaultToUsbOnly_WhenTheFileHasNoConnections()
+        {
+            // Arrange
+            var json = DescriptionJson();
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial }, device.Connections.ToArray());
+            Assert.IsFalse(device.SupportsConnection(CpFlightEndpointType.Tcp));
+        }
+
+        [TestMethod]
+        public void Parse_ShouldReadTheConnections_WhenTheFileListsThem()
+        {
+            // Arrange
+            var json = DescriptionJson(connections: "[\"Serial\",\"Tcp\"]");
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp }, device.Connections.ToArray());
+            Assert.IsTrue(device.SupportsConnection(CpFlightEndpointType.Tcp));
+        }
+
+        [TestMethod]
+        [DataRow("[]")]
+        [DataRow("[\"Usb\"]")]
+        [DataRow("[\"Serial\",\"Serial\"]")]
+        public void Parse_ShouldFail_WhenConnectionsAreEmptyUnknownOrRepeated(string connections)
+        {
+            // Arrange
+            var json = DescriptionJson(connections: connections);
+
+            // Act
+            var exception = ParseExpectingFailure(json);
+
+            // Assert
+            Assert.IsNotEmpty(exception.Problems);
+        }
+
         #endregion
 
         #region LoadFolder
@@ -413,18 +498,21 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenDeviceFileIsUnchanged()
+        [DataRow("MCP737EL", "mcp737el")]
+        [DataRow("MCP737NG", "mcp737ng")]
+        [DataRow("MCP737PRO", "mcp737pro")]
+        public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenDeviceFileIsUnchanged(string model, string pageName)
         {
             // Arrange
-            var pagePath = Path.Combine(TestDevices.RepositoryRoot, "docs", "cpflight", "mcp737el.md");
+            var pagePath = Path.Combine(TestDevices.RepositoryRoot, "docs", "cpflight", pageName + ".md");
             var checkedInPage = File.ReadAllText(pagePath).Replace("\r\n", "\n");
 
             // Act
-            var generatedPage = CpFlightDeviceDocumentation.ToMarkdown(TestDevices.Mcp737el());
+            var generatedPage = CpFlightDeviceDocumentation.ToMarkdown(TestDevices.Load(model));
 
             // Assert
             Assert.AreEqual(checkedInPage, generatedPage,
-                "docs/cpflight/mcp737el.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for mcp737el.cpflight.json.");
+                $"docs/cpflight/{pageName}.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for {pageName}.cpflight.json.");
         }
 
         #endregion

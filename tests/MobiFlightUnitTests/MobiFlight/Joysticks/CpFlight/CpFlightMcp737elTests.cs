@@ -116,24 +116,234 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         // Times from the probe runs: identity at once, CHIAVE and MOD485 after ~5.5 s, the state dump ~2 s later.
-        private void StartUntilManifest()
+        private void StartUntilManifest(string modelLine = "CPMCP737EL116")
         {
             _panel.Connect(IntPtr.Zero);
             Step(35, "KCPF");
-            Step(15, "CPMCP737EL116");
+            Step(15, modelLine);
             Step(5500, "CHIAVE0000000");
             Step(50, "MOD485");
         }
 
-        private void StartUntilDumpComplete()
+        private void StartUntilDumpComplete(string modelLine = "CPMCP737EL116")
         {
-            StartUntilManifest();
+            StartUntilManifest(modelLine);
             Step(1960, "K038", "K041");
             Step(32, "K020", "K017", "V06 359");
             Step(600);
         }
 
         private string ButtonName(int id) => _definition.Inputs.First(i => i.Id == id && i.Type == JoystickDeviceType.Button).Name;
+
+        #region Models
+
+        // Logged lines are collected here so a test can look at the warnings the panel writes.
+        private sealed class CapturingAppender : ILogAppender
+        {
+            public List<(string Message, LogSeverity Severity)> Lines { get; } = new();
+
+            public void log(string message, LogSeverity severity) => Lines.Add((message, severity));
+        }
+
+        private static List<CpFlightDeviceDescription> LoadAllDeviceDescriptions()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, DeviceFolder)))
+            {
+                dir = dir.Parent;
+            }
+
+            Assert.IsNotNull(dir, $"Cannot find {DeviceFolder} above {AppContext.BaseDirectory}");
+            var problems = new List<string>();
+            var devices = CpFlightDeviceDescriptionLoader.LoadFolder(Path.Combine(dir.FullName, DeviceFolder), problems);
+            Assert.IsEmpty(problems, string.Join(" ", problems));
+            return devices;
+        }
+
+        private static JoystickDefinition LoadDefinitionFor(string model)
+        {
+            var path = $"src/MobiFlightConnector/Joysticks/cpflight/cpflight_{model.ToLowerInvariant()}.joystick.json";
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, path)))
+            {
+                dir = dir.Parent;
+            }
+
+            Assert.IsNotNull(dir, $"Cannot find {path} above {AppContext.BaseDirectory}");
+            return JsonConvert.DeserializeObject<JoystickDefinition>(File.ReadAllText(Path.Combine(dir.FullName, path)));
+        }
+
+        // Runs the panel up to a finished startup dump with the log switched on, and returns the lines it logged.
+        private List<(string Message, LogSeverity Severity)> LogOfStartupReporting(string reportedModelLine)
+        {
+            var appender = new CapturingAppender();
+            var log = Log.Instance;
+            var originalEnabled = log.Enabled;
+            var originalSeverity = log.Severity;
+            log.ClearAppenders();
+            log.AddAppender(appender);
+            log.Enabled = true;
+            log.Severity = LogSeverity.Info;
+            try
+            {
+                StartUntilDumpComplete(reportedModelLine);
+            }
+            finally
+            {
+                log.ClearAppenders();
+                log.Enabled = originalEnabled;
+                log.Severity = originalSeverity;
+            }
+
+            return appender.Lines;
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        [DataRow("MCP737PRO")]
+        public void Definition_ShouldBeNamedAfterTheModelAndMapEveryOutput_WhenShippedForAModel(string model)
+        {
+            // Arrange
+            var definition = LoadDefinitionFor(model);
+            var device = LoadAllDeviceDescriptions().Single(d => d.Model == model);
+
+            // Act
+            var unknownOutputs = definition.Outputs
+                .Where(o => o.Type == "LcdDisplay" ? device.FindDisplayById(o.Id) == null : device.FindOutput(o.Id) == null)
+                .Select(o => o.Id)
+                .ToList();
+
+            // Assert
+            Assert.AreEqual(CpFlightMcp737el.DefinitionNameFor(model), definition.InstanceName);
+            Assert.IsEmpty(unknownOutputs);
+        }
+
+        [TestMethod]
+        [DataRow("CPFlight MCP737EL", true)]
+        [DataRow("CPFlight MCP737NG", true)]
+        [DataRow("CPFlight MCP737PRO", true)]
+        [DataRow("Bravo Throttle Quadrant", false)]
+        [DataRow(null, false)]
+        public void IsCpFlightDefinition_ShouldRecognizeCpFlightDefinitionsOnly_WhenNamesAreChecked(string instanceName, bool expected)
+        {
+            // Arrange
+            // Act
+            var result = CpFlightMcp737el.IsCpFlightDefinition(instanceName);
+
+            // Assert
+            Assert.AreEqual(expected, result);
+        }
+
+        [TestMethod]
+        public void Constructor_ShouldLookUpTheDescriptionOfTheEndpointModel_WhenNoDescriptionIsGiven()
+        {
+            // Arrange
+            CpFlightDeviceCatalog.Use(LoadAllDeviceDescriptions());
+            try
+            {
+                var endpoint = new CpFlightEndpoint { Name = "1", Model = "MCP737PRO", Port = "COM5" };
+
+                // Act
+                var panel = new CpFlightMcp737el(LoadDefinitionFor("MCP737PRO"), endpoint, _port, () => _now);
+
+                // Assert
+                Assert.AreEqual("CPFlight MCP737PRO", panel.Name);
+                Assert.AreEqual("JS-CPFLIGHT-MCP737PRO-1", panel.Serial);
+            }
+            finally
+            {
+                CpFlightDeviceCatalog.Reload();
+            }
+        }
+
+        [TestMethod]
+        public void Constructor_ShouldThrowAndNameTheModel_WhenNoDescriptionExistsForTheEndpointModel()
+        {
+            // Arrange
+            CpFlightDeviceCatalog.Use([]);
+            try
+            {
+                var endpoint = new CpFlightEndpoint { Name = "1", Model = "MCP737NG", Port = "COM5" };
+
+                // Act
+                var exception = Assert.ThrowsExactly<InvalidOperationException>(
+                    () => new CpFlightMcp737el(LoadDefinitionFor("MCP737NG"), endpoint, _port, () => _now));
+
+                // Assert
+                StringAssert.Contains(exception.Message, "MCP737NG");
+            }
+            finally
+            {
+                CpFlightDeviceCatalog.Reload();
+            }
+        }
+
+        [TestMethod]
+        public void Update_ShouldNotWarnAboutTheModel_WhenThePanelReportsTheModelItIsSetUpAs()
+        {
+            // Arrange
+            CpFlightDeviceCatalog.Use(LoadAllDeviceDescriptions());
+            try
+            {
+                // Act
+                var lines = LogOfStartupReporting("CPMCP737EL116");
+
+                // Assert
+                Assert.IsFalse(lines.Any(line => line.Severity == LogSeverity.Warn && line.Message.Contains("reports model")));
+            }
+            finally
+            {
+                CpFlightDeviceCatalog.Reload();
+            }
+        }
+
+        [TestMethod]
+        public void Update_ShouldWarnOnceAndKeepWorking_WhenThePanelReportsAnotherKnownModel()
+        {
+            // Arrange
+            CpFlightDeviceCatalog.Use(LoadAllDeviceDescriptions());
+            try
+            {
+                // Act
+                var lines = LogOfStartupReporting("CPMCP737PRO117");
+
+                // Assert
+                var warnings = lines.Where(line => line.Severity == LogSeverity.Warn && line.Message.Contains("reports model")).ToList();
+                Assert.HasCount(1, warnings);
+                StringAssert.Contains(warnings[0].Message, "MCP737PRO");
+                StringAssert.Contains(warnings[0].Message, "set up as MCP737EL");
+                StringAssert.Contains(warnings[0].Message, "Select MCP737PRO in the CPFlight panels dialog");
+                StringAssert.Contains(string.Join(" ", lines.Select(line => line.Message)), "ready on COM5 (model MCP737PRO, firmware 117)");
+            }
+            finally
+            {
+                CpFlightDeviceCatalog.Reload();
+            }
+        }
+
+        [TestMethod]
+        public void Update_ShouldAskForTheModelNameToBeReported_WhenThePanelReportsAnUnknownModel()
+        {
+            // Arrange
+            CpFlightDeviceCatalog.Use(LoadAllDeviceDescriptions());
+            try
+            {
+                // Act
+                var lines = LogOfStartupReporting("CPMCP737XYZ123");
+
+                // Assert
+                var warning = lines.Single(line => line.Severity == LogSeverity.Warn && line.Message.Contains("reports model"));
+                StringAssert.Contains(warning.Message, "MCP737XYZ");
+                StringAssert.Contains(warning.Message, "no device description");
+            }
+            finally
+            {
+                CpFlightDeviceCatalog.Reload();
+            }
+        }
+
+        #endregion
 
         #region Definition
 

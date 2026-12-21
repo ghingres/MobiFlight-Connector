@@ -4,6 +4,7 @@ import ControllerManagementFilter, {
 import ConnectionStatusBadge from "@/components/controllers/ConnectionStatusBadge"
 import ControllerEnabledSwitch from "@/components/controllers/ControllerEnabledSwitch"
 import ControllerSupportSwitches from "@/components/controllers/ControllerSupportSwitches"
+import CpFlightSettingsDialog from "@/components/controllers/CpFlightSettingsDialog"
 import FirmwareActionIcon from "@/components/icons/FirmwareActionIcon"
 import ControllerIcon from "@/components/project/ControllerIcon"
 import { Badge } from "@/components/ui/badge"
@@ -75,6 +76,7 @@ const ControllerManagementDialog = () => {
             </div>
             <div className="flex flex-row items-start gap-6">
               <ControllerSupportSwitches />
+              <CpFlightSettingsDialog />
               <Button
                 variant="outline"
                 onClick={() => openClassicControllerSettings()}

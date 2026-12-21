@@ -17,6 +17,13 @@
       "type": "string",
       "minLength": 1
     },
+    "Connections": {
+      "description": "How the model can be connected: Serial is the USB (or RS232) COM port, Tcp is Ethernet. When the entry is missing the model is USB only.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": [ "Serial", "Tcp" ] }
+    },
     "Keys": {
       "description": "Every key (button or switch position) the panel can report as K<id>.",
       "type": "array",

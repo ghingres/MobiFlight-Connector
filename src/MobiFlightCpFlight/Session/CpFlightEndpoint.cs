@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 
@@ -78,6 +79,113 @@ namespace MobiFlightCpFlight.Session
                 string name = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (!used.Contains(name)) return name;
             }
+        }
+
+        /// <summary>The highest TCP port number.</summary>
+        public const int MaxTcpPort = 65535;
+
+        // The name becomes part of the controller serial that configs refer to, so it is kept short and plain.
+        private static readonly Regex NamePattern = new Regex(@"^[A-Za-z0-9_-]{1,16}\z");
+
+        // Windows names serial ports COM1, COM2, ...
+        private static readonly Regex SerialPortPattern = new Regex(@"^COM[0-9]{1,3}\z", RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Checks a complete list of endpoints before it is saved, accepting any connection type for a known model.
+        /// Returns one readable sentence per problem; an empty list means the endpoints can be saved.
+        /// </summary>
+        /// <param name="endpoints">The complete list the user wants to keep.</param>
+        /// <param name="knownModels">The model names that have a device description.</param>
+        public static List<string> Validate(IEnumerable<CpFlightEndpoint> endpoints, IEnumerable<string> knownModels)
+        {
+            var allConnections = new List<CpFlightEndpointType> { CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp };
+            var connectionsByModel = (knownModels ?? Enumerable.Empty<string>())
+                .Distinct()
+                .ToDictionary(model => model, model => (IReadOnlyList<CpFlightEndpointType>)allConnections);
+
+            return ValidateEndpoints(endpoints, connectionsByModel);
+        }
+
+        /// <summary>
+        /// Checks a complete list of endpoints before it is saved, including that each model can be connected the way
+        /// the endpoint says (the EL and NG are USB only, the PRO can use USB or TCP/IP).
+        /// Returns one readable sentence per problem; an empty list means the endpoints can be saved.
+        /// </summary>
+        /// <param name="endpoints">The complete list the user wants to keep.</param>
+        /// <param name="connectionsByModel">For each known model name, the connection types the model supports.</param>
+        public static List<string> Validate(IEnumerable<CpFlightEndpoint> endpoints,
+            IReadOnlyDictionary<string, IReadOnlyList<CpFlightEndpointType>> connectionsByModel)
+        {
+            ArgumentNullException.ThrowIfNull(connectionsByModel);
+            return ValidateEndpoints(endpoints, connectionsByModel);
+        }
+
+        private static List<string> ValidateEndpoints(IEnumerable<CpFlightEndpoint> endpoints,
+            IReadOnlyDictionary<string, IReadOnlyList<CpFlightEndpointType>> connectionsByModel)
+        {
+            var problems = new List<string>();
+            var seenControllerSerials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenConnections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var endpoint in endpoints ?? Enumerable.Empty<CpFlightEndpoint>())
+            {
+                if (endpoint == null)
+                {
+                    problems.Add("The list contains an empty entry.");
+                    continue;
+                }
+
+                var label = string.IsNullOrWhiteSpace(endpoint.Name) ? "(no name)" : endpoint.Name;
+                var model = endpoint.Model ?? string.Empty;
+                var name = endpoint.Name ?? string.Empty;
+
+                if (!NamePattern.IsMatch(name))
+                    problems.Add($"{label}: the name must be 1 to 16 letters, digits, '-' or '_'.");
+
+                if (!connectionsByModel.TryGetValue(model, out var allowedConnections))
+                    problems.Add($"{label}: the model '{model}' is not known.");
+                else if (!allowedConnections.Contains(endpoint.Type))
+                    problems.Add($"{label}: the {model} cannot be connected by {DescribeConnection(endpoint.Type)}. "
+                        + $"It supports {string.Join(" or ", allowedConnections.Select(DescribeConnection))} only.");
+
+                var controllerSerial = CpFlightEndpoint.SerialPrefix + model.ToUpperInvariant().Replace(' ', '-') + "-" + name;
+                if (!seenControllerSerials.Add(controllerSerial))
+                    problems.Add($"{label}: another {model} panel already uses this name.");
+
+                var connection = ValidateConnection(endpoint, label, problems);
+                if (connection != null && !seenConnections.Add(connection))
+                    problems.Add($"{label}: another panel already uses {connection}.");
+            }
+
+            return problems;
+        }
+
+        private static string DescribeConnection(CpFlightEndpointType connection)
+            => connection == CpFlightEndpointType.Tcp ? "TCP/IP" : "USB";
+
+        /// <summary>Checks the port or the address of one endpoint; returns a key for the duplicate check, or null when it is not valid.</summary>
+        private static string ValidateConnection(CpFlightEndpoint endpoint, string label, List<string> problems)
+        {
+            if (endpoint.Type == CpFlightEndpointType.Serial)
+            {
+                var port = (endpoint.Port ?? string.Empty).Trim();
+                if (!SerialPortPattern.IsMatch(port))
+                {
+                    problems.Add($"{label}: the serial port must look like COM5.");
+                    return null;
+                }
+
+                return port.ToUpperInvariant();
+            }
+
+            var host = (endpoint.Host ?? string.Empty).Trim();
+            var hostIsUsable = host.Length > 0 && !host.Any(char.IsWhiteSpace);
+            var portIsUsable = endpoint.TcpPort >= 1 && endpoint.TcpPort <= MaxTcpPort;
+
+            if (!hostIsUsable) problems.Add($"{label}: enter the host name or IP address.");
+            if (!portIsUsable) problems.Add($"{label}: the TCP port must be between 1 and {MaxTcpPort}.");
+
+            return hostIsUsable && portIsUsable ? $"{host}:{endpoint.TcpPort}" : null;
         }
 
         private static bool IsUsable(CpFlightEndpoint e)

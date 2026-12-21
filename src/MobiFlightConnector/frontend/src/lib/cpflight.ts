@@ -1,0 +1,143 @@
+import {
+  CpFlightConnectionType,
+  CpFlightEndpoint,
+  CpFlightModelOption,
+} from "@/types/cpflight"
+
+/** The highest TCP port number */
+export const MAX_TCP_PORT = 65535
+
+// The name becomes part of the controller serial that configs refer to, so it stays short and plain.
+// These rules mirror CpFlightEndpointList.Validate in the backend, which checks again before saving.
+const NAME_PATTERN = /^[A-Za-z0-9_-]{1,16}$/
+// Windows names serial ports COM1, COM2, ...
+const SERIAL_PORT_PATTERN = /^COM[0-9]{1,3}$/i
+
+/** What is wrong with one panel; the dialog turns the code into a translated sentence */
+export type CpFlightProblemCode =
+  | "NameInvalid"
+  | "ModelUnknown"
+  | "ConnectionNotSupported"
+  | "NameInUse"
+  | "PortInvalid"
+  | "HostMissing"
+  | "TcpPortInvalid"
+  | "ConnectionInUse"
+
+export type CpFlightProblem = {
+  /** Position of the panel in the list */
+  index: number
+  code: CpFlightProblemCode
+}
+
+/** True when the model can be connected that way; false for a model that is not in the list */
+export const supportsConnection = (
+  models: CpFlightModelOption[],
+  model: string,
+  type: CpFlightConnectionType,
+): boolean =>
+  models.find((option) => option.Model === model)?.Connections.includes(type) ??
+  false
+
+/** The next free name ("1", "2", ...) among the panels of a model */
+export const getNextEndpointName = (
+  endpoints: CpFlightEndpoint[],
+  model: string,
+): string => {
+  const usedNames = new Set(
+    endpoints.filter((e) => e.Model === model).map((e) => e.Name),
+  )
+  let candidate = 1
+  while (usedNames.has(String(candidate))) candidate++
+  return String(candidate)
+}
+
+/** A new panel with the defaults for its connection type */
+export const createEndpoint = (
+  endpoints: CpFlightEndpoint[],
+  model: string,
+  type: CpFlightConnectionType,
+  connection: { port?: string; host?: string; tcpPort: number },
+): CpFlightEndpoint => ({
+  Name: getNextEndpointName(endpoints, model),
+  Model: model,
+  Type: type,
+  Port: type === "Serial" ? (connection.port ?? "").trim().toUpperCase() : "",
+  Host: type === "Tcp" ? (connection.host ?? "").trim() : "",
+  TcpPort: connection.tcpPort,
+  Enabled: true,
+})
+
+/** The key that tells whether two panels would use the same port or address; null when the connection is not usable */
+const getConnectionKey = (endpoint: CpFlightEndpoint): string | null => {
+  if (endpoint.Type === "Serial") {
+    const port = endpoint.Port.trim()
+    return SERIAL_PORT_PATTERN.test(port) ? port.toUpperCase() : null
+  }
+  const host = endpoint.Host.trim()
+  const hasUsableHost = host.length > 0 && !/\s/.test(host)
+  const hasUsablePort =
+    Number.isInteger(endpoint.TcpPort) &&
+    endpoint.TcpPort >= 1 &&
+    endpoint.TcpPort <= MAX_TCP_PORT
+  return hasUsableHost && hasUsablePort
+    ? `${host.toLowerCase()}:${endpoint.TcpPort}`
+    : null
+}
+
+/** Checks the whole list the way the backend does, so the dialog can show the problem before Apply */
+export const getEndpointProblems = (
+  endpoints: CpFlightEndpoint[],
+  models: CpFlightModelOption[],
+): CpFlightProblem[] => {
+  const problems: CpFlightProblem[] = []
+  const seenControllerNames = new Set<string>()
+  const seenConnections = new Set<string>()
+
+  endpoints.forEach((endpoint, index) => {
+    if (!NAME_PATTERN.test(endpoint.Name))
+      problems.push({ index, code: "NameInvalid" })
+
+    const isKnownModel = models.some(
+      (option) => option.Model === endpoint.Model,
+    )
+    if (!isKnownModel) problems.push({ index, code: "ModelUnknown" })
+    else if (!supportsConnection(models, endpoint.Model, endpoint.Type))
+      problems.push({ index, code: "ConnectionNotSupported" })
+
+    const controllerName = `${endpoint.Model}|${endpoint.Name}`.toLowerCase()
+    if (seenControllerNames.has(controllerName))
+      problems.push({ index, code: "NameInUse" })
+    seenControllerNames.add(controllerName)
+
+    if (endpoint.Type === "Serial") {
+      if (!SERIAL_PORT_PATTERN.test(endpoint.Port.trim()))
+        problems.push({ index, code: "PortInvalid" })
+    } else {
+      const host = endpoint.Host.trim()
+      if (host.length === 0 || /\s/.test(host))
+        problems.push({ index, code: "HostMissing" })
+      if (
+        !Number.isInteger(endpoint.TcpPort) ||
+        endpoint.TcpPort < 1 ||
+        endpoint.TcpPort > MAX_TCP_PORT
+      )
+        problems.push({ index, code: "TcpPortInvalid" })
+    }
+
+    const connectionKey = getConnectionKey(endpoint)
+    if (connectionKey !== null) {
+      if (seenConnections.has(connectionKey))
+        problems.push({ index, code: "ConnectionInUse" })
+      seenConnections.add(connectionKey)
+    }
+  })
+
+  return problems
+}
+
+/** True when two lists describe the same panels and the same switch, so Apply has nothing to do */
+export const isSameSettings = (
+  a: { Endpoints: CpFlightEndpoint[]; AutoDetect: boolean },
+  b: { Endpoints: CpFlightEndpoint[]; AutoDetect: boolean },
+): boolean => JSON.stringify(a) === JSON.stringify(b)

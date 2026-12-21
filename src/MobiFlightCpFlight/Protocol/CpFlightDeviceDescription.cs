@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MobiFlightCpFlight.Session;
 
 namespace MobiFlightCpFlight.Protocol
 {
@@ -79,6 +80,13 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>Human-readable device name.</summary>
         public string Label { get; }
 
+        /// <summary>
+        /// How this model can be connected: <see cref="CpFlightEndpointType.Serial"/> for the USB (or RS232) COM port,
+        /// <see cref="CpFlightEndpointType.Tcp"/> for Ethernet. The device file lists them in "Connections"; a file
+        /// without that entry means USB only, which is what every model before the Ethernet PRO does.
+        /// </summary>
+        public IReadOnlyList<CpFlightEndpointType> Connections { get; }
+
         public IReadOnlyList<CpFlightKeyInfo> Keys { get; }
 
         public IReadOnlyList<CpFlightOutputInfo> Outputs { get; }
@@ -96,12 +104,16 @@ namespace MobiFlightCpFlight.Protocol
         /// to check parts that came from a file; this constructor only indexes them. Duplicate ids make the
         /// constructor throw, so a bad description can never be half-built.
         /// </summary>
+        /// <param name="connections">How the model can be connected; null or empty means USB (serial) only.</param>
         public CpFlightDeviceDescription(string model, string label, IEnumerable<CpFlightKeyInfo> keys,
-            IEnumerable<CpFlightOutputInfo> outputs, IEnumerable<CpFlightDisplayInfo> displays, string sourceName = "")
+            IEnumerable<CpFlightOutputInfo> outputs, IEnumerable<CpFlightDisplayInfo> displays, string sourceName = "",
+            IEnumerable<CpFlightEndpointType> connections = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             Label = label ?? model;
             SourceName = sourceName ?? string.Empty;
+            var connectionList = (connections ?? Enumerable.Empty<CpFlightEndpointType>()).Distinct().ToList();
+            Connections = connectionList.Count > 0 ? connectionList : new List<CpFlightEndpointType> { CpFlightEndpointType.Serial };
             Keys = keys.ToList();
             Outputs = outputs.ToList();
             Displays = displays.ToList();
@@ -113,6 +125,9 @@ namespace MobiFlightCpFlight.Protocol
 
             SwitchGroups = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOn).Select(key => key.KeyId).ToList();
         }
+
+        /// <summary>True when the model can be connected the given way.</summary>
+        public bool SupportsConnection(CpFlightEndpointType connection) => Connections.Contains(connection);
 
         public CpFlightKeyInfo FindKey(int keyId)
             => _keysById.TryGetValue(keyId, out var key) ? key : null;

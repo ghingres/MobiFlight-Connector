@@ -1,0 +1,295 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MobiFlight;
+using MobiFlight.BrowserMessages;
+using MobiFlight.BrowserMessages.Incoming;
+using MobiFlight.BrowserMessages.Incoming.Handler;
+using MobiFlight.BrowserMessages.Outgoing;
+using MobiFlight.FSUIPC;
+using MobiFlight.ProSim;
+using MobiFlight.SimConnectMSFS;
+using MobiFlight.xplane;
+using MobiFlightCpFlight.Protocol;
+using MobiFlightCpFlight.Session;
+using Moq;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using MobiFlightProperties = MobiFlight.Properties;
+
+namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
+{
+    [TestClass]
+    public class CpFlightSettingsHandlerTests
+    {
+        private Mock<ExecutionManager> mockExecutionManager;
+        private CpFlightSettingsHandler handler;
+        private List<CpFlightSettingsUpdate> publishedUpdates;
+
+        // The user settings are shared by all tests, so every test restores what it found.
+        private string originalEndpoints;
+        private bool originalAutoDetect;
+
+        /// <summary>A device description with no keys, outputs or displays: the handler only needs the model and its connections.</summary>
+        private static CpFlightDeviceDescription ModelOnly(string model, params CpFlightEndpointType[] connections)
+            => new(model, model + " panel", [], [], [], connections: connections);
+
+        [TestInitialize]
+        public void Setup()
+        {
+            // The handler offers the models the catalog knows; the tests do not read the device files from disk.
+            CpFlightDeviceCatalog.Use(
+            [
+                ModelOnly("MCP737EL", CpFlightEndpointType.Serial),
+                ModelOnly("MCP737NG", CpFlightEndpointType.Serial),
+                ModelOnly("MCP737PRO", CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp),
+            ]);
+
+            originalEndpoints = MobiFlightProperties.Settings.Default.CpFlightEndpoints;
+            originalAutoDetect = MobiFlightProperties.Settings.Default.CpFlightAutoDetect;
+            MobiFlightProperties.Settings.Default.CpFlightEndpoints = "[]";
+            MobiFlightProperties.Settings.Default.CpFlightAutoDetect = false;
+
+            mockExecutionManager = new Mock<ExecutionManager>(
+                IntPtr.Zero,
+                new Mock<XplaneCacheInterface>().Object,
+                new Mock<SimConnectCacheInterface>().Object,
+                new Mock<FSUIPCCacheInterface>().Object,
+                new Mock<ProSimCacheInterface>().Object);
+
+            publishedUpdates = [];
+            List<CpFlightPortOption> fakePorts =
+            [
+                new CpFlightPortOption { PortName = "COM5", IsCandidate = true },
+                new CpFlightPortOption { PortName = "COM1", IsCandidate = false },
+            ];
+            handler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                update => publishedUpdates.Add(update),
+                () => fakePorts);
+        }
+
+        [TestCleanup]
+        public void Cleanup()
+        {
+            MobiFlightProperties.Settings.Default.CpFlightEndpoints = originalEndpoints;
+            MobiFlightProperties.Settings.Default.CpFlightAutoDetect = originalAutoDetect;
+            MobiFlightProperties.Settings.Default.Save();
+            CpFlightDeviceCatalog.Reload();
+
+            // Stale ExecutionManager subscribers on the singleton would otherwise leak into other test classes
+            MessageExchange.Instance.ClearSubscriptions();
+        }
+
+        #region Request
+
+        [TestMethod]
+        public void Handle_ShouldPublishStoredSettingsAndPorts_WhenSettingsAreRequested()
+        {
+            // Arrange
+            MobiFlightProperties.Settings.Default.CpFlightEndpoints =
+                CpFlightEndpointList.Serialize([new CpFlightEndpoint { Name = "1", Port = "COM5" }]);
+            MobiFlightProperties.Settings.Default.CpFlightAutoDetect = true;
+
+            // Act
+            handler.Handle(new CommandRequestCpFlightSettings());
+
+            // Assert
+            Assert.HasCount(1, publishedUpdates);
+            var update = publishedUpdates[0];
+            Assert.HasCount(1, update.Endpoints);
+            Assert.AreEqual("COM5", update.Endpoints[0].Port);
+            Assert.IsTrue(update.AutoDetect);
+            Assert.HasCount(2, update.Ports);
+            Assert.AreEqual("COM5", update.Ports[0].PortName);
+            Assert.IsEmpty(update.Problems);
+            CollectionAssert.AreEqual(new[] { "MCP737EL", "MCP737NG", "MCP737PRO" }, update.Models.Select(m => m.Model).ToArray());
+            Assert.AreEqual(CpFlightEndpoint.DefaultTcpPort, update.DefaultTcpPort);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldOfferTcpOnlyForThePro_WhenSettingsAreRequested()
+        {
+            // Arrange
+            // Act
+            handler.Handle(new CommandRequestCpFlightSettings());
+
+            // Assert
+            var models = publishedUpdates[0].Models.ToDictionary(m => m.Model);
+            CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial }, models["MCP737EL"].Connections);
+            CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial }, models["MCP737NG"].Connections);
+            CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp }, models["MCP737PRO"].Connections);
+        }
+
+        #endregion
+
+        #region Update
+
+        [TestMethod]
+        public void Handle_ShouldStoreEndpointsAndRestartJoystickManager_WhenListIsValid()
+        {
+            // Arrange
+            var command = new CommandUpdateCpFlightSettings
+            {
+                Endpoints =
+                [
+                    new CpFlightEndpoint { Name = "1", Port = "COM5" },
+                    new CpFlightEndpoint { Name = "2", Model = "MCP737PRO", Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 4500 },
+                ],
+                AutoDetect = true,
+            };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert
+            var stored = CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints);
+            Assert.HasCount(2, stored);
+            Assert.AreEqual("192.168.1.40", stored[1].Host);
+            Assert.IsTrue(MobiFlightProperties.Settings.Default.CpFlightAutoDetect);
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Once);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPublishStoredSettingsWithoutProblems_WhenListIsValid()
+        {
+            // Arrange
+            var command = new CommandUpdateCpFlightSettings
+            {
+                Endpoints = [new CpFlightEndpoint { Name = "1", Port = "COM5" }],
+                AutoDetect = false,
+            };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert
+            Assert.HasCount(1, publishedUpdates);
+            Assert.IsEmpty(publishedUpdates[0].Problems);
+            Assert.HasCount(1, publishedUpdates[0].Endpoints);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldKeepStoredSettingsAndReportProblems_WhenListIsInvalid()
+        {
+            // Arrange
+            MobiFlightProperties.Settings.Default.CpFlightEndpoints =
+                CpFlightEndpointList.Serialize([new CpFlightEndpoint { Name = "1", Port = "COM5" }]);
+            var command = new CommandUpdateCpFlightSettings
+            {
+                Endpoints =
+                [
+                    new CpFlightEndpoint { Name = "1", Port = "COM7" },
+                    new CpFlightEndpoint { Name = "1", Port = "COM7" },
+                ],
+                AutoDetect = true,
+            };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert
+            var stored = CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints);
+            Assert.HasCount(1, stored);
+            Assert.AreEqual("COM5", stored[0].Port);
+            Assert.IsFalse(MobiFlightProperties.Settings.Default.CpFlightAutoDetect);
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Never);
+            Assert.HasCount(1, publishedUpdates);
+            Assert.IsNotEmpty(publishedUpdates[0].Problems);
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        public void Handle_ShouldRefuseTcpAndKeepStoredSettings_WhenModelIsUsbOnly(string model)
+        {
+            // Arrange
+            var command = new CommandUpdateCpFlightSettings
+            {
+                Endpoints = [new CpFlightEndpoint { Name = "1", Model = model, Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 4500 }],
+                AutoDetect = false,
+            };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert
+            Assert.AreEqual("[]", MobiFlightProperties.Settings.Default.CpFlightEndpoints);
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Never);
+            Assert.HasCount(1, publishedUpdates[0].Problems);
+            StringAssert.Contains(publishedUpdates[0].Problems[0], "cannot be connected by TCP/IP");
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL", CpFlightEndpointType.Serial)]
+        [DataRow("MCP737NG", CpFlightEndpointType.Serial)]
+        [DataRow("MCP737PRO", CpFlightEndpointType.Serial)]
+        [DataRow("MCP737PRO", CpFlightEndpointType.Tcp)]
+        public void Handle_ShouldStoreTheEndpoint_WhenModelSupportsTheConnection(string model, CpFlightEndpointType type)
+        {
+            // Arrange
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = model, Type = type, Port = "COM5", Host = "192.168.1.40", TcpPort = 4500 };
+
+            // Act
+            handler.Handle(new CommandUpdateCpFlightSettings { Endpoints = [endpoint], AutoDetect = false });
+
+            // Assert
+            Assert.IsEmpty(publishedUpdates[0].Problems);
+            var stored = CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints);
+            Assert.HasCount(1, stored);
+            Assert.AreEqual(model, stored[0].Model);
+            Assert.AreEqual(type, stored[0].Type);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldStoreEmptyList_WhenAllPanelsAreRemoved()
+        {
+            // Arrange
+            MobiFlightProperties.Settings.Default.CpFlightEndpoints =
+                CpFlightEndpointList.Serialize([new CpFlightEndpoint { Name = "1", Port = "COM5" }]);
+            var command = new CommandUpdateCpFlightSettings { Endpoints = [], AutoDetect = false };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert
+            Assert.IsEmpty(CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints));
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Once);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldStillPublishSettings_WhenRestartFails()
+        {
+            // Arrange
+            mockExecutionManager.Setup(m => m.RestartJoystickManager()).Throws(new InvalidOperationException("restart failed"));
+            var command = new CommandUpdateCpFlightSettings
+            {
+                Endpoints = [new CpFlightEndpoint { Name = "1", Port = "COM5" }],
+                AutoDetect = false,
+            };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert
+            Assert.HasCount(1, CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints));
+            Assert.HasCount(1, publishedUpdates);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldReportProblem_WhenEndpointListIsMissing()
+        {
+            // Arrange
+            var command = new CommandUpdateCpFlightSettings { Endpoints = null, AutoDetect = false };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Never);
+            Assert.HasCount(1, publishedUpdates);
+            Assert.IsNotEmpty(publishedUpdates[0].Problems);
+        }
+
+        #endregion
+    }
+}

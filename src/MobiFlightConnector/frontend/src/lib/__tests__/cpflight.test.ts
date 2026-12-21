@@ -1,0 +1,311 @@
+import { describe, expect, it } from "vitest"
+import {
+  createEndpoint,
+  getEndpointProblems,
+  getNextEndpointName,
+  isSameSettings,
+  supportsConnection,
+} from "@/lib/cpflight"
+import { CpFlightEndpoint, CpFlightModelOption } from "@/types/cpflight"
+
+// The EL and NG connect by USB only; the PRO can use USB or TCP/IP
+const models: CpFlightModelOption[] = [
+  { Model: "MCP737EL", Label: "MCP737EL", Connections: ["Serial"] },
+  { Model: "MCP737NG", Label: "MCP737NG", Connections: ["Serial"] },
+  { Model: "MCP737PRO", Label: "MCP737PRO", Connections: ["Serial", "Tcp"] },
+]
+
+const serialEndpoint = (
+  name: string,
+  port: string,
+  overrides: Partial<CpFlightEndpoint> = {},
+): CpFlightEndpoint => ({
+  Name: name,
+  Model: "MCP737EL",
+  Type: "Serial",
+  Port: port,
+  Host: "",
+  TcpPort: 4500,
+  Enabled: true,
+  ...overrides,
+})
+
+const tcpEndpoint = (
+  name: string,
+  host: string,
+  tcpPort: number,
+  overrides: Partial<CpFlightEndpoint> = {},
+): CpFlightEndpoint => ({
+  Name: name,
+  Model: "MCP737PRO",
+  Type: "Tcp",
+  Port: "",
+  Host: host,
+  TcpPort: tcpPort,
+  Enabled: true,
+  ...overrides,
+})
+
+describe("getNextEndpointName", () => {
+  it("should return 1 when the list is empty", () => {
+    // Arrange
+    const endpoints: CpFlightEndpoint[] = []
+
+    // Act
+    const name = getNextEndpointName(endpoints, "MCP737EL")
+
+    // Assert
+    expect(name).toBe("1")
+  })
+
+  it("should return the first free number when a name in the middle is missing", () => {
+    // Arrange
+    const endpoints = [serialEndpoint("1", "COM5"), serialEndpoint("3", "COM7")]
+
+    // Act
+    const name = getNextEndpointName(endpoints, "MCP737EL")
+
+    // Assert
+    expect(name).toBe("2")
+  })
+})
+
+describe("createEndpoint", () => {
+  it("should keep only the port and upper-case it when the panel is serial", () => {
+    // Arrange
+    const connection = { port: " com5 ", host: "ignored", tcpPort: 4500 }
+
+    // Act
+    const endpoint = createEndpoint([], "MCP737EL", "Serial", connection)
+
+    // Assert
+    expect(endpoint.Port).toBe("COM5")
+    expect(endpoint.Host).toBe("")
+    expect(endpoint.Enabled).toBe(true)
+  })
+
+  it("should keep only the host and the port number when the panel is TCP/IP", () => {
+    // Arrange
+    const connection = { port: "COM5", host: " 192.168.1.40 ", tcpPort: 4500 }
+
+    // Act
+    const endpoint = createEndpoint([], "MCP737EL", "Tcp", connection)
+
+    // Assert
+    expect(endpoint.Port).toBe("")
+    expect(endpoint.Host).toBe("192.168.1.40")
+    expect(endpoint.TcpPort).toBe(4500)
+  })
+})
+
+describe("getEndpointProblems", () => {
+  it("should report nothing when serial and TCP/IP panels are valid", () => {
+    // Arrange
+    const endpoints = [
+      serialEndpoint("1", "COM5"),
+      tcpEndpoint("2", "192.168.1.40", 4500),
+    ]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([])
+  })
+
+  it("should report an invalid port when the serial port is not a COM port", () => {
+    // Arrange
+    const endpoints = [serialEndpoint("1", "tty0")]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([{ index: 0, code: "PortInvalid" }])
+  })
+
+  it("should report the second panel when two panels use the same COM port", () => {
+    // Arrange
+    const endpoints = [serialEndpoint("1", "COM5"), serialEndpoint("2", "com5")]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([{ index: 1, code: "ConnectionInUse" }])
+  })
+
+  it("should report the second panel when two panels use the same host and port", () => {
+    // Arrange
+    const endpoints = [
+      tcpEndpoint("1", "Panel.local", 4500),
+      tcpEndpoint("2", "panel.LOCAL", 4500),
+    ]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([{ index: 1, code: "ConnectionInUse" }])
+  })
+
+  it("should accept the same host when the TCP port differs", () => {
+    // Arrange
+    const endpoints = [
+      tcpEndpoint("1", "192.168.1.40", 4500),
+      tcpEndpoint("2", "192.168.1.40", 6000),
+    ]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([])
+  })
+
+  it.each([0, 65536, 4500.5])(
+    "should report an invalid TCP port when the port is %s",
+    (tcpPort) => {
+      // Arrange
+      const endpoints = [tcpEndpoint("1", "192.168.1.40", tcpPort)]
+
+      // Act
+      const problems = getEndpointProblems(endpoints, models)
+
+      // Assert
+      expect(problems).toEqual([{ index: 0, code: "TcpPortInvalid" }])
+    },
+  )
+
+  it("should report a missing host when the host is blank", () => {
+    // Arrange
+    const endpoints = [tcpEndpoint("1", "   ", 4500)]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([{ index: 0, code: "HostMissing" }])
+  })
+
+  it("should report a duplicate name when two panels of one model share a name", () => {
+    // Arrange
+    const endpoints = [serialEndpoint("1", "COM5"), serialEndpoint("1", "COM7")]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([{ index: 1, code: "NameInUse" }])
+  })
+
+  it("should report an unknown model when no device file describes it", () => {
+    // Arrange
+    const endpoints = [serialEndpoint("1", "COM5", { Model: "CDU737PRO" })]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([{ index: 0, code: "ModelUnknown" }])
+  })
+})
+
+describe("getEndpointProblems and the connection of a model", () => {
+  it.each(["MCP737EL", "MCP737NG"])(
+    "should report the connection when the %s uses TCP/IP",
+    (model) => {
+      // Arrange
+      const endpoints = [
+        tcpEndpoint("1", "192.168.1.40", 4500, { Model: model }),
+      ]
+
+      // Act
+      const problems = getEndpointProblems(endpoints, models)
+
+      // Assert
+      expect(problems).toEqual([{ index: 0, code: "ConnectionNotSupported" }])
+    },
+  )
+
+  it.each<[string, "Serial" | "Tcp"]>([
+    ["MCP737EL", "Serial"],
+    ["MCP737NG", "Serial"],
+    ["MCP737PRO", "Serial"],
+    ["MCP737PRO", "Tcp"],
+  ])("should accept the %s connected by %s", (model, type) => {
+    // Arrange
+    const endpoints = [
+      type === "Serial"
+        ? serialEndpoint("1", "COM5", { Model: model })
+        : tcpEndpoint("1", "192.168.1.40", 4500, { Model: model }),
+    ]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([])
+  })
+
+  it("should report only the unknown model when the model is not in the list", () => {
+    // Arrange
+    const endpoints = [
+      tcpEndpoint("1", "192.168.1.40", 4500, { Model: "CDU737PRO" }),
+    ]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([{ index: 0, code: "ModelUnknown" }])
+  })
+})
+
+describe("supportsConnection", () => {
+  it.each<[string, "Serial" | "Tcp", boolean]>([
+    ["MCP737EL", "Serial", true],
+    ["MCP737EL", "Tcp", false],
+    ["MCP737NG", "Tcp", false],
+    ["MCP737PRO", "Tcp", true],
+    ["CDU737PRO", "Serial", false],
+  ])("should answer %s %s with %s", (model, type, expected) => {
+    // Arrange
+    // Act
+    const supported = supportsConnection(models, model, type)
+
+    // Assert
+    expect(supported).toBe(expected)
+  })
+})
+
+describe("isSameSettings", () => {
+  it("should be true when nothing changed", () => {
+    // Arrange
+    const settings = {
+      Endpoints: [serialEndpoint("1", "COM5")],
+      AutoDetect: false,
+    }
+
+    // Act
+    const same = isSameSettings(settings, structuredClone(settings))
+
+    // Assert
+    expect(same).toBe(true)
+  })
+
+  it("should be false when the auto-detect switch changed", () => {
+    // Arrange
+    const before = {
+      Endpoints: [serialEndpoint("1", "COM5")],
+      AutoDetect: false,
+    }
+    const after = { ...structuredClone(before), AutoDetect: true }
+
+    // Act
+    const same = isSameSettings(before, after)
+
+    // Assert
+    expect(same).toBe(false)
+  })
+})

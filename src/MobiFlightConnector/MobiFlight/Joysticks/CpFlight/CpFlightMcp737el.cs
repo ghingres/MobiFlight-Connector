@@ -9,7 +9,8 @@ using System.Threading;
 namespace MobiFlight.Joysticks.CpFlight
 {
     /// <summary>
-    /// CPFlight MCP737EL on a serial (USB) port. The panel is not a game controller: this class owns a
+    /// CPFlight MCP737 mode control panel (EL, NG or PRO) on a serial (USB) port. The model comes from the endpoint
+    /// and selects the device description file. The panel is not a game controller: this class owns a
     /// <see cref="CpFlightSession"/> and turns its messages into the controller events MobiFlight expects.
     /// Buttons are momentary (press, then release on the next update) or switches (press = ON, release = OFF);
     /// the six knobs are analog inputs that carry the display value. LED and display values are kept and
@@ -17,7 +18,19 @@ namespace MobiFlight.Joysticks.CpFlight
     /// </summary>
     internal class CpFlightMcp737el : Joystick
     {
+        /// <summary>The name of the MobiFlight joystick definition of the MCP737EL.</summary>
         public const string DefinitionName = "CPFlight MCP737EL";
+
+        /// <summary>Every MobiFlight joystick definition made for a CPFlight panel starts with this ("CPFlight MCP737PRO").</summary>
+        public const string DefinitionPrefix = "CPFlight ";
+
+        /// <summary>The name of the joystick definition for a model, for example "CPFlight MCP737NG" for "MCP737NG".</summary>
+        public static string DefinitionNameFor(string model) => DefinitionPrefix + model;
+
+        /// <summary>True when the definition belongs to a CPFlight panel, so it is never matched against a DirectInput or HID device.</summary>
+        public static bool IsCpFlightDefinition(string instanceName)
+            => instanceName != null && instanceName.StartsWith(DefinitionPrefix, StringComparison.Ordinal);
+
         private const string BatteryOutputId = "BATTERY";
         // The panel starts lit after K999, so "lit" needs no command.
         private const int BatteryLit = 1;
@@ -27,7 +40,7 @@ namespace MobiFlight.Joysticks.CpFlight
         private static readonly TimeSpan KnobHold = TimeSpan.FromMilliseconds(500);
 
         private readonly CpFlightEndpoint _endpoint;
-        // The keys, LED outputs and displays of this panel, read from the mcp737el.cpflight.json device file.
+        // The keys, LED outputs and displays of this panel, read from the device file of its model (for example mcp737el.cpflight.json).
         private readonly CpFlightDeviceDescription _device;
         private readonly CpFlightSession _session;
         private readonly Func<DateTime> _now;
@@ -92,9 +105,9 @@ namespace MobiFlight.Joysticks.CpFlight
             ArgumentNullException.ThrowIfNull(endpoint);
             _endpoint = endpoint;
             _now = now;
-            _device = device ?? CpFlightDeviceCatalog.Find(Mcp737elModel.ModelName)
+            _device = device ?? CpFlightDeviceCatalog.Find(endpoint.Model)
                 ?? throw new InvalidOperationException(
-                    $"No device description for {Mcp737elModel.ModelName} was found. " +
+                    $"No device description for {endpoint.Model} was found. " +
                     $"Expected a {CpFlightDeviceDescriptionLoader.FilePattern} file below the '{CpFlightDeviceCatalog.DefaultFolder}' folder. " +
                     string.Join(" ", CpFlightDeviceCatalog.Problems));
             _session = new CpFlightSession(transport, now, device: _device);
@@ -200,12 +213,31 @@ namespace MobiFlight.Joysticks.CpFlight
             _lastFailure = string.Empty;
             var info = _session.Info;
             Log.Instance.log($"{Name} ready on {_endpoint.Port} (model {info.Model}, firmware {info.Firmware}).", LogSeverity.Info);
+            WarnWhenModelDiffers(info.Model);
             if (!string.IsNullOrEmpty(info.Modules))
             {
                 Log.Instance.log($"{Name} reports connected modules: {info.Modules}. They are not supported yet.", LogSeverity.Info);
             }
 
             FlushOutputs();
+        }
+
+        // The user picks the model in the CPFlight panels dialog, but the panel itself says what it is. The controller (its
+        // name, serial and inputs) was created from the model the user picked and cannot change while MobiFlight runs, so a
+        // difference is reported once and the panel keeps working with the picked model. The commands of the MCP737 models
+        // are the same; the device files differ in their descriptions.
+        private void WarnWhenModelDiffers(string reportedModel)
+        {
+            if (string.IsNullOrEmpty(reportedModel) || reportedModel == _device.Model) return;
+            if (!_warned.Add("model " + reportedModel)) return;
+
+            var knownText = CpFlightDeviceCatalog.Find(reportedModel) != null
+                ? $"Select {reportedModel} in the CPFlight panels dialog to match it."
+                : $"There is no device description for {reportedModel}; please report this model name so it can be added.";
+            Log.Instance.log(
+                $"{Name} ({_endpoint.Port}): the panel reports model {reportedModel}, but it is set up as {_device.Model}. " +
+                $"It keeps working as {_device.Model}. {knownText}",
+                LogSeverity.Warn);
         }
 
         private void OnSessionFailed(object sender, EventArgs e)
@@ -432,6 +464,14 @@ namespace MobiFlight.Joysticks.CpFlight
                 {
                     if (_warned.Add("address " + address))
                         Log.Instance.log($"{Name} received a display value for unknown address '{address}'.", LogSeverity.Warn);
+                    return;
+                }
+
+                // A blank value means "clear this window", for example the end of test mode. The panel has no
+                // generic blank command, so leave the window showing what it shows and do not treat it as bad input.
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    Log.Instance.log($"{Name} ({_endpoint.Port}) ignored a blank value for '{address}'.", LogSeverity.Debug);
                     return;
                 }
 

@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Schema;
+using MobiFlightCpFlight.Session;
 
 namespace MobiFlightCpFlight.Protocol
 {
@@ -41,6 +42,8 @@ namespace MobiFlightCpFlight.Protocol
         {
             public string Model { get; set; }
             public string Label { get; set; }
+            [JsonProperty(ItemConverterType = typeof(StringEnumConverter))]
+            public List<CpFlightEndpointType> Connections { get; set; }
             public List<KeyEntry> Keys { get; set; } = new List<KeyEntry>();
             public List<OutputEntry> Outputs { get; set; } = new List<OutputEntry>();
             public List<DisplayEntry> Displays { get; set; } = new List<DisplayEntry>();
@@ -126,7 +129,7 @@ namespace MobiFlightCpFlight.Protocol
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
             }
 
-            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName);
+            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections);
         }
 
         /// <summary>

@@ -94,7 +94,7 @@ namespace MobiFlight
             return Definitions.Find(def =>
                 def.ProductId == productId &&
                 def.VendorId == vendorId &&
-                def.InstanceName != CpFlightMcp737el.DefinitionName);
+                !CpFlightMcp737el.IsCpFlightDefinition(def.InstanceName));
         }
 
         /// <summary>
@@ -419,6 +419,12 @@ namespace MobiFlight
                 {
                     AddCpFlightController(endpoint, excludedJoysticks);
                 }
+
+                // A panel the user added but that cannot be connected says why, instead of staying silent.
+                foreach (var skipped in CpFlightSettings.GetSkippedEndpoints())
+                {
+                    Log.Instance.log($"CPFlight panel {skipped.Endpoint} was not connected: {skipped.Reason}", LogSeverity.Info);
+                }
             }
             catch (Exception ex)
             {
@@ -441,10 +447,11 @@ namespace MobiFlight
 
         private bool AddCpFlightController(CpFlightEndpoint endpoint, List<string> excludedJoysticks)
         {
-            var definition = GetDefinitionByInstanceName(CpFlightMcp737el.DefinitionName);
+            var definitionName = CpFlightMcp737el.DefinitionNameFor(endpoint.Model);
+            var definition = GetDefinitionByInstanceName(definitionName);
             if (definition == null)
             {
-                Log.Instance.log($"No joystick definition found for {CpFlightMcp737el.DefinitionName}.", LogSeverity.Error);
+                Log.Instance.log($"No joystick definition found for {definitionName}.", LogSeverity.Error);
                 return false;
             }
 
