@@ -34,8 +34,8 @@ The model decides what the dialog offers. This is the `Connections` entry of the
 and NG, `["Serial", "Tcp"]` for the PRO. A file without the entry means USB only. The backend refuses a list where a
 model has a connection it does not support.
 
-TCP/IP panels are saved but cannot connect yet: the TCP transport is the next piece of work. MobiFlight writes a line
-to the log at start-up for each panel it did not connect, with the reason.
+TCP/IP connections are experimental, see [tcp-connection.md](tcp-connection.md). MobiFlight writes a line to the log
+at start-up for each enabled panel it did not connect, with the reason.
 
 ## What a panel that reports another model does
 

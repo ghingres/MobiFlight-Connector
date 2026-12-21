@@ -75,7 +75,7 @@
       },
       "Row": {
         "Serial": "Serieller Port {{port}}",
-        "Tcp": "TCP/IP {{host}}:{{port}}",
+        "Tcp": "TCP/IP {{host}}:{{port}}, Zeitlimit {{seconds}} s",
         "Enable": "{{name}} aktivieren",
         "Remove": "{{name}} entfernen"
       },
@@ -91,6 +91,7 @@
         "NoPorts": "Kein freier serieller Port gefunden. Schließe das Panel an und öffne diesen Dialog erneut.",
         "Host": "Hostname oder IP-Adresse",
         "TcpPort": "TCP-Port",
+        "ConnectTimeout": "Verbindungs-Zeitlimit (Sekunden)",
         "UsbOnly": "Dieses Modell wird nur per USB angeschlossen.",
         "Button": "Panel hinzufügen"
       },
@@ -98,7 +99,7 @@
         "Label": "CPFlight-Panels automatisch erkennen",
         "Hint": "Prüft beim Start unbekannte serielle Ports. Lass diese Option aus, wenn andere Geräte deine seriellen Ports nutzen."
       },
-      "TcpNotSupported": "TCP/IP-Verbindungen werden gespeichert, können aber noch nicht verbinden. Derzeit funktionieren nur USB-Seriell-Panels.",
+      "TcpExperimental": "TCP/IP-Panels sind experimentell. CPFlight hat das TCP/IP-Protokoll nicht veröffentlicht, daher nimmt MobiFlight an, dass es dem USB-Protokoll entspricht. Verbindet ein Panel nicht, nennt das Protokoll den fehlgeschlagenen Schritt.",
       "Problems": {
         "BackendRefused": "MobiFlight hat die Änderung nicht akzeptiert:",
         "Panel": "{{name}}:",
@@ -109,6 +110,7 @@
         "PortInvalid": "Der serielle Port muss wie COM5 aussehen.",
         "HostMissing": "Gib den Hostnamen oder die IP-Adresse ein.",
         "TcpPortInvalid": "Der TCP-Port muss eine Zahl von 1 bis 65535 sein.",
+        "TimeoutInvalid": "Das Verbindungs-Zeitlimit muss eine ganze Zahl von 1 bis 60 Sekunden sein.",
         "ConnectionInUse": "Ein anderes Panel verwendet diesen Port oder diese Adresse bereits."
       },
       "Footer": {

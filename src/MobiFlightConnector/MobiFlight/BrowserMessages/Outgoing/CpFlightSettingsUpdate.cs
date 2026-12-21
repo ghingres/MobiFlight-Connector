@@ -47,6 +47,9 @@ namespace MobiFlight.BrowserMessages.Outgoing
         /// <summary>The TCP port suggested for a new TCP/IP endpoint.</summary>
         public int DefaultTcpPort { get; set; }
 
+        /// <summary>The connect timeout (seconds) suggested for a new TCP/IP endpoint.</summary>
+        public int DefaultConnectTimeoutSeconds { get; set; }
+
         /// <summary>The serial ports of this PC, panel candidates first.</summary>
         public List<CpFlightPortOption> Ports { get; set; } = [];
 

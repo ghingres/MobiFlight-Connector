@@ -315,6 +315,110 @@ namespace MobiFlightCpFlight.Session.Tests
 
         #endregion
 
+        #region Connect timeout
+
+        private static CpFlightEndpoint TcpEndpointWithTimeout(int seconds)
+            => new() { Name = "1", Model = CpFlightEndpoint.DefaultModel, Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 4500, ConnectTimeoutSeconds = seconds };
+
+        [TestMethod]
+        public void ConnectTimeoutSeconds_ShouldBeFiveSeconds_WhenNothingWasSet()
+        {
+            // Arrange
+            // Act
+            var endpoint = new CpFlightEndpoint();
+
+            // Assert
+            Assert.AreEqual(5, endpoint.ConnectTimeoutSeconds);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldUseTheDefaultTimeout_WhenTheStoredEntryPredatesTheField()
+        {
+            // Arrange: JSON as stored before the timeout existed
+            const string json = "[{\"Name\":\"1\",\"Model\":\"MCP737EL\",\"Type\":\"Tcp\",\"Host\":\"192.168.1.40\",\"TcpPort\":4500,\"Enabled\":true}]";
+
+            // Act
+            var endpoints = CpFlightEndpointList.Parse(json);
+
+            // Assert
+            Assert.HasCount(1, endpoints);
+            Assert.AreEqual(CpFlightEndpoint.DefaultConnectTimeoutSeconds, endpoints[0].ConnectTimeoutSeconds);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldKeepTheTimeout_WhenListWasSerialized()
+        {
+            // Arrange
+            var json = CpFlightEndpointList.Serialize(new[] { TcpEndpointWithTimeout(12) });
+
+            // Act
+            var endpoints = CpFlightEndpointList.Parse(json);
+
+            // Assert
+            Assert.AreEqual(12, endpoints[0].ConnectTimeoutSeconds);
+        }
+
+        [TestMethod]
+        [DataRow(1)]
+        [DataRow(5)]
+        [DataRow(60)]
+        public void Validate_ShouldAcceptTheTimeout_WhenItIsBetweenOneAndSixtySeconds(int seconds)
+        {
+            // Arrange
+            var endpoints = new[] { TcpEndpointWithTimeout(seconds) };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.IsEmpty(problems);
+        }
+
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(-3)]
+        [DataRow(61)]
+        public void Validate_ShouldReportTheTimeout_WhenItIsOutsideOneToSixtySeconds(int seconds)
+        {
+            // Arrange
+            var endpoints = new[] { TcpEndpointWithTimeout(seconds) };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.Contains("connect timeout", problems[0]);
+        }
+
+        [TestMethod]
+        public void Validate_ShouldIgnoreTheTimeout_WhenTheEndpointIsSerial()
+        {
+            // Arrange: a serial endpoint never uses the timeout
+            var endpoints = new[] { new CpFlightEndpoint { Name = "1", Model = "MCP737EL", Port = "COM5", ConnectTimeoutSeconds = 0 } };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(endpoints, KnownModels);
+
+            // Assert
+            Assert.IsEmpty(problems);
+        }
+
+        [TestMethod]
+        public void ConnectionText_ShouldGiveThePortOrHostAndPort_WhenCalled()
+        {
+            // Arrange
+            var serial = new CpFlightEndpoint { Port = "COM5" };
+            var tcp = TcpEndpointWithTimeout(5);
+
+            // Act
+            // Assert
+            Assert.AreEqual("COM5", serial.ConnectionText);
+            Assert.AreEqual("192.168.1.40:4500", tcp.ConnectionText);
+        }
+
+        #endregion
+
         #region Model connections
 
         // The EL and NG are USB only; the PRO can use USB or TCP/IP.

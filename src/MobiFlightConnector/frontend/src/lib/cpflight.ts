@@ -7,6 +7,10 @@ import {
 /** The highest TCP port number */
 export const MAX_TCP_PORT = 65535
 
+/** The shortest and longest connect timeout, in seconds; the backend checks the same range */
+export const MIN_CONNECT_TIMEOUT_SECONDS = 1
+export const MAX_CONNECT_TIMEOUT_SECONDS = 60
+
 // The name becomes part of the controller serial that configs refer to, so it stays short and plain.
 // These rules mirror CpFlightEndpointList.Validate in the backend, which checks again before saving.
 const NAME_PATTERN = /^[A-Za-z0-9_-]{1,16}$/
@@ -22,6 +26,7 @@ export type CpFlightProblemCode =
   | "PortInvalid"
   | "HostMissing"
   | "TcpPortInvalid"
+  | "TimeoutInvalid"
   | "ConnectionInUse"
 
 export type CpFlightProblem = {
@@ -57,7 +62,12 @@ export const createEndpoint = (
   endpoints: CpFlightEndpoint[],
   model: string,
   type: CpFlightConnectionType,
-  connection: { port?: string; host?: string; tcpPort: number },
+  connection: {
+    port?: string
+    host?: string
+    tcpPort: number
+    connectTimeoutSeconds: number
+  },
 ): CpFlightEndpoint => ({
   Name: getNextEndpointName(endpoints, model),
   Model: model,
@@ -65,6 +75,7 @@ export const createEndpoint = (
   Port: type === "Serial" ? (connection.port ?? "").trim().toUpperCase() : "",
   Host: type === "Tcp" ? (connection.host ?? "").trim() : "",
   TcpPort: connection.tcpPort,
+  ConnectTimeoutSeconds: connection.connectTimeoutSeconds,
   Enabled: true,
 })
 
@@ -123,6 +134,12 @@ export const getEndpointProblems = (
         endpoint.TcpPort > MAX_TCP_PORT
       )
         problems.push({ index, code: "TcpPortInvalid" })
+      if (
+        !Number.isInteger(endpoint.ConnectTimeoutSeconds) ||
+        endpoint.ConnectTimeoutSeconds < MIN_CONNECT_TIMEOUT_SECONDS ||
+        endpoint.ConnectTimeoutSeconds > MAX_CONNECT_TIMEOUT_SECONDS
+      )
+        problems.push({ index, code: "TimeoutInvalid" })
     }
 
     const connectionKey = getConnectionKey(endpoint)

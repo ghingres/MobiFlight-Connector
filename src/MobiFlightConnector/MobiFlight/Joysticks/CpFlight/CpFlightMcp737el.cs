@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace MobiFlight.Joysticks.CpFlight
 {
@@ -83,6 +84,12 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly HashSet<string> _ledsToVerify = new();
         private DateTime _ledVerifyAt = DateTime.MaxValue;
 
+        private readonly ICpFlightTransport _transport;
+
+        // A TCP/IP connection is made in the background, so a slow or unreachable panel never blocks the polling thread.
+        // Null while no connection attempt is running.
+        private Task _pendingOpen;
+
         private DateTime _nextAttempt = DateTime.MinValue;
         private string _lastFailure = string.Empty;
         private bool _shutdown;
@@ -92,8 +99,23 @@ namespace MobiFlight.Joysticks.CpFlight
         public override string Serial => _endpoint.ControllerSerial;
 
         public CpFlightMcp737el(JoystickDefinition definition, CpFlightEndpoint endpoint)
-            : this(definition, endpoint, new SerialCpFlightTransport(endpoint.Port), () => DateTime.UtcNow)
+            : this(definition, endpoint, CreateTransport(definition, endpoint), () => DateTime.UtcNow)
         {
+        }
+
+        /// <summary>The serial port or the TCP/IP connection the endpoint describes.</summary>
+        private static ICpFlightTransport CreateTransport(JoystickDefinition definition, CpFlightEndpoint endpoint)
+        {
+            ArgumentNullException.ThrowIfNull(endpoint);
+
+            if (endpoint.Type == CpFlightEndpointType.Serial)
+                return new SerialCpFlightTransport(endpoint.Port);
+
+            return new TcpCpFlightTransport(
+                endpoint.Host,
+                endpoint.TcpPort,
+                TimeSpan.FromSeconds(endpoint.ConnectTimeoutSeconds),
+                text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Info));
         }
 
         // Testing seam: tests supply a fake port and clock, and may supply the device description.
@@ -104,6 +126,7 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             ArgumentNullException.ThrowIfNull(endpoint);
             _endpoint = endpoint;
+            _transport = transport;
             _now = now;
             _device = device ?? CpFlightDeviceCatalog.Find(endpoint.Model)
                 ?? throw new InvalidOperationException(
@@ -116,8 +139,8 @@ namespace MobiFlight.Joysticks.CpFlight
             _session.KeyReceived += OnKeyReceived;
             _session.ValueReceived += OnValueReceived;
             _session.StateDump += OnStateDump;
-            _session.Diagnostic += (s, text) => Log.Instance.log($"{Name} ({_endpoint.Port}): {text}", LogSeverity.Info);
-            _session.MessageReceived += (s, text) => Log.Instance.log($"{Name} ({_endpoint.Port}) received {text}", LogSeverity.Debug);
+            _session.Diagnostic += (s, text) => Log.Instance.log($"{Name} ({_endpoint.ConnectionText}): {text}", LogSeverity.Info);
+            _session.MessageReceived += (s, text) => Log.Instance.log($"{Name} ({_endpoint.ConnectionText}) received {text}", LogSeverity.Debug);
         }
 
         #region Connection
@@ -188,31 +211,65 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             if (_session.State is CpFlightSessionState.Starting or CpFlightSessionState.Ready) return;
 
+            // A TCP/IP connection takes seconds when the panel is off or the address is wrong. Open it in the background and
+            // start the session on a later poll, when the connection is ready.
+            if (_transport is ICpFlightAsyncOpen asyncOpen && !TryFinishBackgroundOpen(asyncOpen)) return;
+
             try
             {
                 _session.Start();
                 _sentLeds.Clear();
                 _sentDisplays.Clear();
                 _sentLeds[BatteryOutputId] = BatteryLit;
-                Log.Instance.log($"{Name}: connecting to {_endpoint.Port}.", LogSeverity.Debug);
+                Log.Instance.log($"{Name}: connecting to {_endpoint.ConnectionText}.", LogSeverity.Debug);
             }
             catch (UnauthorizedAccessException)
             {
-                LogFailure($"Cannot open {_endpoint.Port}: another program is using the port (for example CPFlight's FS_COM).");
+                LogFailure($"Cannot open {_endpoint.ConnectionText}: another program is using the port (for example CPFlight's FS_COM).");
                 _nextAttempt = _now() + RetryDelay;
             }
             catch (Exception ex)
             {
-                LogFailure($"Cannot open {_endpoint.Port}: {ex.Message}");
+                LogFailure($"Cannot open {_endpoint.ConnectionText}: {ex.Message}");
                 _nextAttempt = _now() + RetryDelay;
             }
+        }
+
+        /// <summary>
+        /// Drives the background connection of a TCP/IP transport. Returns true when the connection is ready and the
+        /// session can start; false while it is still connecting or after it failed (the retry is then scheduled).
+        /// </summary>
+        private bool TryFinishBackgroundOpen(ICpFlightAsyncOpen asyncOpen)
+        {
+            if (_pendingOpen == null)
+            {
+                Log.Instance.log($"{Name}: connecting to {_endpoint.ConnectionText} (timeout {_endpoint.ConnectTimeoutSeconds} s).", LogSeverity.Debug);
+                _pendingOpen = asyncOpen.OpenAsync();
+                return false;
+            }
+
+            if (!_pendingOpen.IsCompleted) return false;
+
+            var finished = _pendingOpen;
+            _pendingOpen = null;
+
+            if (finished.IsFaulted)
+            {
+                var error = finished.Exception?.GetBaseException();
+                var stage = error is CpFlightConnectException connectError ? $"{connectError.Stage} stage: " : string.Empty;
+                LogFailure($"Cannot connect to {_endpoint.ConnectionText} ({stage}{error?.Message}).");
+                _nextAttempt = _now() + RetryDelay;
+                return false;
+            }
+
+            return true;
         }
 
         private void OnSessionReady(object sender, EventArgs e)
         {
             _lastFailure = string.Empty;
             var info = _session.Info;
-            Log.Instance.log($"{Name} ready on {_endpoint.Port} (model {info.Model}, firmware {info.Firmware}).", LogSeverity.Info);
+            Log.Instance.log($"{Name} ready on {_endpoint.ConnectionText} (model {info.Model}, firmware {info.Firmware}).", LogSeverity.Info);
             WarnWhenModelDiffers(info.Model);
             if (!string.IsNullOrEmpty(info.Modules))
             {
@@ -235,14 +292,14 @@ namespace MobiFlight.Joysticks.CpFlight
                 ? $"Select {reportedModel} in the CPFlight panels dialog to match it."
                 : $"There is no device description for {reportedModel}; please report this model name so it can be added.";
             Log.Instance.log(
-                $"{Name} ({_endpoint.Port}): the panel reports model {reportedModel}, but it is set up as {_device.Model}. " +
+                $"{Name} ({_endpoint.ConnectionText}): the panel reports model {reportedModel}, but it is set up as {_device.Model}. " +
                 $"It keeps working as {_device.Model}. {knownText}",
                 LogSeverity.Warn);
         }
 
         private void OnSessionFailed(object sender, EventArgs e)
         {
-            LogFailure($"{_endpoint.Port}: {_session.FailureReason}");
+            LogFailure($"{_endpoint.ConnectionText}: {_session.FailureReason}");
             _nextAttempt = _now() + RetryDelay;
         }
 
@@ -471,7 +528,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 // generic blank command, so leave the window showing what it shows and do not treat it as bad input.
                 if (string.IsNullOrWhiteSpace(value))
                 {
-                    Log.Instance.log($"{Name} ({_endpoint.Port}) ignored a blank value for '{address}'.", LogSeverity.Debug);
+                    Log.Instance.log($"{Name} ({_endpoint.ConnectionText}) ignored a blank value for '{address}'.", LogSeverity.Debug);
                     return;
                 }
 
@@ -489,7 +546,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 if (_desiredDisplays.TryGetValue(display.DisplayIndex, out string current) && current == command) return;
 
                 _desiredDisplays[display.DisplayIndex] = command;
-                Log.Instance.log($"{Name} ({_endpoint.Port}) config wants {command} (value '{value}')", LogSeverity.Debug);
+                Log.Instance.log($"{Name} ({_endpoint.ConnectionText}) config wants {command} (value '{value}')", LogSeverity.Debug);
                 RequiresOutputUpdate = true;
             }
         }
@@ -580,7 +637,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
                 if (!_session.Send(command)) return;
                 _knobValue.Remove(index);
-                Log.Instance.log($"{Name} ({_endpoint.Port}) sent {command}", LogSeverity.Debug);
+                Log.Instance.log($"{Name} ({_endpoint.ConnectionText}) sent {command}", LogSeverity.Debug);
                 _sentDisplays[index] = command;
             }
 
@@ -602,7 +659,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
                 var command = _device.FindOutput(id)?.ToCommand(desired);
                 if (command == null || !_session.Send(command)) return;
-                Log.Instance.log($"{Name} ({_endpoint.Port}) sent {command} (check)", LogSeverity.Debug);
+                Log.Instance.log($"{Name} ({_endpoint.ConnectionText}) sent {command} (check)", LogSeverity.Debug);
             }
         }
 
@@ -613,7 +670,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
             var command = _device.FindOutput(id)?.ToCommand(desired);
             if (command != null && !_session.Send(command)) return false;
-            if (command != null) Log.Instance.log($"{Name} ({_endpoint.Port}) sent {command}", LogSeverity.Debug);
+            if (command != null) Log.Instance.log($"{Name} ({_endpoint.ConnectionText}) sent {command}", LogSeverity.Debug);
 
             _sentLeds[id] = desired;
 

@@ -173,7 +173,7 @@ namespace MobiFlightCpFlight.Session
 
             if (!_transport.IsOpen)
             {
-                Fail("The serial port closed (USB cable unplugged?).");
+                Fail(_transport.ClosedMessage);
                 return;
             }
 
@@ -282,7 +282,7 @@ namespace MobiFlightCpFlight.Session
 
                 var limit = _recovering ? RecoveryTimeout : IdentityTimeout;
                 if (now - _phaseStart > limit)
-                    Fail("No answer to Q001 - not a CPFlight panel, or the port is owned by another program.");
+                    Fail(_transport.NoAnswerMessage);
                 return;
             }
 

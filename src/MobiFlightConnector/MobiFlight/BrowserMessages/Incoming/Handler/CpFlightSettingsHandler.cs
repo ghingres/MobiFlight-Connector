@@ -93,6 +93,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 AutoDetect = CpFlightSettings.AutoDetect,
                 Models = GetModelOptions(),
                 DefaultTcpPort = CpFlightEndpoint.DefaultTcpPort,
+                DefaultConnectTimeoutSeconds = CpFlightEndpoint.DefaultConnectTimeoutSeconds,
                 Ports = listPorts(),
                 Problems = problems,
             });

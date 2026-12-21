@@ -6,6 +6,7 @@ Status: first implementation, not yet compiled or run on hardware. Tested protoc
 1. Connect the MCP737 (EL, NG or PRO) by USB. Close CPFlight's FS_COM and TestCPflightHardware: only one program can own the COM port. If the port is held elsewhere, MobiFlight logs "Access to the path 'COMn' is denied".
 2. Add the panel in Controller Management > **CPFlight panels** (pick the model and the serial port), or switch on **auto-detect** (off by default). The controller appears as `JS-CPFLIGHT-<MODEL>-<endpoint name>`, for example `JS-CPFLIGHT-MCP737EL-1`.
 3. MobiFlight never offers Arduino firmware for a configured CPFlight port.
+4. A MCP737PRO can also be added by TCP/IP (host, port, connect timeout). This is experimental: see `docs/cpflight/tcp-connection.md`.
 
 ## Inputs
 - Buttons: momentary buttons (SPD INTV, ALT INTV, N1, SPEED, C/O, mode buttons, external TO/GA = K121) and the four switches (FD Capt, FD F/O, A/T, A/P disengage; press = ON, release = OFF).

@@ -13,6 +13,7 @@ const emptySettings: CpFlightSettingsUpdate = {
     { Model: "MCP737PRO", Label: "MCP737PRO", Connections: ["Serial", "Tcp"] },
   ],
   DefaultTcpPort: 4500,
+  DefaultConnectTimeoutSeconds: 5,
   Ports: [
     { PortName: "COM5", IsCandidate: true },
     { PortName: "COM1", IsCandidate: false },
@@ -69,11 +70,15 @@ test.describe("CPFlight panels dialog", () => {
         .selectOption("MCP737PRO")
       await dialog.getByRole("radio", { name: "TCP/IP" }).click()
       await expect(dialog.getByLabel("TCP port")).toHaveValue("4500")
+      await expect(dialog.getByLabel("Connect timeout (seconds)")).toHaveValue(
+        "5",
+      )
+      await dialog.getByLabel("Connect timeout (seconds)").fill("12")
       await dialog.getByLabel("Host name or IP address").fill("192.168.1.40")
       await dialog.getByRole("button", { name: "Add panel" }).click()
       await expect(dialog.getByText("MCP737PRO 1")).toBeVisible()
       await expect(dialog.getByText("TCP/IP 192.168.1.40:4500")).toBeVisible()
-      await expect(dialog.getByText(/cannot connect yet/)).toBeVisible()
+      await expect(dialog.getByText(/experimental/)).toBeVisible()
     })
 
     await test.step("Send the whole list when Apply is pressed", async () => {
@@ -92,6 +97,7 @@ test.describe("CPFlight panels dialog", () => {
         Type: "Tcp",
         Host: "192.168.1.40",
         TcpPort: 4500,
+        ConnectTimeoutSeconds: 12,
       })
     })
   })
@@ -159,6 +165,7 @@ test.describe("CPFlight panels dialog", () => {
             Port: "",
             Host: "192.168.1.40",
             TcpPort: 4500,
+            ConnectTimeoutSeconds: 5,
             Enabled: true,
           },
         ],
@@ -218,6 +225,7 @@ test.describe("CPFlight panels dialog", () => {
               Port: "COM5",
               Host: "",
               TcpPort: 4500,
+              ConnectTimeoutSeconds: 5,
               Enabled: true,
             },
           ],

@@ -104,6 +104,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             Assert.IsEmpty(update.Problems);
             CollectionAssert.AreEqual(new[] { "MCP737EL", "MCP737NG", "MCP737PRO" }, update.Models.Select(m => m.Model).ToArray());
             Assert.AreEqual(CpFlightEndpoint.DefaultTcpPort, update.DefaultTcpPort);
+            Assert.AreEqual(5, update.DefaultConnectTimeoutSeconds);
         }
 
         [TestMethod]

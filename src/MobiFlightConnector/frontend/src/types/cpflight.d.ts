@@ -15,6 +15,8 @@ export interface CpFlightEndpoint {
   Host: string
   /** Tcp: the TCP port */
   TcpPort: number
+  /** Tcp: seconds to wait for the connection before giving up (1 to 60) */
+  ConnectTimeoutSeconds: number
   Enabled: boolean
 }
 
@@ -43,6 +45,8 @@ export interface CpFlightSettingsUpdate {
   Models: CpFlightModelOption[]
   /** The TCP port suggested for a new TCP/IP panel */
   DefaultTcpPort: number
+  /** The connect timeout (seconds) suggested for a new TCP/IP panel */
+  DefaultConnectTimeoutSeconds: number
   Ports: CpFlightPortOption[]
   /** Why the last update was refused; empty when it was accepted */
   Problems: string[]

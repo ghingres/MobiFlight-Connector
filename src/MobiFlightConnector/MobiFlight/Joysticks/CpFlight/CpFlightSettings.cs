@@ -31,8 +31,8 @@ namespace MobiFlight.Joysticks.CpFlight
             => CpFlightEndpointList.IsPortClaimed(LoadEndpoints(), portName);
 
         /// <summary>
-        /// The enabled serial endpoints whose model has a device description, so they can be connected as a CPFlight
-        /// controller (MCP737EL, MCP737NG or MCP737PRO).
+        /// The enabled endpoints (serial or TCP/IP) whose model has a device description and supports the connection, so
+        /// they can be connected as a CPFlight controller (MCP737EL, MCP737NG or MCP737PRO).
         /// </summary>
         public static IEnumerable<CpFlightEndpoint> GetConnectableEndpoints()
             => LoadEndpoints().Where(e => e.Enabled && GetBlockingReason(e) == null);
@@ -47,11 +47,13 @@ namespace MobiFlight.Joysticks.CpFlight
         // Null means nothing stops the endpoint from being connected.
         private static string GetBlockingReason(CpFlightEndpoint endpoint)
         {
-            if (endpoint.Type == CpFlightEndpointType.Tcp)
-                return "TCP/IP connections are saved but cannot connect yet.";
-
-            if (MobiFlightCpFlight.Protocol.CpFlightDeviceCatalog.Find(endpoint.Model) == null)
+            var description = MobiFlightCpFlight.Protocol.CpFlightDeviceCatalog.Find(endpoint.Model);
+            if (description == null)
                 return $"there is no device description for the model {endpoint.Model}.";
+
+            // The EL and NG are USB only, so an old or hand-edited TCP/IP entry for them is skipped with this reason.
+            if (!description.SupportsConnection(endpoint.Type))
+                return $"the {endpoint.Model} cannot be connected by {(endpoint.Type == CpFlightEndpointType.Tcp ? "TCP/IP" : "USB")}.";
 
             return null;
         }

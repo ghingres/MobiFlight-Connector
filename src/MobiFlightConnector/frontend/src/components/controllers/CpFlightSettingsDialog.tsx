@@ -63,6 +63,7 @@ const CpFlightSettingsDialog = () => {
   const [newPort, setNewPort] = useState("")
   const [newHost, setNewHost] = useState("")
   const [newTcpPort, setNewTcpPort] = useState("")
+  const [newConnectTimeout, setNewConnectTimeout] = useState("")
 
   const storedDraft: CpFlightDraft | null = stored && {
     Endpoints: stored.Endpoints,
@@ -107,6 +108,9 @@ const CpFlightSettingsDialog = () => {
       })
       setNewModel((current) => current || update.Models[0]?.Model || "")
       setNewTcpPort((current) => current || String(update.DefaultTcpPort))
+      setNewConnectTimeout(
+        (current) => current || String(update.DefaultConnectTimeoutSeconds),
+      )
     },
     [isApplying, stored],
   )
@@ -167,11 +171,14 @@ const CpFlightSettingsDialog = () => {
   }
 
   const parsedNewTcpPort = Number(newTcpPort)
+  const parsedNewConnectTimeout = Number(newConnectTimeout)
   const canAdd =
     newModel !== "" &&
     (newType === "Serial"
       ? newPort !== ""
-      : newHost.trim() !== "" && Number.isInteger(parsedNewTcpPort))
+      : newHost.trim() !== "" &&
+        Number.isInteger(parsedNewTcpPort) &&
+        Number.isInteger(parsedNewConnectTimeout))
 
   const addPanel = () => {
     if (!draft || !canAdd) return
@@ -179,6 +186,7 @@ const CpFlightSettingsDialog = () => {
       port: newPort,
       host: newHost,
       tcpPort: parsedNewTcpPort,
+      connectTimeoutSeconds: parsedNewConnectTimeout,
     })
     setDraft({ ...draft, Endpoints: [...draft.Endpoints, endpoint] })
     setNewPort("")
@@ -212,6 +220,7 @@ const CpFlightSettingsDialog = () => {
       : t("ControllerManagement.CpFlight.Row.Tcp", {
           host: endpoint.Host,
           port: endpoint.TcpPort,
+          seconds: endpoint.ConnectTimeoutSeconds,
         })
 
   return (
@@ -308,7 +317,7 @@ const CpFlightSettingsDialog = () => {
 
               {hasTcpEndpoint && (
                 <Alert>
-                  {t("ControllerManagement.CpFlight.TcpNotSupported")}
+                  {t("ControllerManagement.CpFlight.TcpExperimental")}
                 </Alert>
               )}
 
@@ -399,12 +408,22 @@ const CpFlightSettingsDialog = () => {
                         onChange={(event) => setNewHost(event.target.value)}
                       />
                     </Label>
-                    <Label className="flex w-32 flex-col gap-1">
+                    <Label className="flex w-28 flex-col gap-1">
                       {t("ControllerManagement.CpFlight.Add.TcpPort")}
                       <Input
                         inputMode="numeric"
                         value={newTcpPort}
                         onChange={(event) => setNewTcpPort(event.target.value)}
+                      />
+                    </Label>
+                    <Label className="flex w-40 flex-col gap-1">
+                      {t("ControllerManagement.CpFlight.Add.ConnectTimeout")}
+                      <Input
+                        inputMode="numeric"
+                        value={newConnectTimeout}
+                        onChange={(event) =>
+                          setNewConnectTimeout(event.target.value)
+                        }
                       />
                     </Label>
                   </div>

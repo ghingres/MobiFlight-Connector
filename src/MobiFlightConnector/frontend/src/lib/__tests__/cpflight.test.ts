@@ -26,6 +26,7 @@ const serialEndpoint = (
   Port: port,
   Host: "",
   TcpPort: 4500,
+  ConnectTimeoutSeconds: 5,
   Enabled: true,
   ...overrides,
 })
@@ -42,6 +43,7 @@ const tcpEndpoint = (
   Port: "",
   Host: host,
   TcpPort: tcpPort,
+  ConnectTimeoutSeconds: 5,
   Enabled: true,
   ...overrides,
 })
@@ -73,7 +75,12 @@ describe("getNextEndpointName", () => {
 describe("createEndpoint", () => {
   it("should keep only the port and upper-case it when the panel is serial", () => {
     // Arrange
-    const connection = { port: " com5 ", host: "ignored", tcpPort: 4500 }
+    const connection = {
+      port: " com5 ",
+      host: "ignored",
+      tcpPort: 4500,
+      connectTimeoutSeconds: 5,
+    }
 
     // Act
     const endpoint = createEndpoint([], "MCP737EL", "Serial", connection)
@@ -86,7 +93,12 @@ describe("createEndpoint", () => {
 
   it("should keep only the host and the port number when the panel is TCP/IP", () => {
     // Arrange
-    const connection = { port: "COM5", host: " 192.168.1.40 ", tcpPort: 4500 }
+    const connection = {
+      port: "COM5",
+      host: " 192.168.1.40 ",
+      tcpPort: 4500,
+      connectTimeoutSeconds: 12,
+    }
 
     // Act
     const endpoint = createEndpoint([], "MCP737EL", "Tcp", connection)
@@ -95,6 +107,7 @@ describe("createEndpoint", () => {
     expect(endpoint.Port).toBe("")
     expect(endpoint.Host).toBe("192.168.1.40")
     expect(endpoint.TcpPort).toBe(4500)
+    expect(endpoint.ConnectTimeoutSeconds).toBe(12)
   })
 })
 
@@ -259,6 +272,54 @@ describe("getEndpointProblems and the connection of a model", () => {
 
     // Assert
     expect(problems).toEqual([{ index: 0, code: "ModelUnknown" }])
+  })
+})
+
+describe("getEndpointProblems and the connect timeout", () => {
+  it.each([1, 5, 60])("should accept a timeout of %s seconds", (seconds) => {
+    // Arrange
+    const endpoints = [
+      tcpEndpoint("1", "192.168.1.40", 4500, {
+        ConnectTimeoutSeconds: seconds,
+      }),
+    ]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([])
+  })
+
+  it.each([0, -1, 61, 2.5])(
+    "should report an invalid timeout when it is %s seconds",
+    (seconds) => {
+      // Arrange
+      const endpoints = [
+        tcpEndpoint("1", "192.168.1.40", 4500, {
+          ConnectTimeoutSeconds: seconds,
+        }),
+      ]
+
+      // Act
+      const problems = getEndpointProblems(endpoints, models)
+
+      // Assert
+      expect(problems).toEqual([{ index: 0, code: "TimeoutInvalid" }])
+    },
+  )
+
+  it("should ignore the timeout when the panel is serial", () => {
+    // Arrange
+    const endpoints = [
+      serialEndpoint("1", "COM5", { ConnectTimeoutSeconds: 0 }),
+    ]
+
+    // Act
+    const problems = getEndpointProblems(endpoints, models)
+
+    // Assert
+    expect(problems).toEqual([])
   })
 })
 

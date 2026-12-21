@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 {
@@ -134,6 +135,126 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         private string ButtonName(int id) => _definition.Inputs.First(i => i.Id == id && i.Type == JoystickDeviceType.Button).Name;
+
+        #region TCP/IP connection
+
+        /// <summary>
+        /// Fake TCP/IP transport: opening is a task the test completes or fails, like a real connection that takes time.
+        /// </summary>
+        private sealed class FakeTcpPort : ICpFlightTransport, ICpFlightAsyncOpen
+        {
+            public TaskCompletionSource OpenCompletion { get; private set; } = new();
+            public List<string> Written { get; } = new();
+            public bool IsOpen { get; private set; }
+            public int OpenAsyncCount { get; private set; }
+            public int OpenCount { get; private set; }
+
+            public Task OpenAsync()
+            {
+                OpenAsyncCount++;
+                OpenCompletion = new TaskCompletionSource();
+                return OpenCompletion.Task;
+            }
+
+            /// <summary>The connection is made: the next poll may start the session.</summary>
+            public void FinishConnecting()
+            {
+                IsOpen = true;
+                OpenCompletion.SetResult();
+            }
+
+            public void FailConnecting(string message)
+                => OpenCompletion.SetException(new CpFlightConnectException(CpFlightConnectStage.Connect, message));
+
+            public void Open() => OpenCount++;
+
+            public int Read(byte[] buffer) => 0;
+
+            public void Write(byte[] data) => Written.Add(Encoding.ASCII.GetString(data).Replace("\0", "\\0"));
+
+            public void Close() => IsOpen = false;
+
+            public void Dispose() => IsOpen = false;
+        }
+
+        private FakeTcpPort _tcpPort;
+        private CpFlightMcp737el _tcpPanel;
+
+        private void CreateTcpPanel()
+        {
+            _tcpPort = new FakeTcpPort();
+            var endpoint = new CpFlightEndpoint
+            {
+                Name = "1",
+                Model = "MCP737PRO",
+                Type = CpFlightEndpointType.Tcp,
+                Host = "192.168.1.40",
+                TcpPort = 4500,
+            };
+            var device = LoadAllDeviceDescriptions().Single(d => d.Model == "MCP737PRO");
+            _tcpPanel = new CpFlightMcp737el(LoadDefinitionFor("MCP737PRO"), endpoint, _tcpPort, () => _now, device);
+        }
+
+        private void StepTcp(int ms)
+        {
+            _now = _now.AddMilliseconds(ms);
+            _tcpPanel.Update();
+        }
+
+        [TestMethod]
+        public void Update_ShouldStartTheConnectionOnceAndNotTheSession_WhileTheTcpConnectionIsOpening()
+        {
+            // Arrange
+            CreateTcpPanel();
+            _tcpPanel.Connect(IntPtr.Zero);
+
+            // Act
+            StepTcp(100);
+            StepTcp(100);
+
+            // Assert: one connection attempt is running, and nothing was sent yet
+            Assert.AreEqual(1, _tcpPort.OpenAsyncCount);
+            Assert.AreEqual(0, _tcpPort.OpenCount);
+            Assert.IsEmpty(_tcpPort.Written);
+        }
+
+        [TestMethod]
+        public void Update_ShouldStartTheSessionAndSendQ001_WhenTheTcpConnectionIsReady()
+        {
+            // Arrange
+            CreateTcpPanel();
+            _tcpPanel.Connect(IntPtr.Zero);
+            _tcpPort.FinishConnecting();
+
+            // Act
+            StepTcp(100);
+
+            // Assert
+            Assert.AreEqual(1, _tcpPort.OpenCount);
+            Assert.Contains("Q001\\0", _tcpPort.Written);
+        }
+
+        [TestMethod]
+        public void Update_ShouldWaitForTheRetryDelayAndTryAgain_WhenTheTcpConnectionFailed()
+        {
+            // Arrange
+            CreateTcpPanel();
+            _tcpPanel.Connect(IntPtr.Zero);
+            _tcpPort.FailConnecting("refused");
+
+            // Act
+            StepTcp(100);
+            var attemptsRightAfterTheFailure = _tcpPort.OpenAsyncCount;
+            StepTcp(3500);
+
+            // Assert: no session was started, and a new attempt began after the delay
+            Assert.AreEqual(1, attemptsRightAfterTheFailure);
+            Assert.AreEqual(2, _tcpPort.OpenAsyncCount);
+            Assert.AreEqual(0, _tcpPort.OpenCount);
+            Assert.IsEmpty(_tcpPort.Written);
+        }
+
+        #endregion
 
         #region Models
 

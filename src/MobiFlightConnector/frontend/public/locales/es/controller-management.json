@@ -75,7 +75,7 @@
       },
       "Row": {
         "Serial": "Puerto serie {{port}}",
-        "Tcp": "TCP/IP {{host}}:{{port}}",
+        "Tcp": "TCP/IP {{host}}:{{port}}, tiempo límite {{seconds}} s",
         "Enable": "Activar {{name}}",
         "Remove": "Quitar {{name}}"
       },
@@ -91,6 +91,7 @@
         "NoPorts": "No se encontró ningún puerto serie libre. Conecta el panel y abre este diálogo otra vez.",
         "Host": "Nombre de host o dirección IP",
         "TcpPort": "Puerto TCP",
+        "ConnectTimeout": "Tiempo límite de conexión (segundos)",
         "UsbOnly": "Este modelo solo se conecta por USB.",
         "Button": "Añadir panel"
       },
@@ -98,7 +99,7 @@
         "Label": "Detectar paneles CPFlight automáticamente",
         "Hint": "Sondea los puertos serie desconocidos al iniciar. Déjalo desactivado si otros dispositivos usan tus puertos serie."
       },
-      "TcpNotSupported": "Las conexiones TCP/IP se guardan, pero todavía no pueden conectarse. Por ahora solo funcionan los paneles USB serie.",
+      "TcpExperimental": "Los paneles TCP/IP son experimentales. CPFlight no ha publicado el protocolo TCP/IP, así que MobiFlight supone que coincide con el USB. Si un panel no se conecta, el registro indica en qué paso falló.",
       "Problems": {
         "BackendRefused": "MobiFlight no aceptó el cambio:",
         "Panel": "{{name}}:",
@@ -109,6 +110,7 @@
         "PortInvalid": "El puerto serie debe tener el formato COM5.",
         "HostMissing": "Introduce el nombre de host o la dirección IP.",
         "TcpPortInvalid": "El puerto TCP debe ser un número del 1 al 65535.",
+        "TimeoutInvalid": "El tiempo límite de conexión debe ser un número entero de 1 a 60 segundos.",
         "ConnectionInUse": "Otro panel ya usa este puerto o esta dirección."
       },
       "Footer": {

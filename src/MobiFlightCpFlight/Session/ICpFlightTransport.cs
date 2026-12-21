@@ -20,5 +20,14 @@ namespace MobiFlightCpFlight.Session
         void Write(byte[] data);
 
         void Close();
+
+        /// <summary>
+        /// The failure text when the connection goes away while a session runs. Each transport says what its user can
+        /// check: a serial port blames the USB cable, a TCP/IP connection blames the panel, cable or network.
+        /// </summary>
+        string ClosedMessage => "The serial port closed (USB cable unplugged?).";
+
+        /// <summary>The failure text when the panel never answers Q001.</summary>
+        string NoAnswerMessage => "No answer to Q001 - not a CPFlight panel, or the port is owned by another program.";
     }
 }

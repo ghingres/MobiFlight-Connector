@@ -17,6 +17,8 @@ and the backend stores it and confirms with a state update.
   disabled for a USB-only model. Serial ports that look like a CPFlight panel
   (an FTDI USB serial chip) are listed first. A TCP/IP panel needs a host name or IP address and a TCP port; the
   suggested port is 4500, the default of the MCP737PRO3 (other CPFlight devices differ: the CDU737PRO uses 6000).
+  A TCP/IP panel also has a **connect timeout** in seconds (1 to 60, default 5): how long MobiFlight waits for the
+  name lookup and the connection before it reports a failure and tries again.
 - **Enable or disable** a panel with its switch, or **remove** it.
 - **Detect CPFlight panels automatically.** Probes unknown serial ports at start-up for a CPFlight panel. Off by default.
 - **Apply changes.** The backend checks the whole list, stores it and restarts HID controller support, which connects
@@ -34,6 +36,7 @@ The frontend checks these while the user edits; the backend checks them again be
 | The model has a device description file. | Without one there is nothing to connect. |
 | The model supports the connection (`Connections` in its device file). | The EL and NG are USB only. |
 | A serial port looks like `COM5`, a TCP port is 1 to 65535, a host has no spaces. | Basic sanity. |
+| The connect timeout of a TCP/IP panel is a whole number from 1 to 60. | A timeout of zero would never connect; a very long one hides a wrong address. |
 | No two panels use the same COM port, or the same host and TCP port. | One connection per panel. |
 
 ## Messages
@@ -50,9 +53,11 @@ asks WMI; the update runs on the UI thread because it restarts the HID controlle
 
 ## Limits
 
-- **TCP/IP panels are saved but cannot connect yet.** The session code only connects serial endpoints
-  (`CpFlightSettings.GetConnectableEndpoints`). The dialog says so when a TCP/IP panel is in the list, and MobiFlight
-  logs one line per panel it did not connect. The TCP transport and its connection diagnostics are the next step.
+- **TCP/IP panels are experimental.** CPFlight has not published the TCP/IP protocol. MobiFlight assumes it matches
+  the USB one. The dialog says so when a TCP/IP panel is in the list. See [tcp-connection.md](tcp-connection.md).
+- **The timeout of a stored panel cannot be edited.** Remove the panel and add it again with the new timeout.
+- MobiFlight logs one line per enabled panel it did not connect, with the reason (for example a model that cannot
+  use that connection).
 - **Auto-detect applies from the next port scan.** Changing the switch does not trigger a scan by itself.
 - Panels are listed as plain CPFlight panels. They show up in the controller list through the HID controller
   support, with the same Enabled switch as other HID controllers.

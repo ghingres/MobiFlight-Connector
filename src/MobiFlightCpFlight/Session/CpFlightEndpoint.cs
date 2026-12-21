@@ -10,7 +10,7 @@ namespace MobiFlightCpFlight.Session
     public enum CpFlightEndpointType
     {
         Serial,
-        /// <summary>Ethernet devices (CDU737PRO, MCP737PRO3). Stored for later; not connected yet.</summary>
+        /// <summary>Ethernet devices (MCP737PRO2 and PRO3, CDU737PRO). Experimental: the wire protocol is not documented.</summary>
         Tcp
     }
 
@@ -19,6 +19,15 @@ namespace MobiFlightCpFlight.Session
     {
         public const string DefaultModel = Protocol.Mcp737elModel.ModelName;
         public const int DefaultTcpPort = 4500;
+
+        /// <summary>How long a TCP/IP connection may take to be made (name lookup and connect together), in seconds.</summary>
+        public const int DefaultConnectTimeoutSeconds = 5;
+
+        /// <summary>The shortest connect timeout the dialog accepts, in seconds.</summary>
+        public const int MinConnectTimeoutSeconds = 1;
+
+        /// <summary>The longest connect timeout the dialog accepts, in seconds.</summary>
+        public const int MaxConnectTimeoutSeconds = 60;
 
         /// <summary>Short unique name, part of the controller serial (JS-CPFLIGHT-MCP737EL-&lt;Name&gt;). Default "1".</summary>
         public string Name { get; set; } = "1";
@@ -30,6 +39,8 @@ namespace MobiFlightCpFlight.Session
         /// <summary>Tcp: host name or IPv4 address.</summary>
         public string Host { get; set; } = string.Empty;
         public int TcpPort { get; set; } = DefaultTcpPort;
+        /// <summary>Tcp: seconds to wait for the connection before giving up. Entries stored before this existed get the default.</summary>
+        public int ConnectTimeoutSeconds { get; set; } = DefaultConnectTimeoutSeconds;
         public bool Enabled { get; set; } = true;
 
         public const string SerialPrefix = "JS-CPFLIGHT-";
@@ -38,8 +49,11 @@ namespace MobiFlightCpFlight.Session
         [JsonIgnore]
         public string ControllerSerial => SerialPrefix + Model.ToUpperInvariant().Replace(' ', '-') + "-" + Name;
 
-        public override string ToString()
-            => Type == CpFlightEndpointType.Serial ? $"{Model} ({Port})" : $"{Model} ({Host}:{TcpPort})";
+        /// <summary>Where the panel is: the COM port, or host:port. Used in log lines.</summary>
+        [JsonIgnore]
+        public string ConnectionText => Type == CpFlightEndpointType.Serial ? Port : $"{Host}:{TcpPort}";
+
+        public override string ToString() => $"{Model} ({ConnectionText})";
     }
 
     /// <summary>The persisted list of endpoints (a JSON string in the user settings).</summary>
@@ -184,6 +198,10 @@ namespace MobiFlightCpFlight.Session
 
             if (!hostIsUsable) problems.Add($"{label}: enter the host name or IP address.");
             if (!portIsUsable) problems.Add($"{label}: the TCP port must be between 1 and {MaxTcpPort}.");
+            if (endpoint.ConnectTimeoutSeconds < CpFlightEndpoint.MinConnectTimeoutSeconds ||
+                endpoint.ConnectTimeoutSeconds > CpFlightEndpoint.MaxConnectTimeoutSeconds)
+                problems.Add($"{label}: the connect timeout must be between {CpFlightEndpoint.MinConnectTimeoutSeconds} and " +
+                             $"{CpFlightEndpoint.MaxConnectTimeoutSeconds} seconds.");
 
             return hostIsUsable && portIsUsable ? $"{host}:{endpoint.TcpPort}" : null;
         }

@@ -470,7 +470,7 @@ namespace MobiFlight
                 return false;
             }
 
-            Log.Instance.log($"Adding CPFlight controller: {definition.InstanceName} on {endpoint.Port}", LogSeverity.Info);
+            Log.Instance.log($"Adding CPFlight controller: {definition.InstanceName} on {endpoint.ConnectionText}", LogSeverity.Info);
             joystick.OnButtonPressed += Js_OnButtonPressed;
             joystick.OnDisconnected += Js_OnDisconnected;
             joystick.Connect(Handle);

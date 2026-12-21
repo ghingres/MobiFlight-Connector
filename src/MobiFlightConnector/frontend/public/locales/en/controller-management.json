@@ -75,7 +75,7 @@
       },
       "Row": {
         "Serial": "Serial port {{port}}",
-        "Tcp": "TCP/IP {{host}}:{{port}}",
+        "Tcp": "TCP/IP {{host}}:{{port}}, timeout {{seconds}} s",
         "Enable": "Enable {{name}}",
         "Remove": "Remove {{name}}"
       },
@@ -91,6 +91,7 @@
         "NoPorts": "No free serial port found. Connect the panel and open this dialog again.",
         "Host": "Host name or IP address",
         "TcpPort": "TCP port",
+        "ConnectTimeout": "Connect timeout (seconds)",
         "UsbOnly": "This model connects by USB only.",
         "Button": "Add panel"
       },
@@ -98,7 +99,7 @@
         "Label": "Detect CPFlight panels automatically",
         "Hint": "Probes unknown serial ports at start-up. Leave this off if other devices share your serial ports."
       },
-      "TcpNotSupported": "TCP/IP connections are saved but cannot connect yet. Only USB serial panels work at the moment.",
+      "TcpExperimental": "TCP/IP panels are experimental. CPFlight has not published the TCP/IP protocol, so MobiFlight assumes it matches USB. If a panel does not connect, the log says at which step it failed.",
       "Problems": {
         "BackendRefused": "MobiFlight did not accept the change:",
         "Panel": "{{name}}:",
@@ -109,6 +110,7 @@
         "PortInvalid": "The serial port must look like COM5.",
         "HostMissing": "Enter the host name or IP address.",
         "TcpPortInvalid": "The TCP port must be a number from 1 to 65535.",
+        "TimeoutInvalid": "The connect timeout must be a whole number from 1 to 60 seconds.",
         "ConnectionInUse": "Another panel already uses this port or address."
       },
       "Footer": {
