@@ -699,9 +699,10 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
-        public void SetLcdDisplay_ShouldSendSameValueAgain_WhenKnobChangedTheWindowAndHoldHasPassed()
+        public void SetLcdDisplay_ShouldKeepTheKnobValue_WhenConfigStillWantsTheSameValueAfterTheHold()
         {
-            // Arrange
+            // Arrange: the config wants 090, the pilot turns the knob to 012 and the config keeps asking for 090
+            // (for example no simulator is connected, so nothing follows the knob).
             StartUntilDumpComplete();
             panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
             panelUnderTest.UpdateOutputDeviceStates();
@@ -710,8 +711,113 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             // Act
             panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
             Step(600);
+            Step(1000);
 
-            // Assert
+            // Assert: the knob owns the window, so 090 is not written back.
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldNotWriteTheOldValueBack_WhenKnobIsTurnedRepeatedlyWithoutASimulator()
+        {
+            // Arrange: the log of 2026-12-23. A run wants heading 000 (value '0') and no simulator is connected.
+            StartUntilDumpComplete();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "0");
+            panelUnderTest.UpdateOutputDeviceStates();
+            var writesBefore = fakePort.Written.Count(w => w == "V03 000");
+
+            // Act: the pilot turns the heading knob several times, with the config asking for 000 each cycle.
+            foreach (var knobValue in new[] { "V03 022", "V03 023", "V03 030" })
+            {
+                Step(500, knobValue);
+                panelUnderTest.SetLcdDisplay("LCD HEADING", "0");
+                Step(600);
+            }
+
+            // Assert: 000 was never written back over a knob turn.
+            Assert.AreEqual(writesBefore, fakePort.Written.Count(w => w == "V03 000"), string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldWriteTheNewValue_WhenConfigWantsADifferentValueAfterAKnobTurn()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
+            Step(500, "V03 012");
+            Step(600);
+
+            // Act: the config now wants something other than what it wanted at the turn.
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "180");
+            Step(100);
+
+            // Assert: the config takes the window back.
+            CollectionAssert.Contains(fakePort.Written, "V03 180");
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldLetTheConfigTakeTheWindowBackForOneValueOnly_WhenItAsksForTheOldValueAgain()
+        {
+            // Arrange: the knob owns the window, then the config moves on and later returns to its first value.
+            StartUntilDumpComplete();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
+            Step(500, "V03 012");
+            Step(600);
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "180");
+            Step(100);
+
+            // Act
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            Step(100);
+
+            // Assert: the second request for 090 is a change, so it is written.
+            Assert.AreEqual(2, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void SpeedWindow_ShouldBeWrittenAgain_WhenIasMachModeChangesAfterAKnobTurn()
+        {
+            // Arrange: the knob owns the speed window.
+            StartUntilDumpComplete();
+            panelUnderTest.SetLcdDisplay("LCD SPEED", "250");
+            panelUnderTest.UpdateOutputDeviceStates();
+            Step(500, "V02 251");
+            Step(600);
+            var speedWritesBefore = fakePort.Written.Count(w => w == "V02 250");
+
+            // Act: the mode changes, and the panel then shows the stored value of the new mode.
+            panelUnderTest.SetOutputDeviceState("IAS/MACH MODE", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
+
+            // Assert: the config's value is written after the mode command although the knob owned the window.
+            Assert.AreEqual(speedWritesBefore + 1, fakePort.Written.Count(w => w == "V02 250"), string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldWriteTheValue_WhenAClearedSessionRestartsAfterAKnobTurn()
+        {
+            // Arrange: the knob owns the window, then the panel is restarted and has forgotten everything.
+            StartUntilDumpComplete();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
+            Step(500, "V03 012");
+            Step(600);
+            fakePort.Unplug();
+            Step(20);
+            Step(3100);
+
+            // Act: the reopened port goes through the startup of a fresh panel again.
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+            Step(50, "MOD485");
+            Step(1960, "K038", "K041");
+            Step(32, "K020", "K017", "V06 359");
+            Step(600);
+
+            // Assert: the config's value is written again on the new session (the panel forgot the knob value).
             Assert.AreEqual(2, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
         }
 

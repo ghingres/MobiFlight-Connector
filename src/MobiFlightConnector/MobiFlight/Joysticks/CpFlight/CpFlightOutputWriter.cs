@@ -7,9 +7,9 @@ namespace MobiFlight.Joysticks.CpFlight
 {
     /// <summary>
     /// Keeps what the config wants on the panel (button LEDs and display windows), remembers what was already sent, and
-    /// sends the difference through a <see cref="CpFlightConnection"/> when the panel is ready. It also holds back a
-    /// display write for a moment after a knob turn, and sends a changed LED a second time to catch a command the
-    /// panel missed. Everything model specific (which command a LED needs, which outputs clear at stop) comes
+    /// sends the difference through a <see cref="CpFlightConnection"/> when the panel is ready. It also lets a knob own
+    /// its display window after a turn (see <see cref="NoteKnobTurn"/>), and sends a changed LED a second time to catch
+    /// a command the panel missed. Everything model specific (which command a LED needs, which outputs clear at stop) comes
     /// from the <see cref="CpFlightDeviceDescription"/>.
     /// <para>
     /// Not thread safe. The adapter calls every member with its own lock held.
@@ -48,6 +48,11 @@ namespace MobiFlight.Joysticks.CpFlight
 
         // Until when a display window is left alone after its knob was turned.
         private readonly Dictionary<int, DateTime> knobHold = new();
+
+        // The windows a knob owns: a window is in here from the knob turn until the config wants a different value
+        // than it wanted at the turn. The value is the command the config wanted at the turn, or null when it
+        // wanted none. While the config still wants that same command, nothing is written to the window.
+        private readonly Dictionary<int, string> knobOwnedWindows = new();
 
         // The number the config asked for, and the number the panel reported from its own knob, per window.
         // When they are equal the window already shows it: writing it back would only let the firmware change it
@@ -91,6 +96,7 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             sentLeds.Clear();
             sentDisplays.Clear();
+            knobOwnedWindows.Clear();
             sentLeds[BatteryOutputId] = BatteryLit;
         }
 
@@ -125,15 +131,23 @@ namespace MobiFlight.Joysticks.CpFlight
         }
 
         /// <summary>
-        /// A knob was turned, so the window shows the knob's value and not the one written last. Forget that it was
-        /// sent and hold back writes to this window for a moment: a config that loops the knob value through a
-        /// variable has not caught up yet, and its old value would otherwise overwrite the knob.
+        /// A knob was turned, so the window shows the knob's value and not the one written last. The knob now owns the
+        /// window: it keeps the knob's value until the config wants a different value than the one it wanted at the
+        /// turn. That covers a config that has no way to follow the knob (no simulator connected, or a value the
+        /// simulator ignores), whose old value must not be written back over the turn. A config that loops the knob
+        /// value through a variable changes its wanted value, so it takes the window back and, when it echoes the knob,
+        /// nothing is written. Writes are also held back for a moment, because that loop has not caught up yet.
+        /// <para>
+        /// Accepted trade-off: when the simulator ignores a knob change, the window keeps the knob's value and does
+        /// not snap back to the simulator's.
+        /// </para>
         /// </summary>
         public void NoteKnobTurn(int displayIndex, double value)
         {
             sentDisplays.Remove(displayIndex);
             knobHold[displayIndex] = now() + KnobHold;
             knobValue[displayIndex] = value;
+            knobOwnedWindows[displayIndex] = desiredDisplays.GetValueOrDefault(displayIndex);
         }
 
         /// <summary>
@@ -151,6 +165,7 @@ namespace MobiFlight.Joysticks.CpFlight
             sentDisplays.Clear();
             knobValue.Clear();
             knobHold.Clear();
+            knobOwnedWindows.Clear();
 
             foreach (var output in device.Outputs)
             {
@@ -180,6 +195,15 @@ namespace MobiFlight.Joysticks.CpFlight
             {
                 if (sentDisplays.TryGetValue(index, out string sent) && sent == command) continue;
                 if (knobHold.TryGetValue(index, out DateTime until) && now() < until) continue;
+
+                if (knobOwnedWindows.TryGetValue(index, out string commandAtTurn))
+                {
+                    // The config still wants what it wanted when the knob was turned: the knob keeps the window.
+                    if (command == commandAtTurn) continue;
+
+                    // The config wants something new, so it takes the window back.
+                    knobOwnedWindows.Remove(index);
+                }
 
                 if (knobValue.TryGetValue(index, out double shown)
                     && desiredRaw.TryGetValue(index, out double wanted)
@@ -236,6 +260,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 // value is written straight after this command, in the same update.
                 sentDisplays.Remove(SpeedDisplayIndex);
                 knobValue.Remove(SpeedDisplayIndex);
+                knobOwnedWindows.Remove(SpeedDisplayIndex);
             }
 
             // Outputs whose description turns VerifyAfterSend off (lamp test, backlight) are left out:
