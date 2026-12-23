@@ -44,6 +44,17 @@ namespace MobiFlightCpFlight.Session
         public CpFlightValueEventArgs(int displayIndex, double value) { DisplayIndex = displayIndex; Value = value; }
     }
 
+    /// <summary>A value the panel reported at an FSUIPC style offset (an "E0" message).</summary>
+    public sealed class CpFlightOffsetValueEventArgs : EventArgs
+    {
+        public int Offset { get; }
+        /// <summary>The size in bytes: 1, 2 or 4.</summary>
+        public int Size { get; }
+        /// <summary>The raw number, for example 5152 (0x1420) for a BCD frequency of 114.20.</summary>
+        public long Value { get; }
+        public CpFlightOffsetValueEventArgs(int offset, int size, long value) { Offset = offset; Size = size; Value = value; }
+    }
+
     public sealed class CpFlightStateDumpEventArgs : EventArgs
     {
         public CpFlightDumpKind Kind { get; }
@@ -121,6 +132,8 @@ namespace MobiFlightCpFlight.Session
         public event EventHandler<CpFlightValueEventArgs> ValueReceived;
         /// <summary>A state dump is complete (startup or battery restore).</summary>
         public event EventHandler<CpFlightStateDumpEventArgs> StateDump;
+        /// <summary>The panel reported a value at an offset. Only reported once the panel is ready; earlier ones are dropped.</summary>
+        public event EventHandler<CpFlightOffsetValueEventArgs> OffsetValueReceived;
         /// <summary>Raw message text for diagnostics. The CHIAVE serial number is masked.</summary>
         public event EventHandler<string> MessageReceived;
         /// <summary>Notable decisions (stale session recovery), for the owner's log.</summary>
@@ -413,6 +426,12 @@ namespace MobiFlightCpFlight.Session
                     if (dumpKind == CpFlightDumpKind.Startup) return;
                     if (CpFlightMcp737Protocol.TryParseDisplayValue(message.Id, message.Payload, out double value))
                         RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, new CpFlightValueEventArgs(message.Id, value)));
+                    break;
+
+                case CpFlightMessageKind.OffsetValue:
+                    // Not part of the switch state dumps, so it neither extends nor ends one.
+                    RaiseGuarded(nameof(OffsetValueReceived),
+                        () => OffsetValueReceived?.Invoke(this, new CpFlightOffsetValueEventArgs(message.Offset, message.Size, message.RawValue)));
                     break;
             }
         }

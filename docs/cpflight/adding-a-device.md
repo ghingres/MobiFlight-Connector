@@ -41,8 +41,9 @@ for example). The `Values` section says which offsets a file's module uses. The 
 ```
 
 The program keeps the last raw value of every declared offset in memory (`CpFlightOffsetStore`). An offset that no
-loaded file declares is ignored and reported once. Reading and writing the offsets over the panel link is added in a
-later step; for now the section only declares them and appears in the generated page.
+loaded file declares is ignored and reported once. When the panel sends an offset message (`E0`, the offset as four hex
+digits, the size in bytes as one digit, then the value as a decimal number, so `E0035025152` is offset `0350`, 2 bytes,
+value 5152), the program writes it to the store. Writing offsets to a panel is added in a later step.
 
 ## Rules
 

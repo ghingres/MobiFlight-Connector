@@ -118,6 +118,63 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
+        #region Parse offset messages
+
+        [TestMethod]
+        public void Parse_ShouldReadOffsetSizeAndValue_WhenMessageIsAnOffsetMessage()
+        {
+            // Arrange: NAV1 114.20 is the BCD number 0x1420, which travels as the decimal 5152.
+            // Act
+            var message = CpFlightMcp737Protocol.Parse("E0035025152");
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.OffsetValue, message.Kind);
+            Assert.AreEqual(0x0350, message.Offset);
+            Assert.AreEqual(2, message.Size);
+            Assert.AreEqual(5152L, message.RawValue);
+        }
+
+        [TestMethod]
+        [DataRow("E0034C20", 0x034C, 2, 0L)]
+        [DataRow("E003501255", 0x0350, 1, 255L)]
+        [DataRow("E00350412345678", 0x0350, 4, 12345678L)]
+        [DataRow("E0031A2-15", 0x031A, 2, -15L)]
+        [DataRow("E0031a21", 0x031A, 2, 1L)]
+        [DataRow("  E0035025152 \r\n", 0x0350, 2, 5152L)]
+        public void Parse_ShouldAcceptTheFormsOfAnOffsetMessage_WhenTheTextIsValid(string text, int offset, int size, long value)
+        {
+            // Act
+            var message = CpFlightMcp737Protocol.Parse(text);
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.OffsetValue, message.Kind);
+            Assert.AreEqual(offset, message.Offset);
+            Assert.AreEqual(size, message.Size);
+            Assert.AreEqual(value, message.RawValue);
+        }
+
+        [TestMethod]
+        [DataRow("E0")]
+        [DataRow("E00350")]
+        [DataRow("E003503512")]
+        [DataRow("E003500512")]
+        [DataRow("E0GGGG25152")]
+        [DataRow("E0-35025152")]
+        [DataRow("E00350212AB")]
+        [DataRow("E003502 5152")]
+        [DataRow("E0035029999999999999999999999")]
+        [DataRow("E1035025152")]
+        public void Parse_ShouldReturnUnknown_WhenAnOffsetMessageIsMalformed(string text)
+        {
+            // Act
+            var message = CpFlightMcp737Protocol.Parse(text);
+
+            // Assert
+            Assert.AreEqual(CpFlightMessageKind.Unknown, message.Kind);
+        }
+
+        #endregion
+
         #region TryParseDisplayValue
 
         [TestMethod]

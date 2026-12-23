@@ -94,6 +94,8 @@ namespace MobiFlightCpFlight.Protocol
                 return msg;
             }
 
+            if (TryParseOffsetValue(raw, msg)) return msg;
+
             int id;
             if (raw.Length == 4 && raw[0] == 'K' &&
                 int.TryParse(raw.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out id))
@@ -113,6 +115,30 @@ namespace MobiFlightCpFlight.Protocol
             }
 
             return msg;
+        }
+
+        /// <summary>
+        /// Reads an offset message: "E0", the offset as four hex digits, the size in bytes as one digit (1, 2 or 4) and
+        /// the value as a decimal number, for example E0035025152 (offset 0350, 2 bytes, value 5152, which is the BCD
+        /// frequency 114.20). Anything else that starts with E0 is not an offset message. Never throws.
+        /// </summary>
+        private static bool TryParseOffsetValue(string raw, CpFlightMessage msg)
+        {
+            const int HeaderLength = 7; // "E0" + 4 hex digits + 1 size digit
+            if (raw.Length <= HeaderLength || !raw.StartsWith("E0", StringComparison.Ordinal)) return false;
+
+            if (!int.TryParse(raw.AsSpan(2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int offset)) return false;
+
+            int size = raw[6] - '0';
+            if (size != 1 && size != 2 && size != 4) return false;
+
+            if (!long.TryParse(raw.AsSpan(HeaderLength), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long rawValue)) return false;
+
+            msg.Kind = CpFlightMessageKind.OffsetValue;
+            msg.Offset = offset;
+            msg.Size = size;
+            msg.RawValue = rawValue;
+            return true;
         }
 
         /// <summary>

@@ -8,7 +8,8 @@ namespace MobiFlightCpFlight.Protocol
         Serial,        // CHIAVE<serial> - device serial number (never log or commit)
         Manifest,      // MOD485[modules...] - end of the identity phase
         Key,           // K<nnn> - switch / button
-        DisplayValue   // V<nn><payload> - display value reported after an encoder detent
+        DisplayValue,  // V<nn><payload> - display value reported after an encoder detent
+        OffsetValue    // E0<oooo><s><value> - a value at an FSUIPC style offset (radio panels)
     }
 
     public sealed class CpFlightMessage
@@ -27,5 +28,14 @@ namespace MobiFlightCpFlight.Protocol
 
         /// <summary>Model only: three-digit firmware, e.g. "116".</summary>
         public string Firmware { get; set; } = string.Empty;
+
+        /// <summary>OffsetValue only: the offset, for example 0x0350.</summary>
+        public int Offset { get; set; }
+
+        /// <summary>OffsetValue only: the size of the value in bytes (1, 2 or 4).</summary>
+        public int Size { get; set; }
+
+        /// <summary>OffsetValue only: the raw number at the offset, for example 5152 (0x1420) for a BCD frequency of 114.20.</summary>
+        public long RawValue { get; set; }
     }
 }

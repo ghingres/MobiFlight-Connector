@@ -54,6 +54,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>The panel reported the position of every switch (after start-up or a restore).</summary>
         public event EventHandler<CpFlightStateDumpEventArgs> StateDump;
 
+        /// <summary>The panel reported a value at an FSUIPC style offset (radio panels).</summary>
+        public event EventHandler<CpFlightOffsetValueEventArgs> OffsetValueReceived;
+
         /// <param name="name">The controller name, used to prefix every log line.</param>
         /// <param name="endpoint">Where the panel is (serial port or TCP/IP address).</param>
         /// <param name="device">The device description of the model the user picked.</param>
@@ -77,6 +80,7 @@ namespace MobiFlight.Joysticks.CpFlight
             session.KeyReceived += (sender, e) => KeyReceived?.Invoke(this, e);
             session.ValueReceived += (sender, e) => ValueReceived?.Invoke(this, e);
             session.StateDump += (sender, e) => StateDump?.Invoke(this, e);
+            session.OffsetValueReceived += (sender, e) => OffsetValueReceived?.Invoke(this, e);
             session.Diagnostic += (sender, text) => Log.Instance.log($"{this.name} ({this.endpoint.ConnectionText}): {text}", LogSeverity.Info);
             session.HandlerFault += (sender, text) => Log.Instance.log($"{this.name} ({this.endpoint.ConnectionText}): {text}", LogSeverity.Error);
             session.MessageReceived += (sender, text) => Log.Instance.log($"{this.name} ({this.endpoint.ConnectionText}) received {text}", LogSeverity.Debug);

@@ -1,6 +1,7 @@
 using MobiFlight.Base;
 using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
+using MobiFlightCpFlight.Values;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,8 +59,12 @@ namespace MobiFlight.Joysticks.CpFlight
 
         public override string Serial => this.endpoint.ControllerSerial;
 
-        public CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint)
-            : this(definition, endpoint, CreateTransport(definition, endpoint), () => DateTime.UtcNow)
+        /// <param name="offsetStore">
+        /// The store shared by every CPFlight panel, owned by the joystick manager. Null means the panel's offset values
+        /// are not kept (a model without values never sends any).
+        /// </param>
+        public CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, CpFlightOffsetStore offsetStore = null)
+            : this(definition, endpoint, CreateTransport(definition, endpoint), () => DateTime.UtcNow, offsetStore: offsetStore)
         {
         }
 
@@ -83,7 +88,7 @@ namespace MobiFlight.Joysticks.CpFlight
         // Testing seam: tests supply a fake port and clock, and may supply the device description.
         // Without one, the description is looked up in the catalog of device files on disk.
         internal CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, ICpFlightTransport transport, Func<DateTime> now,
-            CpFlightDeviceDescription device = null)
+            CpFlightDeviceDescription device = null, CpFlightOffsetStore offsetStore = null)
             : base(null, definition)
         {
             ArgumentNullException.ThrowIfNull(endpoint);
@@ -103,6 +108,16 @@ namespace MobiFlight.Joysticks.CpFlight
             connection.KeyReceived += inputs.OnKeyReceived;
             connection.ValueReceived += inputs.OnValueReceived;
             connection.StateDump += inputs.OnStateDump;
+
+            if (offsetStore is not null) ShareOffsetValues(offsetStore);
+        }
+
+        // The offsets of this model's values are declared in the shared store, and every offset message the panel sends
+        // is written to it. The store reports a problem (an undeclared offset, a wrong size) once through its own callback.
+        private void ShareOffsetValues(CpFlightOffsetStore offsetStore)
+        {
+            offsetStore.DeclareValuesOf(device);
+            connection.OffsetValueReceived += (sender, e) => offsetStore.Write(e.Offset, e.Size, e.Value);
         }
 
         public override void Connect(IntPtr handle)

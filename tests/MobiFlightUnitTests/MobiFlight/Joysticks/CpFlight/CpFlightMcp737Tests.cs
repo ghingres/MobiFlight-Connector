@@ -4,6 +4,7 @@ using MobiFlight.Base;
 using MobiFlight.Joysticks.CpFlight;
 using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
+using MobiFlightCpFlight.Values;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
@@ -1003,6 +1004,73 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             Assert.IsFalse(fakePort.IsOpen);
+        }
+
+        /// <summary>The shipped EL description plus one value, so the panel can be tested with a store.</summary>
+        private static CpFlightDeviceDescription WithNav1Value(CpFlightDeviceDescription device)
+        {
+            var nav1 = new CpFlightValueInfo(
+                "NAV1 ACTIVE", "NAV1 active", [new CpFlightValuePart(string.Empty, 0x0350, 2, CpFlightValueEncoding.Bcd)]);
+            return new CpFlightDeviceDescription(device.Model, device.Label, device.Keys, device.Outputs, device.Displays, device.SourceName, null, [nav1]);
+        }
+
+        private CpFlightMcp737 CreatePanelWithStore(CpFlightOffsetStore store, CpFlightDeviceDescription device)
+        {
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = CpFlightMcp737Models.El, Port = "COM5" };
+            return new CpFlightMcp737(joystickDefinition, endpoint, fakePort, () => currentTime, device, store);
+        }
+
+        [TestMethod]
+        public void Update_ShouldKeepTheOffsetValueInTheStore_WhenThePanelReportsADeclaredOffset()
+        {
+            // Arrange
+            var store = new CpFlightOffsetStore();
+            panelUnderTest = CreatePanelWithStore(store, WithNav1Value(deviceDescription));
+            StartUntilDumpComplete();
+
+            // Act
+            Step(100, "E0035025152");
+
+            // Assert
+            Assert.IsTrue(store.IsDeclared(0x0350));
+            Assert.IsTrue(store.TryRead(0x0350, out var value));
+            Assert.AreEqual(5152L, value);
+        }
+
+        [TestMethod]
+        public void Update_ShouldReportTheOffsetOnce_WhenThePanelReportsAnUndeclaredOffset()
+        {
+            // Arrange: the shipped EL file declares no values.
+            List<string> problems = [];
+            var store = new CpFlightOffsetStore(problems.Add);
+            panelUnderTest = CreatePanelWithStore(store, deviceDescription);
+            StartUntilDumpComplete();
+
+            // Act
+            Step(100, "E0035025152");
+            Step(100, "E0035025153");
+
+            // Assert
+            Assert.HasCount(1, problems);
+            Assert.IsFalse(store.TryRead(0x0350, out _));
+        }
+
+        [TestMethod]
+        public void Update_ShouldShareTheStoreBetweenPanels_WhenTwoPanelsDeclareTheSameOffset()
+        {
+            // Arrange
+            List<string> problems = [];
+            var store = new CpFlightOffsetStore(problems.Add);
+            var otherPort = new FakePort();
+            var otherEndpoint = new CpFlightEndpoint { Name = "2", Model = CpFlightMcp737Models.El, Port = "COM6" };
+            _ = new CpFlightMcp737(joystickDefinition, otherEndpoint, otherPort, () => currentTime, WithNav1Value(deviceDescription), store);
+
+            // Act
+            panelUnderTest = CreatePanelWithStore(store, WithNav1Value(deviceDescription));
+
+            // Assert: identical declarations are harmless.
+            Assert.IsEmpty(problems);
+            Assert.IsTrue(store.IsDeclared(0x0350));
         }
 
         [TestMethod]

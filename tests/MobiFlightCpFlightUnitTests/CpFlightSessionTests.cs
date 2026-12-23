@@ -14,6 +14,7 @@ namespace MobiFlightCpFlight.Session.Tests
         private List<CpFlightStateDumpEventArgs> dumps;
         private List<int> keys;
         private List<(int Display, double Value)> values;
+        private List<(int Offset, int Size, long Value)> offsetValues;
 
         [TestInitialize]
         public void Setup()
@@ -24,9 +25,11 @@ namespace MobiFlightCpFlight.Session.Tests
             dumps = new List<CpFlightStateDumpEventArgs>();
             keys = new List<int>();
             values = new List<(int, double)>();
+            offsetValues = new List<(int, int, long)>();
             sessionUnderTest.StateDump += (s, e) => dumps.Add(e);
             sessionUnderTest.KeyReceived += (s, e) => keys.Add(e.KeyId);
             sessionUnderTest.ValueReceived += (s, e) => values.Add((e.DisplayIndex, e.Value));
+            sessionUnderTest.OffsetValueReceived += (s, e) => offsetValues.Add((e.Offset, e.Size, e.Value));
         }
 
         private void Step(int ms, params string[] messages)
@@ -667,6 +670,86 @@ namespace MobiFlightCpFlight.Session.Tests
             // Assert
             Assert.AreEqual(CpFlightSessionState.Starting, sessionUnderTest.State);
             Assert.AreEqual(2, port.OpenCount);
+        }
+
+        #endregion
+
+        #region Offset values
+
+        [TestMethod]
+        public void Poll_ShouldReportTheOffsetValue_WhenTheSessionIsReady()
+        {
+            // Arrange
+            PlayStartupUntilDumpComplete();
+
+            // Act
+            Step(100, "E0035025152", "E0034C41234");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { (0x0350, 2, 5152L), (0x034C, 4, 1234L) }, offsetValues);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldNotLetAnOffsetValueEndTheStartupDump_WhenItArrivesInsideTheDump()
+        {
+            // Arrange
+            PlayStartupUntilReady();
+
+            // Act
+            Step(10, "E0035025152");
+            Step(32, "K020", "K017", "V06 359");
+            Step(600);
+
+            // Assert: the switch state still reaches the owner as one complete dump.
+            Assert.HasCount(1, offsetValues);
+            Assert.HasCount(1, dumps);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldDropTheOffsetValueAndStayStarting_WhenItArrivesBeforeTheFirstDumpMessage()
+        {
+            // Arrange
+            PlayFreshStartupUntilManifest();
+
+            // Act
+            Step(100, "E0035025152");
+
+            // Assert: it is neither reported nor taken for the first state-dump message.
+            Assert.IsEmpty(offsetValues);
+            Assert.AreEqual(CpFlightSessionState.Starting, sessionUnderTest.State);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldReportNothing_WhenTheOffsetMessageIsMalformed()
+        {
+            // Arrange
+            PlayStartupUntilDumpComplete();
+
+            // Act
+            Step(100, "E0035035152", "E0GGGG25152", "E00350");
+
+            // Assert
+            Assert.IsEmpty(offsetValues);
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldDeliverTheNextMessage_WhenOffsetHandlerThrows()
+        {
+            // Arrange
+            List<string> faults = [];
+            sessionUnderTest.HandlerFault += (s, text) => faults.Add(text);
+            sessionUnderTest.OffsetValueReceived += (s, e) => throw new InvalidOperationException("handler bug");
+            PlayStartupUntilDumpComplete();
+
+            // Act
+            Step(100, "E0035025152", "K021");
+
+            // Assert
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+            Assert.HasCount(1, faults);
+            StringAssert.Contains(faults[0], "OffsetValueReceived");
+            CollectionAssert.Contains(keys, 21);
         }
 
         #endregion

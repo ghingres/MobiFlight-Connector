@@ -5,6 +5,7 @@ using MobiFlight.Joysticks;
 using MobiFlight.Joysticks.Cdu;
 using MobiFlight.Joysticks.CpFlight;
 using MobiFlightCpFlight.Session;
+using MobiFlightCpFlight.Values;
 using Newtonsoft.Json;
 using SharpDX.DirectInput;
 using System;
@@ -43,6 +44,11 @@ namespace MobiFlight
         private readonly SyntheticButtonEventGenerator VirtualButtonEvents = new SyntheticButtonEventGenerator();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Joystick> Joysticks = new System.Collections.Concurrent.ConcurrentDictionary<string, Joystick>();
         private readonly List<Joystick> ExcludedJoysticks = new List<Joystick>();
+
+        // The last value of every offset that a CPFlight panel reports (radio frequencies and so on), shared by all CPFlight
+        // panels. Its problems (an undeclared offset, two device files that disagree) are logged once each.
+        private readonly CpFlightOffsetStore cpFlightOffsetStore =
+            new(problem => Log.Instance.log($"CPFlight values: {problem}", LogSeverity.Warn));
         private IntPtr Handle;
 
         // Websocket Server on port 8320, not yet started
@@ -482,7 +488,7 @@ namespace MobiFlight
                 }
 
                 // The constructor throws when the model has no device file or the connection settings are unusable.
-                joystick = new CpFlightMcp737(definition, endpoint);
+                joystick = new CpFlightMcp737(definition, endpoint, cpFlightOffsetStore);
                 if (TryExcludeJoystick(joystick, excludedJoysticks))
                 {
                     return false;
