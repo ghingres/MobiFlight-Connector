@@ -89,5 +89,21 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks
         }
 
         #endregion
+
+        #region ClearCpFlightValues
+
+        [TestMethod()]
+        public void ClearCpFlightValues_WhenNoPanelHasReportedAValue_DoesNotThrow()
+        {
+            // Arrange
+            var manager = CreateManager();
+
+            // Act
+            manager.ClearCpFlightValues();
+
+            // Assert: reaching this line is the check; there is nothing to forget.
+        }
+
+        #endregion
     }
 }

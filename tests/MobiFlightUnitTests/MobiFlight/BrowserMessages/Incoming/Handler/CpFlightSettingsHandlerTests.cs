@@ -176,6 +176,42 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
 
         #endregion
 
+        #region Clear values
+
+        [TestMethod]
+        public void Handle_ShouldClearTheValuesAndTouchNothingElse_WhenClearIsRequested()
+        {
+            // Arrange
+            var clearCount = 0;
+            var clearingHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, update => publishedUpdates.Add(update), () => [], () => clearCount++);
+
+            // Act
+            clearingHandler.Handle(new CommandClearCpFlightValues());
+
+            // Assert: no restart and no new settings message; only the values are forgotten.
+            Assert.AreEqual(1, clearCount);
+            Assert.IsEmpty(publishedUpdates);
+            mockExecutionManager.Verify(manager => manager.RestartJoystickManager(), Times.Never);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenClearingTheValuesFails()
+        {
+            // Arrange
+            var failingHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, update => publishedUpdates.Add(update), () => [],
+                () => throw new InvalidOperationException("store bug"));
+
+            // Act
+            failingHandler.Handle(new CommandClearCpFlightValues());
+
+            // Assert
+            Assert.IsEmpty(publishedUpdates);
+        }
+
+        #endregion
+
         #region Update
 
         [TestMethod]

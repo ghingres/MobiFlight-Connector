@@ -81,6 +81,8 @@
       },
       "Add": {
         "Title": "Panel hinzufügen",
+        "Family": "Gerätefamilie",
+        "OtherFamily": "Andere Modelle",
         "Model": "Modell",
         "Connection": "Verbindung",
         "Serial": "USB-Seriell-Port",
@@ -98,6 +100,12 @@
       "AutoDetect": {
         "Label": "CPFlight-Panels automatisch erkennen",
         "Hint": "Prüft beim Start unbekannte serielle Ports. Lass diese Option aus, wenn andere Geräte deine seriellen Ports nutzen."
+      },
+      "Values": {
+        "Title": "Von den Panels gemeldete Werte",
+        "Hint": "Manche Panels, etwa Funkpanels, melden Werte wie Frequenzen. MobiFlight merkt sich den letzten Wert jeweils, bis es beendet wird. Mit Löschen werden sie sofort vergessen; die Panels senden neue Werte, sobald sie sich ändern. Das wirkt sofort und braucht kein „Änderungen übernehmen“.",
+        "Clear": "Gespeicherte Werte löschen",
+        "Cleared": "Gespeicherte Werte gelöscht."
       },
       "TcpExperimental": "TCP/IP-Panels sind experimentell. CPFlight hat das TCP/IP-Protokoll nicht veröffentlicht, daher nimmt MobiFlight an, dass es dem USB-Protokoll entspricht. Verbindet ein Panel nicht, nennt das Protokoll den fehlgeschlagenen Schritt.",
       "Problems": {

@@ -81,6 +81,8 @@
       },
       "Add": {
         "Title": "Añadir un panel",
+        "Family": "Familia de dispositivos",
+        "OtherFamily": "Otros modelos",
         "Model": "Modelo",
         "Connection": "Conexión",
         "Serial": "Puerto serie USB",
@@ -98,6 +100,12 @@
       "AutoDetect": {
         "Label": "Detectar paneles CPFlight automáticamente",
         "Hint": "Sondea los puertos serie desconocidos al iniciar. Déjalo desactivado si otros dispositivos usan tus puertos serie."
+      },
+      "Values": {
+        "Title": "Valores que informan los paneles",
+        "Hint": "Algunos paneles, como los de radio, informan valores como frecuencias. MobiFlight guarda el último valor de cada uno hasta que se cierra. Borrar los olvida ahora; los paneles envían valores nuevos cuando cambian. Surte efecto de inmediato y no necesita «Aplicar cambios».",
+        "Clear": "Borrar valores guardados",
+        "Cleared": "Valores guardados borrados."
       },
       "TcpExperimental": "Los paneles TCP/IP son experimentales. CPFlight no ha publicado el protocolo TCP/IP, así que MobiFlight supone que coincide con el USB. Si un panel no se conecta, el registro indica en qué paso falló.",
       "Problems": {

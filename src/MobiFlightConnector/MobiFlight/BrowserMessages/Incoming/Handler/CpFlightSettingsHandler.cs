@@ -18,6 +18,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         private readonly Func<ExecutionManager> getExecutionManager;
         private readonly Action<CpFlightSettingsUpdate> publish;
         private readonly Func<List<CpFlightPortOption>> listPorts;
+        private readonly Action clearValues;
 
         // Catalogue problems and models that no family lists are logged once, not on every request of the dialog.
         private readonly HashSet<string> reported = [];
@@ -25,15 +26,35 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         /// <param name="getExecutionManager">Gives the execution manager that restarts the controllers after a change.</param>
         /// <param name="publish">Sends a message to the frontend. Defaults to the message exchange; tests replace it.</param>
         /// <param name="listPorts">Lists the serial ports of this PC. Defaults to the real ports; tests replace it.</param>
+        /// <param name="clearValues">Empties the stored panel values. Defaults to the joystick manager's store; tests replace it.</param>
         internal CpFlightSettingsHandler(
             Func<ExecutionManager> getExecutionManager,
             Action<CpFlightSettingsUpdate> publish = null,
-            Func<List<CpFlightPortOption>> listPorts = null)
+            Func<List<CpFlightPortOption>> listPorts = null,
+            Action clearValues = null)
         {
             ArgumentNullException.ThrowIfNull(getExecutionManager);
             this.getExecutionManager = getExecutionManager;
             this.publish = publish ?? (update => MessageExchange.Instance.Publish(update));
             this.listPorts = listPorts ?? ListSerialPorts;
+            this.clearValues = clearValues ?? (() => getExecutionManager()?.GetJoystickManager()?.ClearCpFlightValues());
+        }
+
+        /// <summary>
+        /// Forgets the values the CPFlight panels reported at their offsets. Nothing else changes: the panels, the
+        /// settings and the connections stay as they are. A failure is logged and never thrown.
+        /// </summary>
+        public void Handle(CommandClearCpFlightValues message)
+        {
+            try
+            {
+                clearValues();
+                Log.Instance.log("CPFlight panel values cleared.", LogSeverity.Info);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight panel values could not be cleared: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         /// <summary>Answers the frontend with the current settings and a fresh port list.</summary>

@@ -11,16 +11,23 @@ and the backend stores it and confirms with a state update.
 
 ## What the user can do
 
-- **Add a panel.** Pick the model (the models come from the device description files in the `Joysticks` folder:
-  MCP737EL, MCP737NG and MCP737PRO) and the connection: a USB serial port or a TCP/IP address. The EL and NG
+- **Add a panel.** Pick the device family (from the family catalogue, see [family-catalogue.md](family-catalogue.md);
+  today only the mode control panels), then the model (the models come from the device description files in the
+  `Joysticks` folder: MCP737EL, MCP737NG and MCP737PRO), then the connection. A model that the catalogue does not
+  list, such as one from a user's own device file, sits in an **Other models** group. The connection: a USB serial port or a TCP/IP address. The EL and NG
   connect by USB only; the PRO can use either (see [mcp737-models.md](mcp737-models.md)). The TCP/IP choice is
   disabled for a USB-only model. Serial ports that look like a CPFlight panel
   (an FTDI USB serial chip) are listed first. A TCP/IP panel needs a host name or IP address and a TCP port; the
-  suggested port is 4500, the default of the MCP737PRO3 (other CPFlight devices differ: the CDU737PRO uses 6000).
+  address and port start with the catalogue's defaults for the model (the MCP737PRO: 192.168.1.40 and 4500, from the
+  PRO2 and PRO3 quick start; other CPFlight devices differ). Changing the model replaces a suggestion with the new
+  model's, but never an address or port the user typed.
   A TCP/IP panel also has a **connect timeout** in seconds (1 to 60, default 5): how long MobiFlight waits for the
   name lookup and the connection before it reports a failure and tries again.
 - **Enable or disable** a panel with its switch, or **remove** it.
 - **Detect CPFlight panels automatically.** Probes unknown serial ports at start-up for a CPFlight panel. Off by default.
+- **Clear stored values.** Some panels (radio panels) report values such as frequencies. MobiFlight keeps the last
+  value of each in memory until it closes. This button forgets them at once; it needs no Apply and restarts nothing.
+  The panels send a new value whenever one changes.
 - **Apply changes.** The backend checks the whole list, stores it and restarts HID controller support, which connects
   the CPFlight panels. Cancel (or closing the dialog) with unapplied changes asks before discarding.
 
@@ -45,11 +52,13 @@ The frontend checks these while the user edits; the backend checks them again be
 |---|---|---|
 | `CommandRequestCpFlightSettings` | frontend to backend | The dialog opened: send the settings and a fresh list of serial ports. |
 | `CommandUpdateCpFlightSettings` | frontend to backend | Apply: the complete new list of panels and the auto-detect switch. |
-| `CpFlightSettingsUpdate` | backend to frontend | Stored panels, auto-detect switch, models (each with its label and the connections it supports), suggested TCP port, serial ports and (when an update was refused) the problems. |
+| `CommandClearCpFlightValues` | frontend to backend | The Clear stored values button: forget the values the panels reported at their offsets. |
+| `CpFlightSettingsUpdate` | backend to frontend | Stored panels, auto-detect switch, models (each with its label, its family, the connections it supports and its TCP defaults), suggested TCP port, serial ports and (when an update was refused) the problems. |
 
 The handler is `CpFlightSettingsHandler`. The request is answered off the UI thread because listing the serial ports
 asks WMI; the update runs on the UI thread because it restarts the HID controller manager, like
-`CommandUpdateControllerSettings` does.
+`CommandUpdateControllerSettings` does. The clear command also runs off the UI thread: it only empties an in-memory
+store (`CpFlightOffsetStore`, owned by `JoystickManager`) that has its own lock.
 
 ## Limits
 

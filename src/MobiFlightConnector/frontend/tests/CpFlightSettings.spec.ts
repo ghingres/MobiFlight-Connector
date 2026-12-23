@@ -8,9 +8,43 @@ const emptySettings: CpFlightSettingsUpdate = {
   AutoDetect: false,
   // The EL and NG connect by USB only; the PRO can use USB or TCP/IP
   Models: [
-    { Model: "MCP737EL", Label: "MCP737EL", Connections: ["Serial"] },
-    { Model: "MCP737NG", Label: "MCP737NG", Connections: ["Serial"] },
-    { Model: "MCP737PRO", Label: "MCP737PRO", Connections: ["Serial", "Tcp"] },
+    {
+      Model: "MCP737EL",
+      Label: "MCP737EL",
+      Connections: ["Serial"],
+      Family: "MCP",
+      FamilyLabel: "Mode control panel (MCP)",
+      DefaultHost: "",
+      DefaultTcpPort: 4500,
+    },
+    {
+      Model: "MCP737NG",
+      Label: "MCP737NG",
+      Connections: ["Serial"],
+      Family: "MCP",
+      FamilyLabel: "Mode control panel (MCP)",
+      DefaultHost: "",
+      DefaultTcpPort: 4500,
+    },
+    {
+      Model: "MCP737PRO",
+      Label: "MCP737PRO",
+      Connections: ["Serial", "Tcp"],
+      Family: "MCP",
+      FamilyLabel: "Mode control panel (MCP)",
+      DefaultHost: "192.168.1.40",
+      DefaultTcpPort: 4500,
+    },
+    // A model that the family catalogue does not list: it sits in the "Other models" group
+    {
+      Model: "HOMEMADE",
+      Label: "My own panel",
+      Connections: ["Serial"],
+      Family: "",
+      FamilyLabel: "",
+      DefaultHost: "",
+      DefaultTcpPort: 4500,
+    },
   ],
   DefaultTcpPort: 4500,
   DefaultConnectTimeoutSeconds: 5,
@@ -238,5 +272,82 @@ test.describe("CPFlight panels dialog", () => {
       })
       await expect(dialog).toBeHidden()
     })
+  })
+
+  test("CPFlight panels - Groups the models by family and suggests the connection defaults", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: emptySettings,
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const family = dialog.getByRole("combobox", { name: "Device family" })
+    const model = dialog.getByRole("combobox", { name: "Model" })
+
+    await test.step("Start with the first family and only its models", async () => {
+      await expect(family).toHaveValue("MCP")
+      await expect(model.getByRole("option")).toHaveCount(3)
+    })
+
+    await test.step("Suggest the catalogue address and port for the PRO", async () => {
+      await model.selectOption("MCP737PRO")
+      await dialog.getByRole("radio", { name: "TCP/IP" }).click()
+      await expect(dialog.getByLabel("Host name or IP address")).toHaveValue(
+        "192.168.1.40",
+      )
+      await expect(dialog.getByLabel("TCP port")).toHaveValue("4500")
+    })
+
+    await test.step("Keep an address the user typed when the model changes", async () => {
+      await dialog.getByLabel("Host name or IP address").fill("10.0.0.7")
+      await model.selectOption("MCP737NG")
+      await model.selectOption("MCP737PRO")
+      await dialog.getByRole("radio", { name: "TCP/IP" }).click()
+      await expect(dialog.getByLabel("Host name or IP address")).toHaveValue(
+        "10.0.0.7",
+      )
+    })
+
+    await test.step("Put the models the catalogue does not list into their own group", async () => {
+      await family.selectOption("")
+      await expect(
+        family.getByRole("option", { name: "Other models" }),
+      ).toHaveCount(1)
+      await expect(model).toHaveValue("HOMEMADE")
+      await expect(model.getByRole("option")).toHaveCount(1)
+    })
+  })
+
+  test("CPFlight panels - Clears the stored panel values at once, without Apply", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandClearCpFlightValues")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: emptySettings,
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+
+    await expect(dialog.getByText("Stored values cleared.")).toBeHidden()
+    await dialog.getByRole("button", { name: "Clear stored values" }).click()
+
+    const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+    expect(commands).toHaveLength(1)
+    expect(commands[0].key).toBe("CommandClearCpFlightValues")
+    await expect(dialog.getByText("Stored values cleared.")).toBeVisible()
+    await expect(
+      dialog.getByRole("button", { name: "Apply changes" }),
+    ).toBeDisabled()
   })
 })

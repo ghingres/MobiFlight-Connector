@@ -2,17 +2,42 @@ import { describe, expect, it } from "vitest"
 import {
   createEndpoint,
   getEndpointProblems,
+  getFamilies,
+  getModelsOfFamily,
   getNextEndpointName,
+  getSuggestedConnection,
   isSameSettings,
   supportsConnection,
 } from "@/lib/cpflight"
 import { CpFlightEndpoint, CpFlightModelOption } from "@/types/cpflight"
 
 // The EL and NG connect by USB only; the PRO can use USB or TCP/IP
+const mcpFamily = { Family: "MCP", FamilyLabel: "Mode control panel (MCP)" }
 const models: CpFlightModelOption[] = [
-  { Model: "MCP737EL", Label: "MCP737EL", Connections: ["Serial"] },
-  { Model: "MCP737NG", Label: "MCP737NG", Connections: ["Serial"] },
-  { Model: "MCP737PRO", Label: "MCP737PRO", Connections: ["Serial", "Tcp"] },
+  {
+    Model: "MCP737EL",
+    Label: "MCP737EL",
+    Connections: ["Serial"],
+    ...mcpFamily,
+    DefaultHost: "",
+    DefaultTcpPort: 4500,
+  },
+  {
+    Model: "MCP737NG",
+    Label: "MCP737NG",
+    Connections: ["Serial"],
+    ...mcpFamily,
+    DefaultHost: "",
+    DefaultTcpPort: 4500,
+  },
+  {
+    Model: "MCP737PRO",
+    Label: "MCP737PRO",
+    Connections: ["Serial", "Tcp"],
+    ...mcpFamily,
+    DefaultHost: "192.168.1.40",
+    DefaultTcpPort: 4500,
+  },
 ]
 
 const serialEndpoint = (
@@ -368,5 +393,116 @@ describe("isSameSettings", () => {
 
     // Assert
     expect(same).toBe(false)
+  })
+})
+
+// A second family and a model that the catalogue does not list, for the picker and the suggestions
+const otherModels: CpFlightModelOption[] = [
+  ...models,
+  {
+    Model: "CDU1",
+    Label: "CDU1",
+    Connections: ["Tcp"],
+    Family: "CDU",
+    FamilyLabel: "Control display unit",
+    DefaultHost: "",
+    DefaultTcpPort: 6000,
+  },
+  {
+    Model: "HOMEMADE",
+    Label: "My own panel",
+    Connections: ["Serial"],
+    Family: "",
+    FamilyLabel: "",
+    DefaultHost: "",
+    DefaultTcpPort: 4500,
+  },
+]
+
+describe("getFamilies", () => {
+  it("lists each family once, in the order of its first model", () => {
+    expect(getFamilies(otherModels).map((family) => family.Id)).toEqual([
+      "MCP",
+      "CDU",
+      "",
+    ])
+  })
+
+  it("carries the label of the family", () => {
+    expect(getFamilies(models)).toEqual([
+      { Id: "MCP", Label: "Mode control panel (MCP)" },
+    ])
+  })
+
+  it("gives no family for no models", () => {
+    expect(getFamilies([])).toEqual([])
+  })
+})
+
+describe("getModelsOfFamily", () => {
+  it("returns the models of a family in their listed order", () => {
+    expect(
+      getModelsOfFamily(otherModels, "MCP").map((option) => option.Model),
+    ).toEqual(["MCP737EL", "MCP737NG", "MCP737PRO"])
+  })
+
+  it("returns the models without a family for an empty id", () => {
+    expect(
+      getModelsOfFamily(otherModels, "").map((option) => option.Model),
+    ).toEqual(["HOMEMADE"])
+  })
+
+  it("returns nothing for an unknown family", () => {
+    expect(getModelsOfFamily(otherModels, "OVHD")).toEqual([])
+  })
+})
+
+describe("getSuggestedConnection", () => {
+  it("fills empty fields with the defaults of the new model", () => {
+    expect(
+      getSuggestedConnection(
+        models,
+        "MCP737EL",
+        "MCP737PRO",
+        { host: "", tcpPort: "" },
+        4500,
+      ),
+    ).toEqual({ host: "192.168.1.40", tcpPort: "4500" })
+  })
+
+  it("replaces the suggestion of the previous model", () => {
+    expect(
+      getSuggestedConnection(
+        otherModels,
+        "MCP737PRO",
+        "CDU1",
+        { host: "192.168.1.40", tcpPort: "4500" },
+        4500,
+      ),
+    ).toEqual({ host: "", tcpPort: "6000" })
+  })
+
+  it("keeps what the user typed", () => {
+    expect(
+      getSuggestedConnection(
+        otherModels,
+        "MCP737PRO",
+        "CDU1",
+        { host: "10.0.0.7", tcpPort: "4999" },
+        4500,
+      ),
+    ).toEqual({ host: "10.0.0.7", tcpPort: "4999" })
+  })
+
+  it("uses the general port for a model that is not in the list", () => {
+    expect(
+      getSuggestedConnection(
+        models,
+        "MCP737PRO",
+        "UNKNOWN",
+        { host: "192.168.1.40", tcpPort: "4500" },
+        4501,
+      ),
+    ).toEqual({ host: "", tcpPort: "4501" })
   })
 })

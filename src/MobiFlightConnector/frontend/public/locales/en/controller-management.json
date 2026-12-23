@@ -81,6 +81,8 @@
       },
       "Add": {
         "Title": "Add a panel",
+        "Family": "Device family",
+        "OtherFamily": "Other models",
         "Model": "Model",
         "Connection": "Connection",
         "Serial": "USB serial port",
@@ -98,6 +100,12 @@
       "AutoDetect": {
         "Label": "Detect CPFlight panels automatically",
         "Hint": "Probes unknown serial ports at start-up. Leave this off if other devices share your serial ports."
+      },
+      "Values": {
+        "Title": "Values reported by the panels",
+        "Hint": "Some panels, such as radio panels, report values like frequencies. MobiFlight keeps the last value of each until it closes. Clearing forgets them now; the panels send new values as they change. This takes effect at once and needs no Apply.",
+        "Clear": "Clear stored values",
+        "Cleared": "Stored values cleared."
       },
       "TcpExperimental": "TCP/IP panels are experimental. CPFlight has not published the TCP/IP protocol, so MobiFlight assumes it matches USB. If a panel does not connect, the log says at which step it failed.",
       "Problems": {

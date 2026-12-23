@@ -49,6 +49,12 @@ namespace MobiFlight
         // panels. Its problems (an undeclared offset, two device files that disagree) are logged once each.
         private readonly CpFlightOffsetStore cpFlightOffsetStore =
             new(problem => Log.Instance.log($"CPFlight values: {problem}", LogSeverity.Warn));
+
+        /// <summary>
+        /// Forgets every value the CPFlight panels reported at their offsets. The offsets stay declared and no change
+        /// is raised; the next value a panel sends counts as a change again.
+        /// </summary>
+        public void ClearCpFlightValues() => cpFlightOffsetStore.Clear();
         private IntPtr Handle;
 
         // Websocket Server on port 8320, not yet started

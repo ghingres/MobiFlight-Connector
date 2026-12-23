@@ -1,6 +1,7 @@
 import {
   CpFlightConnectionType,
   CpFlightEndpoint,
+  CpFlightFamilyOption,
   CpFlightModelOption,
 } from "@/types/cpflight"
 
@@ -43,6 +44,55 @@ export const supportsConnection = (
 ): boolean =>
   models.find((option) => option.Model === model)?.Connections.includes(type) ??
   false
+
+/** The families of the models, in the order they first appear; the models without a family come together as one group with an empty id */
+export const getFamilies = (
+  models: CpFlightModelOption[],
+): CpFlightFamilyOption[] => {
+  const families: CpFlightFamilyOption[] = []
+  models.forEach((option) => {
+    if (!families.some((family) => family.Id === option.Family))
+      families.push({ Id: option.Family, Label: option.FamilyLabel })
+  })
+  return families
+}
+
+/** The models of one family, in their listed order */
+export const getModelsOfFamily = (
+  models: CpFlightModelOption[],
+  familyId: string,
+): CpFlightModelOption[] =>
+  models.filter((option) => option.Family === familyId)
+
+/**
+ * What the TCP/IP fields of the "add a panel" form hold after the model changed. A field the user has not touched
+ * (empty, or still the suggestion of the previous model) takes the suggestion of the new model; a field the user typed
+ * in stays as it is.
+ */
+export const getSuggestedConnection = (
+  models: CpFlightModelOption[],
+  previousModel: string,
+  nextModel: string,
+  current: { host: string; tcpPort: string },
+  fallbackTcpPort: number,
+): { host: string; tcpPort: string } => {
+  const previous = models.find((option) => option.Model === previousModel)
+  const next = models.find((option) => option.Model === nextModel)
+
+  const previousHost = previous?.DefaultHost ?? ""
+  const previousTcpPort = String(previous?.DefaultTcpPort ?? fallbackTcpPort)
+
+  return {
+    host:
+      current.host === "" || current.host === previousHost
+        ? (next?.DefaultHost ?? "")
+        : current.host,
+    tcpPort:
+      current.tcpPort === "" || current.tcpPort === previousTcpPort
+        ? String(next?.DefaultTcpPort ?? fallbackTcpPort)
+        : current.tcpPort,
+  }
+}
 
 /** The next free name ("1", "2", ...) among the panels of a model */
 export const getNextEndpointName = (

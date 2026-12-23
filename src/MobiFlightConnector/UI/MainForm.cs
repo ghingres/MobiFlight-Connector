@@ -362,6 +362,11 @@ namespace MobiFlight.UI
             {
                 cpFlightSettingsHandler.Handle(message);
             });
+            // Not on the UI thread: it only empties an in-memory store, which has its own lock.
+            MessageExchange.Instance.Subscribe<CommandClearCpFlightValues>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
             // OnUiThread: applying the change restarts the HID controller manager, like CommandUpdateControllerSettings.
             MessageExchange.Instance.SubscribeOnUiThread<CommandUpdateCpFlightSettings>((message) =>
             {

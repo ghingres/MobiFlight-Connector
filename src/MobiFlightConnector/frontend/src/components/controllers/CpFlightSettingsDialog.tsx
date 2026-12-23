@@ -16,6 +16,9 @@ import { Switch } from "@/components/ui/switch"
 import {
   createEndpoint,
   getEndpointProblems,
+  getFamilies,
+  getModelsOfFamily,
+  getSuggestedConnection,
   isSameSettings,
   supportsConnection,
 } from "@/lib/cpflight"
@@ -56,6 +59,9 @@ const CpFlightSettingsDialog = () => {
   // What the backend last told us, and the copy the user edits
   const [stored, setStored] = useState<CpFlightSettingsUpdate | null>(null)
   const [draft, setDraft] = useState<CpFlightDraft | null>(null)
+
+  // True once the user cleared the stored panel values with the dialog open; the clear takes effect at once
+  const [areValuesCleared, setAreValuesCleared] = useState(false)
 
   // Inputs of the "add a panel" form
   const [newType, setNewType] = useState<CpFlightConnectionType>("Serial")
@@ -105,8 +111,16 @@ const CpFlightSettingsDialog = () => {
         ? current
         : { Endpoints: update.Endpoints, AutoDetect: update.AutoDetect }
     })
-    setNewModel((current) => current || update.Models[0]?.Model || "")
-    setNewTcpPort((current) => current || String(update.DefaultTcpPort))
+    // The first model of the list starts the form; its catalogue defaults fill the TCP/IP fields
+    const startModel =
+      update.Models.find((option) => option.Model === newModel) ??
+      update.Models[0]
+    setNewModel((current) => current || startModel?.Model || "")
+    setNewHost((current) => current || startModel?.DefaultHost || "")
+    setNewTcpPort(
+      (current) =>
+        current || String(startModel?.DefaultTcpPort ?? update.DefaultTcpPort),
+    )
     setNewConnectTimeout(
       (current) => current || String(update.DefaultConnectTimeoutSeconds),
     )
@@ -123,6 +137,7 @@ const CpFlightSettingsDialog = () => {
 
   const closeDialog = () => {
     setIsOpen(false)
+    setAreValuesCleared(false)
     setIsDiscardConfirmationOpen(false)
     // The next time the dialog opens it starts from what is stored
     if (storedDraft) setDraft(storedDraft)
@@ -131,6 +146,14 @@ const CpFlightSettingsDialog = () => {
   const requestClose = () => {
     if (isDirty) setIsDiscardConfirmationOpen(true)
     else closeDialog()
+  }
+
+  const clearValues = () => {
+    messageExchange.publish({
+      key: "CommandClearCpFlightValues",
+      payload: {},
+    })
+    setAreValuesCleared(true)
   }
 
   const applyChanges = () => {
@@ -159,7 +182,26 @@ const CpFlightSettingsDialog = () => {
   // The EL and NG connect by USB only; the TCP/IP choice is offered for the models that support it
   const canUseTcp = supportsConnection(models, newModel, "Tcp")
 
+  const families = getFamilies(models)
+  const newFamily = models.find((option) => option.Model === newModel)?.Family
+  const modelsOfFamily = getModelsOfFamily(models, newFamily ?? "")
+
+  const selectFamily = (familyId: string) => {
+    const firstModel = getModelsOfFamily(models, familyId)[0]
+    if (firstModel) selectModel(firstModel.Model)
+  }
+
   const selectModel = (model: string) => {
+    // The TCP/IP fields follow the model's catalogue defaults unless the user typed their own
+    const suggestion = getSuggestedConnection(
+      models,
+      newModel,
+      model,
+      { host: newHost, tcpPort: newTcpPort },
+      stored?.DefaultTcpPort ?? 0,
+    )
+    setNewHost(suggestion.host)
+    setNewTcpPort(suggestion.tcpPort)
     setNewModel(model)
     // A form set to TCP/IP goes back to USB when the new model cannot use TCP/IP
     if (newType === "Tcp" && !supportsConnection(models, model, "Tcp"))
@@ -186,7 +228,9 @@ const CpFlightSettingsDialog = () => {
     })
     setDraft({ ...draft, Endpoints: [...draft.Endpoints, endpoint] })
     setNewPort("")
-    setNewHost("")
+    setNewHost(
+      models.find((option) => option.Model === newModel)?.DefaultHost ?? "",
+    )
   }
 
   const updateEndpoint = (
@@ -323,13 +367,30 @@ const CpFlightSettingsDialog = () => {
                 </legend>
 
                 <Label className="flex flex-col gap-1">
+                  {t("ControllerManagement.CpFlight.Add.Family")}
+                  <select
+                    className={selectClassName}
+                    value={newFamily ?? ""}
+                    onChange={(event) => selectFamily(event.target.value)}
+                  >
+                    {families.map((family) => (
+                      <option key={family.Id} value={family.Id}>
+                        {family.Id === ""
+                          ? t("ControllerManagement.CpFlight.Add.OtherFamily")
+                          : family.Label}
+                      </option>
+                    ))}
+                  </select>
+                </Label>
+
+                <Label className="flex flex-col gap-1">
                   {t("ControllerManagement.CpFlight.Add.Model")}
                   <select
                     className={selectClassName}
                     value={newModel}
                     onChange={(event) => selectModel(event.target.value)}
                   >
-                    {models.map((option) => (
+                    {modelsOfFamily.map((option) => (
                       <option key={option.Model} value={option.Model}>
                         {option.Label}
                       </option>
@@ -452,6 +513,23 @@ const CpFlightSettingsDialog = () => {
                   <span className="text-muted-foreground text-sm">
                     {t("ControllerManagement.CpFlight.AutoDetect.Hint")}
                   </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>{t("ControllerManagement.CpFlight.Values.Title")}</Label>
+                <span className="text-muted-foreground text-sm">
+                  {t("ControllerManagement.CpFlight.Values.Hint")}
+                </span>
+                <div className="flex flex-row items-center gap-3">
+                  <Button variant="outline" onClick={clearValues}>
+                    {t("ControllerManagement.CpFlight.Values.Clear")}
+                  </Button>
+                  {areValuesCleared && (
+                    <span role="status" className="text-sm">
+                      {t("ControllerManagement.CpFlight.Values.Cleared")}
+                    </span>
+                  )}
                 </div>
               </div>
 

@@ -31,6 +31,7 @@ export type CommandMessageKey =
   | "CommandRemoveController"
   | "CommandRequestCpFlightSettings"
   | "CommandUpdateCpFlightSettings"
+  | "CommandClearCpFlightValues"
 
 export type CommandMessage =
   | CommandConfigContextMenu
@@ -60,6 +61,7 @@ export type CommandMessage =
   | CommandRemoveController
   | CommandRequestCpFlightSettings
   | CommandUpdateCpFlightSettings
+  | CommandClearCpFlightValues
 
 export interface CommandMessageBase {
   key: CommandMessageKey
@@ -286,6 +288,14 @@ export interface CommandUpdateControllerSettings extends CommandMessageBase {
 // the answer is a CpFlightSettingsUpdate message
 export interface CommandRequestCpFlightSettings extends CommandMessageBase {
   key: "CommandRequestCpFlightSettings"
+  payload: Record<string, never>
+}
+
+// CommandClearCpFlightValues
+// empties the values the CPFlight panels reported at their offsets (radio frequencies and so on);
+// takes effect at once and needs no Apply, the panels send new values as they change
+export interface CommandClearCpFlightValues extends CommandMessageBase {
+  key: "CommandClearCpFlightValues"
   payload: Record<string, never>
 }
 

@@ -35,6 +35,20 @@ export interface CpFlightModelOption {
   Label: string
   /** How the model can be connected: "Serial" (USB) and/or "Tcp" (Ethernet) */
   Connections: CpFlightConnectionType[]
+  /** The family the model belongs to in the family catalogue, e.g. "MCP"; empty when the catalogue does not list it */
+  Family: string
+  /** The family's name for the picker, e.g. "Mode control panel (MCP)"; empty when the model has no family */
+  FamilyLabel: string
+  /** The address a new TCP/IP panel of this model starts with; empty when the device uses DHCP or has no TCP/IP */
+  DefaultHost: string
+  /** The TCP port a new TCP/IP panel of this model starts with */
+  DefaultTcpPort: number
+}
+
+/** A group of models in the "add a panel" form; Id is empty for the models the family catalogue does not list */
+export interface CpFlightFamilyOption {
+  Id: string
+  Label: string
 }
 
 /**
