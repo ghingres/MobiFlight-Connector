@@ -457,7 +457,7 @@ const CpFlightSettingsDialog = () => {
                     )}
                   </Label>
                 ) : (
-                  <div className="flex flex-row gap-3">
+                  <div className="flex flex-row items-end gap-3">
                     <Label className="flex grow flex-col gap-1">
                       {t("ControllerManagement.CpFlight.Add.Host")}
                       <Input
@@ -473,7 +473,7 @@ const CpFlightSettingsDialog = () => {
                         onChange={(event) => setNewTcpPort(event.target.value)}
                       />
                     </Label>
-                    <Label className="flex w-40 flex-col gap-1">
+                    <Label className="flex w-48 flex-col gap-1">
                       {t("ControllerManagement.CpFlight.Add.ConnectTimeout")}
                       <Input
                         inputMode="numeric"

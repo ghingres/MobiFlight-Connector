@@ -1,6 +1,6 @@
 # CPFlight MCP737 support for MobiFlight (EL, NG and PRO)
 
-Status: first implementation, not yet compiled or run on hardware. Tested protocol: MCP737EL, firmware 116, USB serial (FTDI 0403:6001, 38400 8N1). The MCP737PRO (firmware 117) is known from a startup capture only; the MCP737NG is described from CPFlight's documentation and not tested. See `docs/cpflight/mcp737-models.md`.
+Status: the **MCP737EL** is tested on hardware (firmware 116, USB serial, FTDI 0403:6001, 38400 8N1). The **MCP737NG** and **MCP737PRO** have device files and the same commands, but are **not tested on hardware**: the PRO is known from a startup capture (firmware 117), the NG from CPFlight's documentation. TCP/IP is experimental. See `docs/cpflight/mcp737-models.md`.
 
 ## Setup
 1. Connect the MCP737 (EL, NG or PRO) by USB. Close CPFlight's FS_COM and TestCPflightHardware: only one program can own the COM port. If the port is held elsewhere, MobiFlight logs "Access to the path 'COMn' is denied".
@@ -8,7 +8,7 @@ Status: first implementation, not yet compiled or run on hardware. Tested protoc
 3. MobiFlight never offers Arduino firmware for a configured CPFlight port.
 4. A MCP737PRO can also be added by TCP/IP (host, port, connect timeout). This is experimental: see `docs/cpflight/tcp-connection.md`.
 
-Models are grouped into families, and each model has its connection defaults (baud rate, suggested TCP/IP address and port), in `cpflight-families.json`; see `docs/cpflight/family-catalogue.md`.
+In the dialog you pick a device family, then the model, then the connection. The TCP/IP address and port start with the model's defaults from `cpflight-families.json` (see `docs/cpflight/family-catalogue.md`). **Clear stored values** in the same dialog forgets the values that panels reported at offsets (radio frequencies and so on); it takes effect at once.
 
 ## Inputs
 - Buttons: momentary buttons (SPD INTV, ALT INTV, N1, SPEED, C/O, mode buttons, external TO/GA = K121) and the four switches (FD Capt, FD F/O, A/T, A/P disengage; press = ON, release = OFF).
@@ -40,4 +40,16 @@ Models are grouped into families, and each model has its connection defaults (ba
 - Unplugging the cable keeps the controller in the list. MobiFlight retries every 3 seconds and reconnects (with the stale-session recovery above) when the port is back. A port held by another program is logged once and retried.
 
 ## Known limits
-Firmware 124, sessions longer than about 16 minutes, USB-only powered panels, other models (MCP737PRO, EFIS, radios) and the Ethernet devices (CDU737PRO, Ethernet MCP) are not covered.
+- Tested on the MCP737EL, firmware 116, only. The MCP737NG and MCP737PRO (USB and TCP/IP) are described by device files but have not been run on hardware.
+- Firmware 124, sessions longer than about 16 minutes and USB-only powered panels are not covered.
+- Only the mode control panel is supported. Chained modules (EFIS, radios, ATC, MIPs, audio, radar) are listed in the log and ignored, and the standalone Ethernet devices (CDU737PRO, the overhead panels) are not supported yet.
+- The offset value store and the `E0` messages that radio panels send are in place, but no shipped device file has values yet, so nothing uses them.
+
+## Documentation
+- `docs/cpflight/architecture.md`: how the code is built (connection, input mapper, output writer, session, offset store).
+- `docs/cpflight/json-files.md`: every JSON file of the project and the instructions for changing it (device files, joystick definitions, the family catalogue).
+- `docs/cpflight/adding-a-device.md`: add or change a device file.
+- `docs/cpflight/family-catalogue.md`: families and connection defaults.
+- `docs/cpflight/settings-dialog.md`: the CPFlight panels dialog, its rules and **problem codes**.
+- `docs/cpflight/mcp737-models.md`, `mcp737el.md`, `mcp737ng.md`, `mcp737pro.md`: the models and their generated reference pages.
+- `docs/cpflight/tcp-connection.md`: the experimental TCP/IP connection and its log lines.

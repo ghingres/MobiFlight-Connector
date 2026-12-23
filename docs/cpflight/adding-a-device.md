@@ -72,7 +72,8 @@ same `Model`, the first one found wins and the second is reported.
    two files and fails when they disagree.
 3. Replace `docs/cpflight/<model>.md` with the text `CpFlightDeviceDocumentation.ToMarkdown` produces. A unit test fails
    when the page is out of date and says so.
-4. List the model in `cpflight-families.json` (see `family-catalogue.md`).
+4. List the model in `cpflight-families.json` (see `family-catalogue.md`). [json-files.md](json-files.md) shows which
+   file to change for which kind of edit.
 5. Run the CPFlight unit tests.
 
 A new model also needs its name in the `DataRow` lists of the tests that check the shipped files

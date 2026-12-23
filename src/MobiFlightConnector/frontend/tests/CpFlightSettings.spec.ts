@@ -104,6 +104,19 @@ test.describe("CPFlight panels dialog", () => {
         .selectOption("MCP737PRO")
       await dialog.getByRole("radio", { name: "TCP/IP" }).click()
       await expect(dialog.getByLabel("TCP port")).toHaveValue("4500")
+
+      // The three boxes share one bottom edge, even when a label wraps
+      const bottoms = await Promise.all(
+        [
+          "Host name or IP address",
+          "TCP port",
+          "Connect timeout (seconds)",
+        ].map(async (name) => {
+          const box = await dialog.getByLabel(name).boundingBox()
+          return Math.round((box?.y ?? 0) + (box?.height ?? 0))
+        }),
+      )
+      expect(new Set(bottoms).size).toBe(1)
       await expect(dialog.getByLabel("Connect timeout (seconds)")).toHaveValue(
         "5",
       )

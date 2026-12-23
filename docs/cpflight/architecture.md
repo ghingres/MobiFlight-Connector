@@ -1,0 +1,78 @@
+# How the CPFlight support is built
+
+Two projects hold the code:
+
+- `src/MobiFlightCpFlight` knows the CPFlight wire protocol and nothing about MobiFlight. It can be tested on its own.
+- `src/MobiFlightConnector/MobiFlight/Joysticks/CpFlight` is the MobiFlight side: the controller a panel becomes, and
+  the pieces that connect it to MobiFlight's inputs and outputs.
+
+```
+JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
+        |                                                |
+        v                                                v
+ loaders and validators            CpFlightSerialTransport / CpFlightTcpTransport
+        |                                                |
+        |                                      CpFlightSession (the conversation)
+        |                                                |
+        |                                      CpFlightConnection (keeps it alive)
+        |                                    /           |             \
+        |                    CpFlightInputMapper  CpFlightOutputWriter  CpFlightOffsetStore
+        |                                    \           |
+        +-----------------------------------> CpFlightMcp737 (the MobiFlight controller)
+                                                         |
+                                       JoystickManager, the dialog, configs
+```
+
+## The protocol project (`MobiFlightCpFlight`)
+
+| Part | What it does |
+|---|---|
+| `CpFlightMcp737Protocol`, `CpFlightMessage`, `CpFlightFrameDecoder` | Builds the commands (`L`, `V`, `X`, `Q001`, `K999`) and reads the panel's messages (`K`, `V`, `E0`, the identity lines). Pure functions, no I/O. |
+| `CpFlightMcp737DisplayFormatter` | Turns a number from a config into the text a display window accepts (clamping, padding, the sign of V/S). |
+| `CpFlightSession` | One conversation with a panel, driven by `Poll()`. Starts with `Q001`, recovers from a stale session, tells a state dump from user actions, and raises events (`Ready`, `KeyReceived`, `ValueReceived`, `OffsetValueReceived`, `StateDump`). No threads or timers: tests give it a fake port and clock. |
+| `CpFlightSerialTransport`, `CpFlightTcpTransport` | The port or socket under the session (`ICpFlightTransport`). TCP opens in the background (`ICpFlightAsyncOpen`). |
+| `CpFlightEndpoint`, `CpFlightEndpointList` | A panel the user added (model, name, COM port or host and port) and the rules a list must follow. |
+| `CpFlightDeviceDescription` and its loader, validator and documentation generator | What a model has: keys, LEDs, display windows, values. Read from the `*.cpflight.json` files. |
+| `CpFlightFamilyCatalog` | Families and connection defaults from `cpflight-families.json`. |
+| `CpFlightOffsetStore` | The last value of every offset a panel reported (radio frequencies and so on). One shared instance, memory only. |
+| `CpFlightPortLocator`, `CpFlightProbe` | Auto-detect: find USB serial ports that look like a CPFlight panel and ask them with one `Q001`. |
+| `CpFlightProblem` | The codes the settings dialog uses for what is wrong with a list. |
+
+## The MobiFlight side (`MobiFlight.Joysticks.CpFlight`)
+
+`CpFlightMcp737` is the controller. It is a `Joystick` subclass, but there is no game controller behind it: the
+panel is not a HID device. The controller is built from three helper classes, and does only what MobiFlight needs from
+a controller (listing its buttons, axes and outputs from the joystick definition, raising events, taking one lock):
+
+| Part | What it does |
+|---|---|
+| `CpFlightConnection` | Owns the transport and the session. Opens a TCP/IP connection in the background, retries a failed connection every 3 seconds, logs a repeating failure once, warns when the panel reports another model than the one chosen, and shuts down cleanly. The other two parts talk to the panel only through it. |
+| `CpFlightInputMapper` | Turns keys, switch positions and knob values into the button and axis events MobiFlight expects. A momentary key is a press followed by a release one update later; a switch is a press for ON and a release for OFF. |
+| `CpFlightOutputWriter` | Keeps what the config wants on the panel, remembers what was sent, and sends the difference when the panel is ready. It sends a changed LED a second time 300 ms later, holds display writes for 500 ms after a knob turn, lets a turned knob own its window, and clears the LEDs at stop. |
+
+Other pieces:
+
+- `CpFlightSettings` reads and writes the user settings (the panel list, auto-detect).
+- `CpFlightAutoDetector` runs the probe on ports MobiFlight does not know.
+- `CpFlightSettingsHandler` answers the dialog (see [settings-dialog.md](settings-dialog.md)).
+- `JoystickManager` creates one `CpFlightMcp737` per enabled panel and owns the shared `CpFlightOffsetStore`.
+
+## Threads and locks
+
+`JoystickManager`'s timer calls `Update()` of each controller. `Update()` takes the controller's lock, lets the
+session read the port, lets the writer send what changed, and collects the events. The events are raised **after** the
+lock is released, each one guarded on its own, because a handler may call back into the controller and a handler that
+throws must not swallow the events behind it. The three helper classes are not thread safe; they are only called with
+that lock held. The offset store has its own lock and raises its change event outside it.
+
+All exceptions in this code are caught, logged and handled where they happen: a bad panel never stops the others.
+
+## Where the data files are read
+
+| File | Read by | When |
+|---|---|---|
+| `*.cpflight.json` and `cpflight-device.schema.json` | `CpFlightDeviceCatalog` through `CpFlightDeviceDescriptionLoader` | First use, from the `Joysticks` folder |
+| `cpflight-families.json` and its schema | `CpFlightFamilyCatalog` | First use |
+| `cpflight_<model>.joystick.json` | MobiFlight's own joystick definition loader | At start-up, like every other definition |
+
+See [json-files.md](json-files.md) for what each file holds and how to change it.

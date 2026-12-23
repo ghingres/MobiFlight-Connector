@@ -46,6 +46,28 @@ The frontend checks these while the user edits; the backend checks them again be
 | The connect timeout of a TCP/IP panel is a whole number from 1 to 60. | A timeout of zero would never connect; a very long one hides a wrong address. |
 | No two panels use the same COM port, or the same host and TCP port. | One connection per panel. |
 
+## Problem codes
+
+When the list breaks a rule, the frontend shows the problem next to the panel before Apply, and the backend sends a
+code for each one it refuses. The codes are part of the message contract: the names must match `CpFlightProblemCode`
+(`src/MobiFlightCpFlight/Session/CpFlightProblem.cs`), `CpFlightProblemCode` in `frontend/src/lib/cpflight.ts` and the keys
+under `ControllerManagement.CpFlight.Problems` in the locale files. Adding a code means adding it in all of them.
+
+| Code | Meaning |
+|---|---|
+| `EntryEmpty` | The list holds an empty entry. |
+| `NameInvalid` | The name is not 1 to 16 letters, digits, `-` or `_`. |
+| `ModelUnknown` | No device file describes the model. |
+| `ConnectionNotSupported` | The model cannot be connected that way (for example a USB-only model by TCP/IP). |
+| `NameInUse` | Another panel of the same model has the name. |
+| `PortInvalid` | The serial port is not a COM port name such as `COM5`. |
+| `HostMissing` | A TCP/IP panel has no host name or address, or it contains spaces. |
+| `TcpPortInvalid` | The TCP port is outside 1 to 65535. |
+| `TimeoutInvalid` | The connect timeout is outside 1 to 60 seconds. |
+| `ConnectionInUse` | Another panel already uses the same port or address. |
+| `ListMissing` | The message had no list at all (nothing was changed). |
+| `SaveFailed` | The settings file could not be written; the detail says why. |
+
 ## Messages
 
 | Message | Direction | Meaning |
