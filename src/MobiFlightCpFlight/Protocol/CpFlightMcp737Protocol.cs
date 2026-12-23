@@ -16,7 +16,7 @@ namespace MobiFlightCpFlight.Protocol
     }
 
     /// <summary>Wire format of the MCP737EL (38400 8N1). Pure functions; no I/O.</summary>
-    public static class Mcp737elProtocol
+    public static class CpFlightMcp737Protocol
     {
         public const int BaudRate = 38400;
         public const string QueryCommand = "Q001"; // never send again once the panel has answered

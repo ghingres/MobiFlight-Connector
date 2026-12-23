@@ -17,7 +17,7 @@ namespace MobiFlightCpFlight.Session
     /// <summary>One CPFlight device the user added: a serial port now, an IP address and port later.</summary>
     public sealed class CpFlightEndpoint
     {
-        public const string DefaultModel = Protocol.Mcp737elModel.ModelName;
+        public const string DefaultModel = Protocol.CpFlightMcp737Models.El;
         public const int DefaultTcpPort = 4500;
 
         /// <summary>How long a TCP/IP connection may take to be made (name lookup and connect together), in seconds.</summary>
@@ -47,7 +47,14 @@ namespace MobiFlightCpFlight.Session
 
         /// <summary>The MobiFlight controller serial, fixed per endpoint so configs keep working when the COM port changes.</summary>
         [JsonIgnore]
-        public string ControllerSerial => SerialPrefix + Model.ToUpperInvariant().Replace(' ', '-') + "-" + Name;
+        public string ControllerSerial => ControllerSerialFor(Model, Name);
+
+        /// <summary>
+        /// The controller serial for a model and a panel name. It is the one place that builds it, because MobiFlight
+        /// finds the controller (and the configs bound to it) by this text, so it must never be written two ways.
+        /// </summary>
+        public static string ControllerSerialFor(string model, string name)
+            => SerialPrefix + (model ?? string.Empty).ToUpperInvariant().Replace(' ', '-') + "-" + name;
 
         /// <summary>Where the panel is: the COM port, or host:port. Used in log lines.</summary>
         [JsonIgnore]
@@ -62,16 +69,35 @@ namespace MobiFlightCpFlight.Session
         /// <summary>Parses the stored JSON. Bad or empty text gives an empty list; entries without a name or port are skipped.</summary>
         public static List<CpFlightEndpoint> Parse(string json)
         {
-            if (string.IsNullOrWhiteSpace(json)) return new List<CpFlightEndpoint>();
+            TryParse(json, out var endpoints, out _);
+            return endpoints;
+        }
+
+        /// <summary>
+        /// Parses the stored JSON and says whether the text could be read. Empty text is valid and means "no panels". Text
+        /// that is not a list of panels gives an empty list and false, so the caller can tell a damaged setting from an
+        /// empty one and report it instead of letting the next save overwrite it unnoticed.
+        /// </summary>
+        /// <param name="json">The stored text.</param>
+        /// <param name="endpoints">The usable panels; empty when nothing could be read. Never null.</param>
+        /// <param name="error">What was wrong with the text; empty when it could be read.</param>
+        public static bool TryParse(string json, out List<CpFlightEndpoint> endpoints, out string error)
+        {
+            endpoints = [];
+            error = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(json)) return true;
 
             try
             {
                 var list = JsonConvert.DeserializeObject<List<CpFlightEndpoint>>(json) ?? new List<CpFlightEndpoint>();
-                return list.Where(IsUsable).ToList();
+                endpoints = list.Where(IsUsable).ToList();
+                return true;
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
-                return new List<CpFlightEndpoint>();
+                error = ex.Message;
+                return false;
             }
         }
 
@@ -80,13 +106,19 @@ namespace MobiFlightCpFlight.Session
 
         /// <summary>True when a serial endpoint uses this COM port (case-insensitive).</summary>
         public static bool IsPortClaimed(IEnumerable<CpFlightEndpoint> endpoints, string portName)
-            => !string.IsNullOrEmpty(portName) && endpoints.Any(e =>
+        {
+            ArgumentNullException.ThrowIfNull(endpoints);
+
+            return !string.IsNullOrEmpty(portName) && endpoints.Any(e =>
                 e.Type == CpFlightEndpointType.Serial &&
                 string.Equals(e.Port, portName, StringComparison.OrdinalIgnoreCase));
+        }
 
         /// <summary>The next free name ("1", "2", ...) for a model.</summary>
         public static string NextName(IEnumerable<CpFlightEndpoint> endpoints, string model)
         {
+            ArgumentNullException.ThrowIfNull(endpoints);
+
             var used = new HashSet<string>(endpoints.Where(e => e.Model == model).Select(e => e.Name));
             for (int i = 1; ; i++)
             {
@@ -105,87 +137,60 @@ namespace MobiFlightCpFlight.Session
         private static readonly Regex SerialPortPattern = new Regex(@"^COM[0-9]{1,3}\z", RegexOptions.IgnoreCase);
 
         /// <summary>
-        /// Checks a complete list of endpoints before it is saved, accepting any connection type for a known model.
-        /// Returns one readable sentence per problem; an empty list means the endpoints can be saved.
-        /// </summary>
-        /// <param name="endpoints">The complete list the user wants to keep.</param>
-        /// <param name="knownModels">The model names that have a device description.</param>
-        public static List<string> Validate(IEnumerable<CpFlightEndpoint> endpoints, IEnumerable<string> knownModels)
-        {
-            var allConnections = new List<CpFlightEndpointType> { CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp };
-            var connectionsByModel = (knownModels ?? Enumerable.Empty<string>())
-                .Distinct()
-                .ToDictionary(model => model, model => (IReadOnlyList<CpFlightEndpointType>)allConnections);
-
-            return ValidateEndpoints(endpoints, connectionsByModel);
-        }
-
-        /// <summary>
         /// Checks a complete list of endpoints before it is saved, including that each model can be connected the way
         /// the endpoint says (the EL and NG are USB only, the PRO can use USB or TCP/IP).
-        /// Returns one readable sentence per problem; an empty list means the endpoints can be saved.
+        /// Returns one problem per fault; an empty list means the endpoints can be saved.
         /// </summary>
         /// <param name="endpoints">The complete list the user wants to keep.</param>
         /// <param name="connectionsByModel">For each known model name, the connection types the model supports.</param>
-        public static List<string> Validate(IEnumerable<CpFlightEndpoint> endpoints,
+        public static List<CpFlightProblem> Validate(IEnumerable<CpFlightEndpoint> endpoints,
             IReadOnlyDictionary<string, IReadOnlyList<CpFlightEndpointType>> connectionsByModel)
         {
             ArgumentNullException.ThrowIfNull(connectionsByModel);
-            return ValidateEndpoints(endpoints, connectionsByModel);
-        }
 
-        private static List<string> ValidateEndpoints(IEnumerable<CpFlightEndpoint> endpoints,
-            IReadOnlyDictionary<string, IReadOnlyList<CpFlightEndpointType>> connectionsByModel)
-        {
-            var problems = new List<string>();
+            List<CpFlightProblem> problems = [];
             var seenControllerSerials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenConnections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var endpoint in endpoints ?? Enumerable.Empty<CpFlightEndpoint>())
             {
-                if (endpoint == null)
+                if (endpoint is null)
                 {
-                    problems.Add("The list contains an empty entry.");
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.EntryEmpty));
                     continue;
                 }
 
-                var label = string.IsNullOrWhiteSpace(endpoint.Name) ? "(no name)" : endpoint.Name;
                 var model = endpoint.Model ?? string.Empty;
                 var name = endpoint.Name ?? string.Empty;
 
                 if (!NamePattern.IsMatch(name))
-                    problems.Add($"{label}: the name must be 1 to 16 letters, digits, '-' or '_'.");
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.NameInvalid, name));
 
                 if (!connectionsByModel.TryGetValue(model, out var allowedConnections))
-                    problems.Add($"{label}: the model '{model}' is not known.");
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.ModelUnknown, name));
                 else if (!allowedConnections.Contains(endpoint.Type))
-                    problems.Add($"{label}: the {model} cannot be connected by {DescribeConnection(endpoint.Type)}. "
-                        + $"It supports {string.Join(" or ", allowedConnections.Select(DescribeConnection))} only.");
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.ConnectionNotSupported, name));
 
-                var controllerSerial = CpFlightEndpoint.SerialPrefix + model.ToUpperInvariant().Replace(' ', '-') + "-" + name;
-                if (!seenControllerSerials.Add(controllerSerial))
-                    problems.Add($"{label}: another {model} panel already uses this name.");
+                if (!seenControllerSerials.Add(CpFlightEndpoint.ControllerSerialFor(model, name)))
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.NameInUse, name));
 
-                var connection = ValidateConnection(endpoint, label, problems);
-                if (connection != null && !seenConnections.Add(connection))
-                    problems.Add($"{label}: another panel already uses {connection}.");
+                var connection = ValidateConnection(endpoint, name, problems);
+                if (connection is not null && !seenConnections.Add(connection))
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.ConnectionInUse, name));
             }
 
             return problems;
         }
 
-        private static string DescribeConnection(CpFlightEndpointType connection)
-            => connection == CpFlightEndpointType.Tcp ? "TCP/IP" : "USB";
-
         /// <summary>Checks the port or the address of one endpoint; returns a key for the duplicate check, or null when it is not valid.</summary>
-        private static string ValidateConnection(CpFlightEndpoint endpoint, string label, List<string> problems)
+        private static string ValidateConnection(CpFlightEndpoint endpoint, string name, List<CpFlightProblem> problems)
         {
             if (endpoint.Type == CpFlightEndpointType.Serial)
             {
                 var port = (endpoint.Port ?? string.Empty).Trim();
                 if (!SerialPortPattern.IsMatch(port))
                 {
-                    problems.Add($"{label}: the serial port must look like COM5.");
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.PortInvalid, name));
                     return null;
                 }
 
@@ -196,19 +201,18 @@ namespace MobiFlightCpFlight.Session
             var hostIsUsable = host.Length > 0 && !host.Any(char.IsWhiteSpace);
             var portIsUsable = endpoint.TcpPort >= 1 && endpoint.TcpPort <= MaxTcpPort;
 
-            if (!hostIsUsable) problems.Add($"{label}: enter the host name or IP address.");
-            if (!portIsUsable) problems.Add($"{label}: the TCP port must be between 1 and {MaxTcpPort}.");
+            if (!hostIsUsable) problems.Add(new CpFlightProblem(CpFlightProblemCode.HostMissing, name));
+            if (!portIsUsable) problems.Add(new CpFlightProblem(CpFlightProblemCode.TcpPortInvalid, name));
             if (endpoint.ConnectTimeoutSeconds < CpFlightEndpoint.MinConnectTimeoutSeconds ||
                 endpoint.ConnectTimeoutSeconds > CpFlightEndpoint.MaxConnectTimeoutSeconds)
-                problems.Add($"{label}: the connect timeout must be between {CpFlightEndpoint.MinConnectTimeoutSeconds} and " +
-                             $"{CpFlightEndpoint.MaxConnectTimeoutSeconds} seconds.");
+                problems.Add(new CpFlightProblem(CpFlightProblemCode.TimeoutInvalid, name));
 
             return hostIsUsable && portIsUsable ? $"{host}:{endpoint.TcpPort}" : null;
         }
 
         private static bool IsUsable(CpFlightEndpoint e)
         {
-            if (e == null || string.IsNullOrWhiteSpace(e.Name) || string.IsNullOrWhiteSpace(e.Model)) return false;
+            if (e is null || string.IsNullOrWhiteSpace(e.Name) || string.IsNullOrWhiteSpace(e.Model)) return false;
             return e.Type == CpFlightEndpointType.Serial
                 ? !string.IsNullOrWhiteSpace(e.Port)
                 : !string.IsNullOrWhiteSpace(e.Host);

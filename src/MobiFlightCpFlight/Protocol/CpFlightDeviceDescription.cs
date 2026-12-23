@@ -69,10 +69,10 @@ namespace MobiFlightCpFlight.Protocol
     /// </summary>
     public sealed class CpFlightDeviceDescription
     {
-        private readonly Dictionary<int, CpFlightKeyInfo> _keysById;
-        private readonly Dictionary<int, CpFlightDisplayInfo> _displaysByIndex;
-        private readonly Dictionary<string, CpFlightDisplayInfo> _displaysById;
-        private readonly Dictionary<string, CpFlightOutputInfo> _outputsById;
+        private readonly Dictionary<int, CpFlightKeyInfo> keysById;
+        private readonly Dictionary<int, CpFlightDisplayInfo> displaysByIndex;
+        private readonly Dictionary<string, CpFlightDisplayInfo> displaysById;
+        private readonly Dictionary<string, CpFlightOutputInfo> outputsById;
 
         /// <summary>The model name the panel reports, for example "MCP737EL".</summary>
         public string Model { get; }
@@ -118,10 +118,10 @@ namespace MobiFlightCpFlight.Protocol
             Outputs = outputs.ToList();
             Displays = displays.ToList();
 
-            _keysById = Keys.ToDictionary(key => key.KeyId);
-            _displaysByIndex = Displays.ToDictionary(display => display.DisplayIndex);
-            _displaysById = Displays.ToDictionary(display => display.DisplayId);
-            _outputsById = Outputs.ToDictionary(output => output.Id);
+            keysById = Keys.ToDictionary(key => key.KeyId);
+            displaysByIndex = Displays.ToDictionary(display => display.DisplayIndex);
+            displaysById = Displays.ToDictionary(display => display.DisplayId);
+            outputsById = Outputs.ToDictionary(output => output.Id);
 
             SwitchGroups = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOn).Select(key => key.KeyId).ToList();
         }
@@ -130,22 +130,22 @@ namespace MobiFlightCpFlight.Protocol
         public bool SupportsConnection(CpFlightEndpointType connection) => Connections.Contains(connection);
 
         public CpFlightKeyInfo FindKey(int keyId)
-            => _keysById.TryGetValue(keyId, out var key) ? key : null;
+            => keysById.TryGetValue(keyId, out var key) ? key : null;
 
         public CpFlightDisplayInfo FindDisplay(int displayIndex)
-            => _displaysByIndex.TryGetValue(displayIndex, out var display) ? display : null;
+            => displaysByIndex.TryGetValue(displayIndex, out var display) ? display : null;
 
         public CpFlightDisplayInfo FindDisplayById(string displayId)
-            => displayId != null && _displaysById.TryGetValue(displayId, out var display) ? display : null;
+            => displayId is not null && displaysById.TryGetValue(displayId, out var display) ? display : null;
 
         public CpFlightOutputInfo FindOutput(string outputId)
-            => outputId != null && _outputsById.TryGetValue(outputId, out var output) ? output : null;
+            => outputId is not null && outputsById.TryGetValue(outputId, out var output) ? output : null;
 
         /// <summary>The "on" key id of the switch this key belongs to, or -1 for a momentary or unknown key.</summary>
         public int GetSwitchGroup(int keyId)
         {
             var key = FindKey(keyId);
-            if (key == null) return -1;
+            if (key is null) return -1;
             if (key.Kind == CpFlightKeyKind.SwitchOn) return keyId;
             // The validator guarantees that the "off" key of a switch follows its "on" key.
             if (key.Kind == CpFlightKeyKind.SwitchOff) return keyId - 1;

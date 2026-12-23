@@ -217,7 +217,8 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             Assert.AreEqual("[]", MobiFlightProperties.Settings.Default.CpFlightEndpoints);
             mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Never);
             Assert.HasCount(1, publishedUpdates[0].Problems);
-            StringAssert.Contains(publishedUpdates[0].Problems[0], "cannot be connected by TCP/IP");
+            Assert.AreEqual(CpFlightProblemCode.ConnectionNotSupported, publishedUpdates[0].Problems[0].Code);
+            Assert.AreEqual("1", publishedUpdates[0].Problems[0].Name);
         }
 
         [TestMethod]
@@ -288,7 +289,63 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             // Assert
             mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Never);
             Assert.HasCount(1, publishedUpdates);
-            Assert.IsNotEmpty(publishedUpdates[0].Problems);
+            Assert.HasCount(1, publishedUpdates[0].Problems);
+            Assert.AreEqual(CpFlightProblemCode.ListMissing, publishedUpdates[0].Problems[0].Code);
+        }
+
+        #endregion
+
+        #region Failures
+
+        private CpFlightSettingsHandler HandlerWhosePublishFails()
+            => new(
+                () => mockExecutionManager.Object,
+                update => throw new InvalidOperationException("The message exchange is not available."),
+                () => new List<CpFlightPortOption>());
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenSettingsAreRequestedAndPublishingFails()
+        {
+            // Arrange
+            var failingHandler = HandlerWhosePublishFails();
+
+            // Act
+            failingHandler.Handle(new CommandRequestCpFlightSettings());
+
+            // Assert
+            Assert.IsEmpty(publishedUpdates);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenTheListIsMissingAndPublishingFails()
+        {
+            // Arrange
+            var failingHandler = HandlerWhosePublishFails();
+
+            // Act
+            failingHandler.Handle(new CommandUpdateCpFlightSettings { Endpoints = null, AutoDetect = false });
+
+            // Assert
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Never);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldStillRestartControllers_WhenPublishingFailsAfterTheSave()
+        {
+            // Arrange
+            var failingHandler = HandlerWhosePublishFails();
+            var command = new CommandUpdateCpFlightSettings
+            {
+                Endpoints = [new CpFlightEndpoint { Name = "1", Port = "COM5" }],
+                AutoDetect = false,
+            };
+
+            // Act
+            failingHandler.Handle(command);
+
+            // Assert
+            Assert.HasCount(1, CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints));
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Once);
         }
 
         #endregion

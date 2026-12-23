@@ -111,7 +111,10 @@
         "HostMissing": "Introduce el nombre de host o la dirección IP.",
         "TcpPortInvalid": "El puerto TCP debe ser un número del 1 al 65535.",
         "TimeoutInvalid": "El tiempo límite de conexión debe ser un número entero de 1 a 60 segundos.",
-        "ConnectionInUse": "Otro panel ya usa este puerto o esta dirección."
+        "ConnectionInUse": "Otro panel ya usa este puerto o esta dirección.",
+        "EntryEmpty": "La lista contiene una entrada vacía.",
+        "ListMissing": "El mensaje de ajustes estaba incompleto, por lo que no se cambió nada.",
+        "SaveFailed": "No se pudieron guardar los ajustes: {{detail}}"
       },
       "Footer": {
         "Cancel": "Cancelar",

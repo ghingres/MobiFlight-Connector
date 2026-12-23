@@ -18,7 +18,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = Mcp737elDisplayFormatter.TryFormat(index, text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(index, text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -39,7 +39,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = Mcp737elDisplayFormatter.TryFormat(2, text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(2, text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -56,7 +56,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = Mcp737elDisplayFormatter.TryFormat(2, text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(2, text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -77,7 +77,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = Mcp737elDisplayFormatter.TryFormat(4, text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(4, text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -99,7 +99,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = Mcp737elDisplayFormatter.TryFormat(5, text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(5, text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -121,7 +121,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = Mcp737elDisplayFormatter.TryFormat(index, text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(index, text, out string command);
 
             // Assert
             Assert.IsFalse(formatted);

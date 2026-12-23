@@ -7,7 +7,7 @@ namespace MobiFlightCpFlight.Protocol
     /// Turns the value text of a MobiFlight output config into the V command payload, clamped to what the panel can
     /// show. The firmware itself may still round a value (altitude and V/S are truncated to hundreds on firmware 116).
     /// </summary>
-    public static class Mcp737elDisplayFormatter
+    public static class CpFlightMcp737DisplayFormatter
     {
         public const int SpeedMin = 100;
         public const int SpeedMax = 400;
@@ -47,7 +47,7 @@ namespace MobiFlightCpFlight.Protocol
                     return false;
             }
 
-            command = Mcp737elProtocol.Display(index, payload);
+            command = CpFlightMcp737Protocol.Display(index, payload);
             return true;
         }
 

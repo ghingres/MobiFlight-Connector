@@ -206,9 +206,14 @@ test.describe("CPFlight panels dialog", () => {
       await dialog.getByRole("button", { name: "Apply changes" }).click()
       await mobiFlightPage.publishMessage({
         key: "CpFlightSettingsUpdate",
-        payload: { ...emptySettings, Problems: ["1: something is wrong."] },
+        payload: {
+          ...emptySettings,
+          Problems: [{ Code: "PortInvalid", Name: "1", Detail: null }],
+        },
       })
-      await expect(dialog.getByText("1: something is wrong.")).toBeVisible()
+      await expect(
+        dialog.getByText("1: The serial port must look like COM5."),
+      ).toBeVisible()
     })
 
     await test.step("Close when the backend accepts the change", async () => {

@@ -84,34 +84,34 @@ namespace MobiFlightCpFlight.Session
         public static readonly TimeSpan DumpWaitTimeout = TimeSpan.FromSeconds(5);
         public const int MaxRecoveries = 2;
 
-        private readonly ICpFlightTransport _transport;
-        private readonly Func<DateTime> _now;
-        private readonly bool _resendQ001;
-        private readonly CpFlightFrameDecoder _decoder = new CpFlightFrameDecoder();
-        private readonly byte[] _readBuffer = new byte[256];
-        private readonly HashSet<int> _dumpKeys = new HashSet<int>();
+        private readonly ICpFlightTransport transport;
+        private readonly Func<DateTime> now;
+        private readonly bool resendQ001;
+        private readonly CpFlightFrameDecoder decoder = new CpFlightFrameDecoder();
+        private readonly byte[] readBuffer = new byte[256];
+        private readonly HashSet<int> dumpKeys = [];
         // The panel description that says which keys are switch positions; null while probing an unknown port.
-        private readonly CpFlightDeviceDescription _device;
+        private readonly CpFlightDeviceDescription device;
 
-        private DateTime _phaseStart;
-        private DateTime _lastQ001;
-        private DateTime _manifestAt;
-        private DateTime _dumpStartedAt;
-        private DateTime _dumpLastRx;
-        private DateTime? _discardUntil;
-        private bool _anyByte;
-        private bool _recovering;
-        private bool _helloSeen;
-        private bool _manifestSeen;
-        private int _recoveries;
-        private CpFlightDumpKind _dumpKind = CpFlightDumpKind.None;
+        private DateTime phaseStart;
+        private DateTime lastQ001;
+        private DateTime manifestAt;
+        private DateTime dumpStartedAt;
+        private DateTime dumpLastRx;
+        private DateTime? discardUntil;
+        private bool anyByte;
+        private bool recovering;
+        private bool helloSeen;
+        private bool manifestSeen;
+        private int recoveries;
+        private CpFlightDumpKind dumpKind = CpFlightDumpKind.None;
 
         public CpFlightSessionState State { get; private set; } = CpFlightSessionState.Closed;
         public CpFlightDeviceInfo Info { get; } = new CpFlightDeviceInfo();
         public string FailureReason { get; private set; } = string.Empty;
 
         /// <summary>How often the stale-session recovery ran in the current start.</summary>
-        public int Recoveries => _recoveries;
+        public int Recoveries => recoveries;
 
         public event EventHandler Ready;
         public event EventHandler Failed;
@@ -125,6 +125,11 @@ namespace MobiFlightCpFlight.Session
         public event EventHandler<string> MessageReceived;
         /// <summary>Notable decisions (stale session recovery), for the owner's log.</summary>
         public event EventHandler<string> Diagnostic;
+        /// <summary>
+        /// A handler of one of the other events threw. That is a fault in the owner's code, so it is reported on its own
+        /// channel (the owner logs it as an error); without a subscriber it goes to <see cref="Diagnostic"/>.
+        /// </summary>
+        public event EventHandler<string> HandlerFault;
 
         /// <param name="resendQ001">
         /// Resend Q001 every 250 ms while no byte has arrived (the panel drops it for 2.4 s after a reset). Switch off to
@@ -138,10 +143,10 @@ namespace MobiFlightCpFlight.Session
             CpFlightDeviceDescription device = null)
         {
             ArgumentNullException.ThrowIfNull(transport);
-            _transport = transport;
-            _device = device;
-            _now = now ?? (() => DateTime.UtcNow);
-            _resendQ001 = resendQ001;
+            this.transport = transport;
+            this.device = device;
+            this.now = now ?? (() => DateTime.UtcNow);
+            this.resendQ001 = resendQ001;
         }
 
         /// <summary>Opens the port and sends Q001. Throws if the port cannot be opened (UnauthorizedAccessException when it is in use).</summary>
@@ -150,20 +155,20 @@ namespace MobiFlightCpFlight.Session
             if (State == CpFlightSessionState.Starting || State == CpFlightSessionState.Ready)
                 throw new InvalidOperationException("Session already started");
 
-            _decoder.Reset();
-            _dumpKeys.Clear();
-            _dumpKind = CpFlightDumpKind.None;
+            decoder.Reset();
+            dumpKeys.Clear();
+            dumpKind = CpFlightDumpKind.None;
             ResetIdentity();
-            _recoveries = 0;
-            _recovering = false;
-            _discardUntil = null;
-            _anyByte = false;
+            recoveries = 0;
+            recovering = false;
+            discardUntil = null;
+            anyByte = false;
             FailureReason = string.Empty;
 
-            _transport.Open();
-            _phaseStart = _lastQ001 = _now();
+            this.transport.Open();
+            phaseStart = lastQ001 = this.now();
             State = CpFlightSessionState.Starting;
-            WriteControl(Mcp737elProtocol.QueryCommand);
+            WriteControl(CpFlightMcp737Protocol.QueryCommand);
         }
 
         /// <summary>Reads whatever has arrived and advances the startup and dump state machines.</summary>
@@ -171,9 +176,9 @@ namespace MobiFlightCpFlight.Session
         {
             if (State != CpFlightSessionState.Starting && State != CpFlightSessionState.Ready) return;
 
-            if (!_transport.IsOpen)
+            if (!this.transport.IsOpen)
             {
-                Fail(_transport.ClosedMessage);
+                Fail(this.transport.ClosedMessage);
                 return;
             }
 
@@ -192,10 +197,10 @@ namespace MobiFlightCpFlight.Session
         }
 
         public bool SendLed(CpFlightLedAction action, int ledId)
-            => Send(Mcp737elProtocol.Led(action, ledId));
+            => Send(CpFlightMcp737Protocol.Led(action, ledId));
 
         public bool SendDisplay(int index, string payload)
-            => Send(Mcp737elProtocol.Display(index, payload));
+            => Send(CpFlightMcp737Protocol.Display(index, payload));
 
         /// <summary>Sends a command. Returns false before Ready, because the panel would drop it.</summary>
         public bool Send(string command)
@@ -204,7 +209,7 @@ namespace MobiFlightCpFlight.Session
 
             try
             {
-                _transport.Write(Mcp737elProtocol.CommandToWire(command));
+                this.transport.Write(CpFlightMcp737Protocol.CommandToWire(command));
             }
             catch (Exception ex)
             {
@@ -223,77 +228,78 @@ namespace MobiFlightCpFlight.Session
             {
                 try
                 {
-                    _transport.Write(Mcp737elProtocol.ControlToWire(Mcp737elProtocol.EndCommand));
+                    this.transport.Write(CpFlightMcp737Protocol.ControlToWire(CpFlightMcp737Protocol.EndCommand));
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // unplugged: the panel keeps its old session, which the next start recovers from
+                    // Usually the cable was pulled: the panel keeps its old session, which the next start recovers from.
+                    ReportDiagnostic($"The end command could not be sent ({ex.GetType().Name}: {ex.Message}).");
                 }
             }
 
-            _transport.Close();
+            this.transport.Close();
             State = CpFlightSessionState.Closed;
         }
 
         public void Dispose()
         {
             if (State != CpFlightSessionState.Closed) Stop();
-            _transport.Dispose();
+            this.transport.Dispose();
         }
 
         private void ReadAvailable()
         {
             int count;
-            while ((count = _transport.Read(_readBuffer)) > 0)
+            while ((count = this.transport.Read(readBuffer)) > 0)
             {
-                var now = _now();
-                if (_discardUntil.HasValue)
+                var now = this.now();
+                if (discardUntil.HasValue)
                 {
-                    if (now < _discardUntil.Value) continue;
-                    _discardUntil = null;
+                    if (now < discardUntil.Value) continue;
+                    discardUntil = null;
                 }
 
-                _anyByte = true;
-                _recovering = false;
+                anyByte = true;
+                recovering = false;
 
-                foreach (string frame in _decoder.Feed(_readBuffer, count))
+                foreach (string frame in decoder.Feed(readBuffer, count))
                 {
-                    Handle(Mcp737elProtocol.Parse(frame));
+                    Handle(CpFlightMcp737Protocol.Parse(frame));
                     if (State != CpFlightSessionState.Starting && State != CpFlightSessionState.Ready) return;
                     // A recovery started: the rest of this read belongs to the old session.
-                    if (_discardUntil.HasValue) break;
+                    if (discardUntil.HasValue) break;
                 }
             }
         }
 
         private void CheckStartup()
         {
-            var now = _now();
+            var now = this.now();
 
-            if (!_anyByte)
+            if (!anyByte)
             {
-                bool waitingForDiscard = _discardUntil.HasValue && now < _discardUntil.Value;
-                bool mayResend = _resendQ001 || _recovering;
-                if (mayResend && !waitingForDiscard && now - _lastQ001 >= Q001RetryInterval)
+                bool waitingForDiscard = discardUntil.HasValue && now < discardUntil.Value;
+                bool mayResend = this.resendQ001 || recovering;
+                if (mayResend && !waitingForDiscard && now - lastQ001 >= Q001RetryInterval)
                 {
-                    _lastQ001 = now;
-                    if (!WriteControl(Mcp737elProtocol.QueryCommand)) return;
+                    lastQ001 = now;
+                    if (!WriteControl(CpFlightMcp737Protocol.QueryCommand)) return;
                 }
 
-                var limit = _recovering ? RecoveryTimeout : IdentityTimeout;
-                if (now - _phaseStart > limit)
-                    Fail(_transport.NoAnswerMessage);
+                var limit = recovering ? RecoveryTimeout : IdentityTimeout;
+                if (now - phaseStart > limit)
+                    Fail(this.transport.NoAnswerMessage);
                 return;
             }
 
-            if (!_manifestSeen && now - _lastQ001 > ManifestTimeout)
+            if (!manifestSeen && now - lastQ001 > ManifestTimeout)
             {
-                if (_recoveries < MaxRecoveries) Recover("MOD485 did not arrive");
+                if (recoveries < MaxRecoveries) Recover("MOD485 did not arrive");
                 else Fail("The panel answered but never finished its startup.");
                 return;
             }
 
-            if (_manifestSeen && now - _manifestAt > DumpWaitTimeout)
+            if (manifestSeen && now - manifestAt > DumpWaitTimeout)
             {
                 // MOD485 seen but no state-dump message: accept commands anyway
                 BeginDump(CpFlightDumpKind.Startup);
@@ -303,29 +309,31 @@ namespace MobiFlightCpFlight.Session
 
         private void CheckDump()
         {
-            if (_dumpKind == CpFlightDumpKind.None) return;
+            if (dumpKind == CpFlightDumpKind.None) return;
 
-            var now = _now();
-            bool complete = _dumpKind == CpFlightDumpKind.Startup
-                ? now - _dumpLastRx >= StartupDumpQuiet
-                : AllSwitchesReported() || now - _dumpStartedAt >= RestoreTimeout;
+            var now = this.now();
+            bool complete = dumpKind == CpFlightDumpKind.Startup
+                ? now - dumpLastRx >= StartupDumpQuiet
+                : AllSwitchesReported() || now - dumpStartedAt >= RestoreTimeout;
             if (!complete) return;
 
-            var kind = _dumpKind;
-            var keys = _dumpKeys.ToArray();
-            _dumpKind = CpFlightDumpKind.None;
-            _dumpKeys.Clear();
-            StateDump?.Invoke(this, new CpFlightStateDumpEventArgs(kind, keys));
+            var kind = dumpKind;
+            var keys = dumpKeys.ToArray();
+            dumpKind = CpFlightDumpKind.None;
+            dumpKeys.Clear();
+            RaiseGuarded(nameof(StateDump), () => StateDump?.Invoke(this, new CpFlightStateDumpEventArgs(kind, keys)));
         }
 
         private bool AllSwitchesReported()
-            => _device == null || _device.SwitchGroups.All(switchOnKey => _dumpKeys.Contains(switchOnKey) || _dumpKeys.Contains(switchOnKey + 1));
+            => this.device is null || this.device.SwitchGroups.All(switchOnKey => dumpKeys.Contains(switchOnKey) || dumpKeys.Contains(switchOnKey + 1));
 
         private void Handle(CpFlightMessage message)
         {
-            MessageReceived?.Invoke(this, message.Kind == CpFlightMessageKind.Serial
+            // The serial number is masked before any subscriber sees the text.
+            string rawText = message.Kind == CpFlightMessageKind.Serial
                 ? "CHIAVE" + new string('*', message.Payload.Length)
-                : message.Raw);
+                : message.Raw;
+            RaiseGuarded(nameof(MessageReceived), () => MessageReceived?.Invoke(this, rawText));
 
             if (State == CpFlightSessionState.Starting) HandleStartup(message);
             else HandleReady(message);
@@ -333,21 +341,21 @@ namespace MobiFlightCpFlight.Session
 
         private void HandleStartup(CpFlightMessage message)
         {
-            var now = _now();
+            var now = this.now();
             switch (message.Kind)
             {
                 case CpFlightMessageKind.Hello:
-                    _helloSeen = true;
+                    helloSeen = true;
                     break;
 
                 case CpFlightMessageKind.Model:
-                    _helloSeen = true;
+                    helloSeen = true;
                     Info.Model = message.Payload;
                     Info.Firmware = message.Firmware;
                     break;
 
                 case CpFlightMessageKind.Serial:
-                    if (_recoveries < MaxRecoveries && now - _lastQ001 < StaleChiaveWindow)
+                    if (recoveries < MaxRecoveries && now - lastQ001 < StaleChiaveWindow)
                     {
                         Recover("CHIAVE arrived straight after Q001");
                         return;
@@ -356,22 +364,22 @@ namespace MobiFlightCpFlight.Session
                     break;
 
                 case CpFlightMessageKind.Manifest:
-                    _manifestSeen = true;
-                    _manifestAt = now;
+                    manifestSeen = true;
+                    manifestAt = now;
                     Info.Modules = message.Payload;
                     break;
 
                 case CpFlightMessageKind.DisplayValue:
-                    if (!_helloSeen && message.Raw == Mcp737elProtocol.StaleSessionMarker)
+                    if (!helloSeen && message.Raw == CpFlightMcp737Protocol.StaleSessionMarker)
                     {
-                        if (_recoveries < MaxRecoveries) Recover("stale-session marker received");
+                        if (recoveries < MaxRecoveries) Recover("stale-session marker received");
                         return;
                     }
-                    if (_manifestSeen) FirstDumpMessage(message);
+                    if (manifestSeen) FirstDumpMessage(message);
                     break;
 
                 case CpFlightMessageKind.Key:
-                    if (_manifestSeen) FirstDumpMessage(message);
+                    if (manifestSeen) FirstDumpMessage(message);
                     break;
             }
         }
@@ -385,26 +393,26 @@ namespace MobiFlightCpFlight.Session
 
         private void HandleReady(CpFlightMessage message)
         {
-            var now = _now();
+            var now = this.now();
             switch (message.Kind)
             {
                 case CpFlightMessageKind.Key:
-                    bool isSwitch = (_device?.GetSwitchGroup(message.Id) ?? -1) >= 0;
-                    if (isSwitch && _dumpKind != CpFlightDumpKind.None)
+                    bool isSwitch = (this.device?.GetSwitchGroup(message.Id) ?? -1) >= 0;
+                    if (isSwitch && dumpKind != CpFlightDumpKind.None)
                     {
-                        _dumpKeys.Add(message.Id);
-                        _dumpLastRx = now;
+                        dumpKeys.Add(message.Id);
+                        dumpLastRx = now;
                         return;
                     }
-                    KeyReceived?.Invoke(this, new CpFlightKeyEventArgs(message.Id));
+                    RaiseGuarded(nameof(KeyReceived), () => KeyReceived?.Invoke(this, new CpFlightKeyEventArgs(message.Id)));
                     break;
 
                 case CpFlightMessageKind.DisplayValue:
-                    if (_dumpKind != CpFlightDumpKind.None) _dumpLastRx = now;
+                    if (dumpKind != CpFlightDumpKind.None) dumpLastRx = now;
                     // The startup dump's V message is not a current display value.
-                    if (_dumpKind == CpFlightDumpKind.Startup) return;
-                    if (Mcp737elProtocol.TryParseDisplayValue(message.Id, message.Payload, out double value))
-                        ValueReceived?.Invoke(this, new CpFlightValueEventArgs(message.Id, value));
+                    if (dumpKind == CpFlightDumpKind.Startup) return;
+                    if (CpFlightMcp737Protocol.TryParseDisplayValue(message.Id, message.Payload, out double value))
+                        RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, new CpFlightValueEventArgs(message.Id, value)));
                     break;
             }
         }
@@ -412,60 +420,60 @@ namespace MobiFlightCpFlight.Session
         private void BecomeReady()
         {
             State = CpFlightSessionState.Ready;
-            Ready?.Invoke(this, EventArgs.Empty);
+            RaiseGuarded(nameof(Ready), () => Ready?.Invoke(this, EventArgs.Empty));
         }
 
         private void BeginDump(CpFlightDumpKind kind)
         {
-            _dumpKind = kind;
-            _dumpKeys.Clear();
-            _dumpStartedAt = _dumpLastRx = _now();
+            dumpKind = kind;
+            dumpKeys.Clear();
+            dumpStartedAt = dumpLastRx = this.now();
         }
 
         // L0195 makes the panel send a restore dump, every time (also when it is already on); L1195 cancels a pending one.
         private void TrackBatteryCommand(string command)
         {
-            if (command == Mcp737elProtocol.Led(CpFlightLedAction.On, Mcp737elProtocol.BatteryLed))
+            if (command == CpFlightMcp737Protocol.Led(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed))
             {
-                if (_dumpKind == CpFlightDumpKind.Startup)
+                if (dumpKind == CpFlightDumpKind.Startup)
                 {
-                    _dumpKind = CpFlightDumpKind.Restore;
-                    _dumpStartedAt = _now();
+                    dumpKind = CpFlightDumpKind.Restore;
+                    dumpStartedAt = this.now();
                 }
                 else
                 {
                     BeginDump(CpFlightDumpKind.Restore);
                 }
             }
-            else if (command == Mcp737elProtocol.Led(CpFlightLedAction.Off, Mcp737elProtocol.BatteryLed)
-                     && _dumpKind == CpFlightDumpKind.Restore)
+            else if (command == CpFlightMcp737Protocol.Led(CpFlightLedAction.Off, CpFlightMcp737Protocol.BatteryLed)
+                     && dumpKind == CpFlightDumpKind.Restore)
             {
-                _dumpKind = CpFlightDumpKind.None;
-                _dumpKeys.Clear();
+                dumpKind = CpFlightDumpKind.None;
+                dumpKeys.Clear();
             }
         }
 
         // The panel is still in an old session: reset it and ask again until it answers (about 2.4 s later).
         private void Recover(string reason)
         {
-            _recoveries++;
-            Diagnostic?.Invoke(this, "Panel is in an old session (" + reason + "), sending K999 and starting again.");
+            recoveries++;
+            ReportDiagnostic("Panel is in an old session (" + reason + "), sending K999 and starting again.");
 
-            _decoder.Reset();
+            decoder.Reset();
             ResetIdentity();
-            if (!WriteControl(Mcp737elProtocol.EndCommand)) return;
+            if (!WriteControl(CpFlightMcp737Protocol.EndCommand)) return;
 
-            var now = _now();
-            _discardUntil = now + RecoveryDiscard;
-            _phaseStart = _lastQ001 = now;
-            _anyByte = false;
-            _recovering = true;
+            var now = this.now();
+            discardUntil = now + RecoveryDiscard;
+            phaseStart = lastQ001 = now;
+            anyByte = false;
+            recovering = true;
         }
 
         private void ResetIdentity()
         {
-            _helloSeen = false;
-            _manifestSeen = false;
+            helloSeen = false;
+            manifestSeen = false;
             Info.Model = string.Empty;
             Info.Firmware = string.Empty;
             Info.SerialNumber = string.Empty;
@@ -476,7 +484,7 @@ namespace MobiFlightCpFlight.Session
         {
             try
             {
-                _transport.Write(Mcp737elProtocol.ControlToWire(command));
+                this.transport.Write(CpFlightMcp737Protocol.ControlToWire(command));
                 return true;
             }
             catch (Exception ex)
@@ -490,8 +498,61 @@ namespace MobiFlightCpFlight.Session
         {
             FailureReason = reason;
             State = CpFlightSessionState.Failed;
-            _transport.Close();
-            Failed?.Invoke(this, EventArgs.Empty);
+            this.transport.Close();
+            RaiseGuarded(nameof(Failed), () => Failed?.Invoke(this, EventArgs.Empty));
+        }
+
+        /// <summary>
+        /// Raises one event for the owner. An exception thrown by a subscriber is reported and then dropped: it is a
+        /// fault of the owner's code, not of the connection, so it must neither be mistaken for a read error (which would
+        /// fail the session and reconnect the panel) nor stop the poll that is delivering the other messages.
+        /// </summary>
+        /// <param name="eventName">Name of the event, for the report.</param>
+        /// <param name="raise">Invokes the event.</param>
+        private void RaiseGuarded(string eventName, Action raise)
+        {
+            try
+            {
+                raise();
+            }
+            catch (Exception ex)
+            {
+                ReportHandlerFault($"A handler of {eventName} threw {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        private void ReportHandlerFault(string text)
+        {
+            if (HandlerFault is null)
+            {
+                ReportDiagnostic(text);
+                return;
+            }
+
+            try
+            {
+                HandlerFault.Invoke(this, text);
+            }
+            catch (Exception)
+            {
+                // The fault subscriber failed as well; there is nowhere left to report that.
+            }
+        }
+
+        /// <summary>
+        /// Sends a note to the <see cref="Diagnostic"/> subscribers. It never throws, because it is called from error
+        /// paths where a second exception would hide the first.
+        /// </summary>
+        private void ReportDiagnostic(string text)
+        {
+            try
+            {
+                Diagnostic?.Invoke(this, text);
+            }
+            catch (Exception)
+            {
+                // The diagnostic subscriber itself failed; there is nowhere left to report that.
+            }
         }
     }
 }

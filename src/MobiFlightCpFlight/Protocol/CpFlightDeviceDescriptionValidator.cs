@@ -17,7 +17,7 @@ namespace MobiFlightCpFlight.Protocol
         public static List<string> Validate(IReadOnlyList<CpFlightKeyInfo> keys,
             IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays)
         {
-            var problems = new List<string>();
+            List<string> problems = [];
 
             ReportDuplicates(problems, keys.Select(key => key.KeyId), "key id");
             ReportDuplicates(problems, outputs.Select(output => output.Id), "output id");

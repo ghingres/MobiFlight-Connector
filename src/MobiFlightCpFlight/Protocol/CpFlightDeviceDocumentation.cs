@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -14,6 +15,8 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>Builds the reference as Markdown.</summary>
         public static string ToMarkdown(CpFlightDeviceDescription device)
         {
+            ArgumentNullException.ThrowIfNull(device);
+
             var text = new StringBuilder();
             var sourceFileName = string.IsNullOrEmpty(device.SourceName) ? "the device description file" : Path.GetFileName(device.SourceName);
 

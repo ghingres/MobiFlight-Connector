@@ -47,7 +47,7 @@ namespace MobiFlightCpFlight.Session
             var clock = now ?? (() => DateTime.UtcNow);
             var wait = sleep ?? (span => Thread.Sleep(span));
             var limit = timeout ?? DefaultTimeout;
-            var isSupported = isSupportedModel ?? (model => model == Mcp737elModel.ModelName);
+            var isSupported = isSupportedModel ?? (model => model == CpFlightMcp737Models.El);
 
             using (var session = new CpFlightSession(transport, clock, resendQ001: false))
             {
@@ -55,9 +55,15 @@ namespace MobiFlightCpFlight.Session
                 {
                     session.Start();
                 }
-                catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is InvalidOperationException)
+                catch (Exception ex)
                 {
-                    return new CpFlightProbeResult { Outcome = CpFlightProbeOutcome.PortUnavailable, Message = ex.Message };
+                    // Opening a port can fail in many ways (port in use, port gone, a name Windows rejects). Whatever the
+                    // reason, the probe has no answer, so the port counts as unavailable and the caller carries on.
+                    return new CpFlightProbeResult
+                    {
+                        Outcome = CpFlightProbeOutcome.PortUnavailable,
+                        Message = $"{ex.GetType().Name}: {ex.Message}"
+                    };
                 }
 
                 var start = clock();

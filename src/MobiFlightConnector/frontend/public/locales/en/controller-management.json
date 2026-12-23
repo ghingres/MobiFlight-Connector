@@ -111,7 +111,10 @@
         "HostMissing": "Enter the host name or IP address.",
         "TcpPortInvalid": "The TCP port must be a number from 1 to 65535.",
         "TimeoutInvalid": "The connect timeout must be a whole number from 1 to 60 seconds.",
-        "ConnectionInUse": "Another panel already uses this port or address."
+        "ConnectionInUse": "Another panel already uses this port or address.",
+        "EntryEmpty": "The list contains an empty entry.",
+        "ListMissing": "The settings message was incomplete, so nothing was changed.",
+        "SaveFailed": "The settings could not be saved: {{detail}}"
       },
       "Footer": {
         "Cancel": "Cancel",

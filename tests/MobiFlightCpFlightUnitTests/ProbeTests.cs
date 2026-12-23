@@ -6,24 +6,24 @@ namespace MobiFlightCpFlight.Session.Tests
     [TestClass]
     public class ProbeTests
     {
-        private ScriptedCpFlightTransport _port;
-        private FakeClock _clock;
+        private ScriptedCpFlightTransport scriptedPort;
+        private FakeClock clock;
 
         [TestInitialize]
         public void Setup()
         {
-            _port = new ScriptedCpFlightTransport();
-            _clock = new FakeClock();
+            scriptedPort = new ScriptedCpFlightTransport();
+            clock = new FakeClock();
         }
 
         private CpFlightProbeResult RunProbe()
-            => CpFlightProbe.Run(_port, CpFlightProbe.DefaultTimeout, _clock.Read, span => _clock.AdvanceMs((int)span.TotalMilliseconds));
+            => CpFlightProbe.Run(scriptedPort, CpFlightProbe.DefaultTimeout, clock.Read, span => clock.AdvanceMs((int)span.TotalMilliseconds));
 
         [TestMethod]
         public void Run_ShouldRecognizeMcp737el_WhenPanelAnswers()
         {
             // Arrange
-            _port.Receive("KCPF", "CPMCP737EL116");
+            scriptedPort.Receive("KCPF", "CPMCP737EL116");
 
             // Act
             var result = RunProbe();
@@ -38,21 +38,21 @@ namespace MobiFlightCpFlight.Session.Tests
         public void Run_ShouldSendQ001OnceAndResetPanel_WhenPanelAnswers()
         {
             // Arrange
-            _port.Receive("KCPF", "CPMCP737EL116");
+            scriptedPort.Receive("KCPF", "CPMCP737EL116");
 
             // Act
             RunProbe();
 
             // Assert
-            CollectionAssert.AreEqual(new[] { "Q001\\0", "K999\\0" }, _port.Written);
-            Assert.IsFalse(_port.IsOpen);
+            CollectionAssert.AreEqual(new[] { "Q001\\0", "K999\\0" }, scriptedPort.Written);
+            Assert.IsFalse(scriptedPort.IsOpen);
         }
 
         [TestMethod]
         public void Run_ShouldReportOtherModel_WhenAnotherCpFlightPanelAnswers()
         {
             // Arrange
-            _port.Receive("KCPF", "CPMCP737PRO3123");
+            scriptedPort.Receive("KCPF", "CPMCP737PRO3123");
 
             // Act
             var result = RunProbe();
@@ -67,11 +67,11 @@ namespace MobiFlightCpFlight.Session.Tests
         public void Run_ShouldRecognizeTheModel_WhenCallerSaysItIsSupported(string modelLine, string expectedModel, string expectedFirmware)
         {
             // Arrange
-            _port.Receive("KCPF", modelLine);
+            scriptedPort.Receive("KCPF", modelLine);
 
             // Act
-            var result = CpFlightProbe.Run(_port, CpFlightProbe.DefaultTimeout, _clock.Read,
-                span => _clock.AdvanceMs((int)span.TotalMilliseconds),
+            var result = CpFlightProbe.Run(scriptedPort, CpFlightProbe.DefaultTimeout, clock.Read,
+                span => clock.AdvanceMs((int)span.TotalMilliseconds),
                 isSupportedModel: model => model is "MCP737EL" or "MCP737NG" or "MCP737PRO");
 
             // Assert
@@ -84,11 +84,11 @@ namespace MobiFlightCpFlight.Session.Tests
         public void Run_ShouldReportOtherModel_WhenCallerSaysTheModelIsNotSupported()
         {
             // Arrange
-            _port.Receive("KCPF", "CPMCP737EL116");
+            scriptedPort.Receive("KCPF", "CPMCP737EL116");
 
             // Act
-            var result = CpFlightProbe.Run(_port, CpFlightProbe.DefaultTimeout, _clock.Read,
-                span => _clock.AdvanceMs((int)span.TotalMilliseconds),
+            var result = CpFlightProbe.Run(scriptedPort, CpFlightProbe.DefaultTimeout, clock.Read,
+                span => clock.AdvanceMs((int)span.TotalMilliseconds),
                 isSupportedModel: model => false);
 
             // Assert
@@ -104,14 +104,14 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.AreEqual(CpFlightProbeOutcome.Silent, result.Outcome);
-            CollectionAssert.AreEqual(new[] { "Q001\\0", "K999\\0" }, _port.Written);
+            CollectionAssert.AreEqual(new[] { "Q001\\0", "K999\\0" }, scriptedPort.Written);
         }
 
         [TestMethod]
         public void Run_ShouldReportPortUnavailable_WhenPortIsInUse()
         {
             // Arrange
-            _port.ThrowOnOpen = true;
+            scriptedPort.ThrowOnOpen = true;
 
             // Act
             var result = RunProbe();
@@ -119,6 +119,20 @@ namespace MobiFlightCpFlight.Session.Tests
             // Assert
             Assert.AreEqual(CpFlightProbeOutcome.PortUnavailable, result.Outcome);
             Assert.Contains("denied", result.Message);
+        }
+
+        [TestMethod]
+        public void Run_ShouldReportPortUnavailable_WhenOpenThrowsAnUnexpectedException()
+        {
+            // Arrange
+            scriptedPort.OpenError = new ArgumentException("The given port name is not valid.");
+
+            // Act
+            var result = RunProbe();
+
+            // Assert
+            Assert.AreEqual(CpFlightProbeOutcome.PortUnavailable, result.Outcome);
+            StringAssert.Contains(result.Message, "ArgumentException");
         }
     }
 }

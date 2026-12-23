@@ -27,16 +27,34 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>
         /// Probes the port. When a supported panel answers, adds it to the endpoint list and raises
         /// <see cref="EndpointDetected"/>. Returns the endpoint, or null when the port is not a supported panel.
+        /// Never throws: MobiFlight calls this while it scans the ports for its own boards, and a failure here must not
+        /// stop that scan, so any error is logged and the port is reported as "not a CPFlight panel".
         /// </summary>
         public static CpFlightEndpoint TryDetect(string portName, Func<string, ICpFlightTransport> transportFactory = null)
         {
-            var factory = transportFactory ?? (name => new SerialCpFlightTransport(name));
+            try
+            {
+                return Detect(portName, transportFactory);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight auto-detect: probing {portName} failed ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Error);
+                return null;
+            }
+        }
+
+        private static CpFlightEndpoint Detect(string portName, Func<string, ICpFlightTransport> transportFactory)
+        {
+            var factory = transportFactory
+                ?? (name => new CpFlightSerialTransport(
+                    name,
+                    text => Log.Instance.log($"CPFlight auto-detect: {name}: {text}", LogSeverity.Debug)));
 
             Log.Instance.log($"CPFlight auto-detect: probing {portName}.", LogSeverity.Info);
             CpFlightProbeResult result;
             using (var transport = factory(portName))
             {
-                result = CpFlightProbe.Run(transport, isSupportedModel: model => CpFlightDeviceCatalog.Find(model) != null);
+                result = CpFlightProbe.Run(transport, isSupportedModel: model => CpFlightDeviceCatalog.Find(model) is not null);
             }
 
             switch (result.Outcome)
@@ -77,7 +95,21 @@ namespace MobiFlight.Joysticks.CpFlight
             }
 
             Log.Instance.log($"CPFlight auto-detect: found {result.Model} (firmware {result.Firmware}) on {portName}.", LogSeverity.Info);
-            EndpointDetected?.Invoke(null, endpoint);
+
+            // The panel is already stored, so a failing subscriber must not hide it from the caller: the port has to
+            // be left alone by MobiFlight's own board detection either way.
+            try
+            {
+                EndpointDetected?.Invoke(null, endpoint);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log(
+                    $"CPFlight auto-detect: {endpoint} was saved, but connecting it failed ({ex.GetType().Name}: {ex.Message}). " +
+                    "It is connected the next time MobiFlight starts.",
+                    LogSeverity.Error);
+            }
+
             return endpoint;
         }
     }

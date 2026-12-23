@@ -11,26 +11,26 @@ namespace MobiFlightCpFlight.Protocol
     public sealed class CpFlightFrameDecoder
     {
         public const int MaxFrame = 64;
-        private readonly List<byte> _buffer = new List<byte>();
-        private bool _overflow;
+        private readonly List<byte> buffer = [];
+        private bool overflow;
 
         public IList<string> Feed(byte[] data, int count)
         {
-            var frames = new List<string>();
+            List<string> frames = [];
             for (int i = 0; i < count; i++)
             {
                 byte b = data[i];
                 if (b == 0x00)
                 {
-                    if (!_overflow && _buffer.Count > 0)
-                        frames.Add(Encoding.ASCII.GetString(_buffer.ToArray()));
-                    _buffer.Clear();
-                    _overflow = false;
+                    if (!overflow && buffer.Count > 0)
+                        frames.Add(Encoding.ASCII.GetString(buffer.ToArray()));
+                    buffer.Clear();
+                    overflow = false;
                 }
-                else if (!_overflow)
+                else if (!overflow)
                 {
-                    if (_buffer.Count < MaxFrame) _buffer.Add(b);
-                    else { _buffer.Clear(); _overflow = true; }
+                    if (buffer.Count < MaxFrame) buffer.Add(b);
+                    else { buffer.Clear(); overflow = true; }
                 }
             }
             return frames;
@@ -38,8 +38,8 @@ namespace MobiFlightCpFlight.Protocol
 
         public void Reset()
         {
-            _buffer.Clear();
-            _overflow = false;
+            buffer.Clear();
+            overflow = false;
         }
     }
 }

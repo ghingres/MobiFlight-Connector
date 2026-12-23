@@ -2,7 +2,7 @@ using System;
 
 namespace MobiFlightCpFlight.Session
 {
-    /// <summary>The serial port as the session sees it. Real implementation: <see cref="SerialCpFlightTransport"/>.</summary>
+    /// <summary>The serial port as the session sees it. Real implementation: <see cref="CpFlightSerialTransport"/>.</summary>
     public interface ICpFlightTransport : IDisposable
     {
         /// <summary>True while the port is open; turns false by itself when the USB cable is pulled.</summary>

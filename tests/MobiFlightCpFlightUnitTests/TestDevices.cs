@@ -9,7 +9,7 @@ namespace MobiFlightCpFlight.Tests
         private const string DeviceFolderInRepository = "src/MobiFlightConnector/Joysticks/cpflight";
 
         private static readonly object Gate = new object();
-        private static List<CpFlightDeviceDescription> _devices;
+        private static List<CpFlightDeviceDescription> cachedDevices;
 
         /// <summary>Absolute path of the folder with the shipped device description files.</summary>
         public static string DeviceFolder
@@ -17,7 +17,7 @@ namespace MobiFlightCpFlight.Tests
             get
             {
                 var directory = new DirectoryInfo(AppContext.BaseDirectory);
-                while (directory != null && !Directory.Exists(Path.Combine(directory.FullName, DeviceFolderInRepository)))
+                while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, DeviceFolderInRepository)))
                 {
                     directory = directory.Parent;
                 }
@@ -32,22 +32,22 @@ namespace MobiFlightCpFlight.Tests
             => Path.GetFullPath(Path.Combine(DeviceFolder, "..", "..", "..", ".."));
 
         /// <summary>The shipped MCP737EL description. Fails the test with the loader's problems when the file is broken.</summary>
-        public static CpFlightDeviceDescription Mcp737el() => Load(Mcp737elModel.ModelName);
+        public static CpFlightDeviceDescription Mcp737el() => Load(CpFlightMcp737Models.El);
 
         /// <summary>The shipped description of a model (MCP737EL, MCP737NG or MCP737PRO). Fails the test when the files are broken or the model is missing.</summary>
         public static CpFlightDeviceDescription Load(string model)
         {
             lock (Gate)
             {
-                if (_devices == null)
+                if (cachedDevices is null)
                 {
-                    var problems = new List<string>();
+                    List<string> problems = [];
                     var devices = CpFlightDeviceDescriptionLoader.LoadFolder(DeviceFolder, problems);
                     Assert.IsEmpty(problems, string.Join(" ", problems));
-                    _devices = devices;
+                    cachedDevices = devices;
                 }
 
-                return _devices.Single(device => device.Model == model);
+                return cachedDevices.Single(device => device.Model == model);
             }
         }
     }

@@ -94,7 +94,7 @@ namespace MobiFlight
             return Definitions.Find(def =>
                 def.ProductId == productId &&
                 def.VendorId == vendorId &&
-                !CpFlightMcp737el.IsCpFlightDefinition(def.InstanceName));
+                !CpFlightMcp737.IsCpFlightDefinition(def.InstanceName));
         }
 
         /// <summary>
@@ -171,7 +171,15 @@ namespace MobiFlight
             VirtualButtonEvents.Stop();
             foreach (var js in Joysticks.Values)
             {
-                js.Shutdown();
+                // One controller that fails to shut down must not leave the others, the lists and the websocket running.
+                try
+                {
+                    js.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    Log.Instance.log($"Error shutting down controller {js.Name}: {ex.Message}", LogSeverity.Error);
+                }
             }
             Joysticks.Clear();
             ExcludedJoysticks.Clear();
@@ -417,6 +425,7 @@ namespace MobiFlight
                 List<string> excludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
                 foreach (var endpoint in CpFlightSettings.GetConnectableEndpoints())
                 {
+                    // AddCpFlightController logs its own failure, so one bad panel does not stop the ones after it.
                     AddCpFlightController(endpoint, excludedJoysticks);
                 }
 
@@ -437,44 +446,89 @@ namespace MobiFlight
         {
             if (!Properties.Settings.Default.EnableJoystickSupport) return;
 
-            List<string> excludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
-            if (!AddCpFlightController(endpoint, excludedJoysticks)) return;
+            try
+            {
+                List<string> excludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
+                if (!AddCpFlightController(endpoint, excludedJoysticks)) return;
 
-            // The poll timer only runs once a controller is connected.
-            Startup();
-            Connected?.Invoke(this, null);
+                // The poll timer only runs once a controller is connected.
+                Startup();
+                Connected?.Invoke(this, null);
+            }
+            catch (Exception ex)
+            {
+                // Called from the auto-detection on a background thread; the panel stays stored and connects at the next start.
+                Log.Instance.log($"Error connecting CPFlight panel {endpoint}: {ex.Message}", LogSeverity.Error);
+            }
         }
 
+        /// <summary>
+        /// Creates and connects the controller of one panel. Returns false, after logging why, when the panel could not
+        /// be added; it never throws, so the panels after a bad one still connect.
+        /// </summary>
         private bool AddCpFlightController(CpFlightEndpoint endpoint, List<string> excludedJoysticks)
         {
-            var definitionName = CpFlightMcp737el.DefinitionNameFor(endpoint.Model);
-            var definition = GetDefinitionByInstanceName(definitionName);
-            if (definition == null)
+            CpFlightMcp737 joystick = null;
+            var isRegistered = false;
+
+            try
             {
-                Log.Instance.log($"No joystick definition found for {definitionName}.", LogSeverity.Error);
+                var definitionName = CpFlightMcp737.DefinitionNameFor(endpoint.Model);
+                var definition = GetDefinitionByInstanceName(definitionName);
+                if (definition == null)
+                {
+                    Log.Instance.log($"No joystick definition found for {definitionName}.", LogSeverity.Error);
+                    return false;
+                }
+
+                // The constructor throws when the model has no device file or the connection settings are unusable.
+                joystick = new CpFlightMcp737(definition, endpoint);
+                if (TryExcludeJoystick(joystick, excludedJoysticks))
+                {
+                    return false;
+                }
+
+                if (!Joysticks.TryAdd(joystick.Serial, joystick))
+                {
+                    Log.Instance.log(
+                        $"Error adding CPFlight controller: {endpoint} / {joystick.Serial}. Likely Joystick Serial conflict.",
+                        LogSeverity.Error
+                    );
+                    return false;
+                }
+
+                isRegistered = true;
+
+                Log.Instance.log($"Adding CPFlight controller: {definition.InstanceName} on {endpoint.ConnectionText}", LogSeverity.Info);
+                joystick.OnButtonPressed += Js_OnButtonPressed;
+                joystick.OnDisconnected += Js_OnDisconnected;
+                joystick.Connect(Handle);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Error adding CPFlight controller {endpoint}: {ex.Message}", LogSeverity.Error);
+                RemoveFailedCpFlightController(joystick, isRegistered);
                 return false;
             }
+        }
 
-            var joystick = new CpFlightMcp737el(definition, endpoint);
-            if (TryExcludeJoystick(joystick, excludedJoysticks))
+        /// <summary>Takes back a controller whose set-up failed half way, so it does not stay in the list without working.</summary>
+        private void RemoveFailedCpFlightController(CpFlightMcp737 joystick, bool isRegistered)
+        {
+            if (joystick is null) return;
+
+            try
             {
-                return false;
+                if (isRegistered) Joysticks.TryRemove(joystick.Serial, out _);
+                joystick.OnButtonPressed -= Js_OnButtonPressed;
+                joystick.OnDisconnected -= Js_OnDisconnected;
+                joystick.Shutdown();
             }
-
-            if (!Joysticks.TryAdd(joystick.Serial, joystick))
+            catch (Exception ex)
             {
-                Log.Instance.log(
-                    $"Error adding CPFlight controller: {endpoint} / {joystick.Serial}. Likely Joystick Serial conflict.",
-                    LogSeverity.Error
-                );
-                return false;
+                Log.Instance.log($"Error removing the failed CPFlight controller {joystick.Name}: {ex.Message}", LogSeverity.Warn);
             }
-
-            Log.Instance.log($"Adding CPFlight controller: {definition.InstanceName} on {endpoint.ConnectionText}", LogSeverity.Info);
-            joystick.OnButtonPressed += Js_OnButtonPressed;
-            joystick.OnDisconnected += Js_OnDisconnected;
-            joystick.Connect(Handle);
-            return true;
         }
 
         private void Js_OnDisconnected(object sender, EventArgs e)

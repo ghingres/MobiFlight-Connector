@@ -69,18 +69,18 @@ namespace MobiFlightCpFlight.Protocol
             switch (Kind)
             {
                 case CpFlightOutputKind.Led:
-                    return Mcp737elProtocol.Led(state == 0 ? CpFlightLedAction.Off : CpFlightLedAction.On, Component);
+                    return CpFlightMcp737Protocol.Led(state == 0 ? CpFlightLedAction.Off : CpFlightLedAction.On, Component);
                 case CpFlightOutputKind.MachMode:
-                    return Mcp737elProtocol.Led(state == 0 ? CpFlightLedAction.Off : CpFlightLedAction.AlternateOn, Component);
+                    return CpFlightMcp737Protocol.Led(state == 0 ? CpFlightLedAction.Off : CpFlightLedAction.AlternateOn, Component);
                 case CpFlightOutputKind.SpeedLetter:
-                    if (state == 0) return Mcp737elProtocol.Led(CpFlightLedAction.Off, Component);
-                    return Mcp737elProtocol.Led(state == 1 ? CpFlightLedAction.On : CpFlightLedAction.Special, Component);
+                    if (state == 0) return CpFlightMcp737Protocol.Led(CpFlightLedAction.Off, Component);
+                    return CpFlightMcp737Protocol.Led(state == 1 ? CpFlightLedAction.On : CpFlightLedAction.Special, Component);
                 case CpFlightOutputKind.AutoThrottleDisengage:
-                    return state == 0 ? null : Mcp737elProtocol.Led(CpFlightLedAction.Disengage, Component);
+                    return state == 0 ? null : CpFlightMcp737Protocol.Led(CpFlightLedAction.Disengage, Component);
                 case CpFlightOutputKind.Battery:
-                    return Mcp737elProtocol.Led(state == 0 ? CpFlightLedAction.Off : CpFlightLedAction.On, Component);
+                    return CpFlightMcp737Protocol.Led(state == 0 ? CpFlightLedAction.Off : CpFlightLedAction.On, Component);
                 case CpFlightOutputKind.DisplayWindow:
-                    return Mcp737elProtocol.Window(state != 0, Component);
+                    return CpFlightMcp737Protocol.Window(state != 0, Component);
                 default:
                     return null;
             }

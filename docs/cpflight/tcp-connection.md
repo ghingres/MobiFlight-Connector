@@ -5,7 +5,7 @@ address), a TCP port and a connect timeout instead of a COM port. The EL and NG 
 
 ## What is assumed
 
-CPFlight has not published the TCP/IP protocol, and nobody has captured it yet. `TcpCpFlightTransport` assumes:
+CPFlight has not published the TCP/IP protocol, and nobody has captured it yet. `CpFlightTcpTransport` assumes:
 
 1. MobiFlight is the client: it connects to the address and port of the panel.
 2. The panel sends and expects the same ASCII frames as on USB (`Q001`, `KCPF`, `CHIAVE`, `MOD485`, `K...`, `L...`).

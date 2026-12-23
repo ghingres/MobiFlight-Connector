@@ -142,7 +142,11 @@ namespace MobiFlightCpFlight.Session.Tests
 
         #region Validation
 
-        private static readonly string[] KnownModels = [CpFlightEndpoint.DefaultModel];
+        // The default model, which can be connected both ways, so these tests look at one fault at a time.
+        private static readonly Dictionary<string, IReadOnlyList<CpFlightEndpointType>> KnownModels = new()
+        {
+            [CpFlightEndpoint.DefaultModel] = new[] { CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp },
+        };
 
         [TestMethod]
         public void Validate_ShouldReturnNoProblems_WhenSerialAndTcpEndpointsAreValid()
@@ -176,7 +180,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains("serial port", problems[0]);
+            Assert.AreEqual(CpFlightProblemCode.PortInvalid, problems[0].Code);
         }
 
         [TestMethod]
@@ -194,7 +198,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains("already uses COM5", problems[0]);
+            Assert.AreEqual(CpFlightProblemCode.ConnectionInUse, problems[0].Code);
         }
 
         [TestMethod]
@@ -212,7 +216,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains("already uses", problems[0]);
+            Assert.AreEqual(CpFlightProblemCode.ConnectionInUse, problems[0].Code);
         }
 
         [TestMethod]
@@ -233,11 +237,11 @@ namespace MobiFlightCpFlight.Session.Tests
         }
 
         [TestMethod]
-        [DataRow("", 4500, "host name")]
-        [DataRow("has space", 4500, "host name")]
-        [DataRow("192.168.1.40", 0, "TCP port")]
-        [DataRow("192.168.1.40", 65536, "TCP port")]
-        public void Validate_ShouldReportAddress_WhenTcpHostOrPortIsNotUsable(string host, int tcpPort, string expectedPart)
+        [DataRow("", 4500, CpFlightProblemCode.HostMissing)]
+        [DataRow("has space", 4500, CpFlightProblemCode.HostMissing)]
+        [DataRow("192.168.1.40", 0, CpFlightProblemCode.TcpPortInvalid)]
+        [DataRow("192.168.1.40", 65536, CpFlightProblemCode.TcpPortInvalid)]
+        public void Validate_ShouldReportAddress_WhenTcpHostOrPortIsNotUsable(string host, int tcpPort, CpFlightProblemCode expectedCode)
         {
             // Arrange
             var endpoints = new[] { new CpFlightEndpoint { Name = "1", Type = CpFlightEndpointType.Tcp, Host = host, TcpPort = tcpPort } };
@@ -247,7 +251,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains(expectedPart, problems[0]);
+            Assert.AreEqual(expectedCode, problems[0].Code);
         }
 
         [TestMethod]
@@ -265,7 +269,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(2, problems);
-            Assert.IsTrue(problems.All(problem => problem.Contains("name must be")));
+            Assert.IsTrue(problems.All(problem => problem.Code == CpFlightProblemCode.NameInvalid));
         }
 
         [TestMethod]
@@ -283,7 +287,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains("already uses this name", problems[0]);
+            Assert.AreEqual(CpFlightProblemCode.NameInUse, problems[0].Code);
         }
 
         [TestMethod]
@@ -297,7 +301,8 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains("CDU737PRO", problems[0]);
+            Assert.AreEqual(CpFlightProblemCode.ModelUnknown, problems[0].Code);
+            Assert.AreEqual("1", problems[0].Name);
         }
 
         [TestMethod]
@@ -311,6 +316,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
+            Assert.AreEqual(CpFlightProblemCode.EntryEmpty, problems[0].Code);
         }
 
         #endregion
@@ -388,7 +394,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains("connect timeout", problems[0]);
+            Assert.AreEqual(CpFlightProblemCode.TimeoutInvalid, problems[0].Code);
         }
 
         [TestMethod]
@@ -445,8 +451,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, problems);
-            Assert.Contains("cannot be connected by TCP/IP", problems[0]);
-            Assert.Contains("USB only", problems[0]);
+            Assert.AreEqual(CpFlightProblemCode.ConnectionNotSupported, problems[0].Code);
         }
 
         [TestMethod]
@@ -463,7 +468,7 @@ namespace MobiFlightCpFlight.Session.Tests
             var problems = CpFlightEndpointList.Validate(endpoints, ConnectionsByModel);
 
             // Assert
-            Assert.IsEmpty(problems, string.Join(" ", problems));
+            Assert.IsEmpty(problems, string.Join(" ", problems.Select(problem => problem.Describe())));
         }
 
         [TestMethod]
@@ -481,8 +486,87 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(2, problems);
-            Assert.Contains("CDU737PRO", problems[0]);
-            Assert.Contains("TCP/IP", problems[1]);
+            Assert.AreEqual(CpFlightProblemCode.ModelUnknown, problems[0].Code);
+            Assert.AreEqual("1", problems[0].Name);
+            Assert.AreEqual(CpFlightProblemCode.ConnectionNotSupported, problems[1].Code);
+            Assert.AreEqual("2", problems[1].Name);
+        }
+
+        #endregion
+
+        #region Reading the stored list
+
+        [TestMethod]
+        public void TryParse_ShouldReturnFalseAndEmptyList_WhenTextIsNotJson()
+        {
+            // Arrange
+            var damagedText = "[{\"Name\": \"1\", ";
+
+            // Act
+            var isReadable = CpFlightEndpointList.TryParse(damagedText, out var endpoints, out var error);
+
+            // Assert
+            Assert.IsFalse(isReadable);
+            Assert.IsEmpty(endpoints);
+            Assert.AreNotEqual(string.Empty, error);
+        }
+
+        [TestMethod]
+        public void TryParse_ShouldReturnFalse_WhenJsonIsNotAList()
+        {
+            // Arrange
+            var notAList = "{\"Name\": \"1\"}";
+
+            // Act
+            var isReadable = CpFlightEndpointList.TryParse(notAList, out var endpoints, out _);
+
+            // Assert
+            Assert.IsFalse(isReadable);
+            Assert.IsEmpty(endpoints);
+        }
+
+        [TestMethod]
+        public void TryParse_ShouldReturnTrueAndEmptyList_WhenTextIsEmptyOrNull()
+        {
+            // Arrange
+            // Act
+            var emptyIsReadable = CpFlightEndpointList.TryParse("  ", out var fromEmpty, out var emptyError);
+            var nullTextIsReadable = CpFlightEndpointList.TryParse("null", out var fromNullText, out var nullError);
+
+            // Assert
+            Assert.IsTrue(emptyIsReadable);
+            Assert.IsTrue(nullTextIsReadable);
+            Assert.IsEmpty(fromEmpty);
+            Assert.IsEmpty(fromNullText);
+            Assert.AreEqual(string.Empty, emptyError);
+            Assert.AreEqual(string.Empty, nullError);
+        }
+
+        [TestMethod]
+        public void TryParse_ShouldReturnTheStoredPanels_WhenTextIsValid()
+        {
+            // Arrange
+            var storedText = CpFlightEndpointList.Serialize([new CpFlightEndpoint { Name = "1", Model = "MCP737EL", Port = "COM5" }]);
+
+            // Act
+            var isReadable = CpFlightEndpointList.TryParse(storedText, out var endpoints, out var error);
+
+            // Assert
+            Assert.IsTrue(isReadable);
+            Assert.HasCount(1, endpoints);
+            Assert.AreEqual("COM5", endpoints[0].Port);
+            Assert.AreEqual(string.Empty, error);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldReturnEmptyList_WhenTextIsDamaged()
+        {
+            // Arrange
+            // Act
+            var endpoints = CpFlightEndpointList.Parse("not json at all");
+
+            // Assert
+            Assert.IsEmpty(endpoints);
         }
 
         #endregion

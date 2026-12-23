@@ -6,13 +6,15 @@ namespace MobiFlightCpFlight.Tests.Mocks
     /// <summary>Fake port: tests queue panel output with Receive(), and read back what the host wrote.</summary>
     internal sealed class ScriptedCpFlightTransport : ICpFlightTransport
     {
-        private readonly Queue<byte[]> _incoming = new();
+        private readonly Queue<byte[]> incoming = new();
 
         /// <summary>Everything the host wrote, one entry per write (NUL shown as \0).</summary>
         public List<string> Written { get; } = new();
         public bool IsOpen { get; private set; }
         public int OpenCount { get; private set; }
         public bool ThrowOnOpen { get; set; }
+        /// <summary>When set, Open throws this exception (for the failures that are not "port in use").</summary>
+        public Exception OpenError { get; set; }
         public bool ThrowOnWrite { get; set; }
 
         /// <summary>Queues panel text; each argument becomes one NUL-terminated message, delivered in a single read.</summary>
@@ -20,17 +22,18 @@ namespace MobiFlightCpFlight.Tests.Mocks
         {
             var sb = new StringBuilder();
             foreach (var m in messages) sb.Append(m).Append('\0');
-            _incoming.Enqueue(Encoding.ASCII.GetBytes(sb.ToString()));
+            incoming.Enqueue(Encoding.ASCII.GetBytes(sb.ToString()));
         }
 
         /// <summary>Queues raw bytes (to test messages split across reads).</summary>
-        public void ReceiveRaw(string text) => _incoming.Enqueue(Encoding.ASCII.GetBytes(text));
+        public void ReceiveRaw(string text) => incoming.Enqueue(Encoding.ASCII.GetBytes(text));
 
         /// <summary>Simulates pulling the USB cable: the port closes by itself.</summary>
         public void Unplug() => IsOpen = false;
 
         public void Open()
         {
+            if (OpenError is not null) throw OpenError;
             if (ThrowOnOpen) throw new UnauthorizedAccessException("Access to the path 'COM5' is denied.");
             IsOpen = true;
             OpenCount++;
@@ -38,8 +41,8 @@ namespace MobiFlightCpFlight.Tests.Mocks
 
         public int Read(byte[] buffer)
         {
-            if (_incoming.Count == 0) return 0;
-            var chunk = _incoming.Dequeue();
+            if (incoming.Count == 0) return 0;
+            var chunk = incoming.Dequeue();
             Array.Copy(chunk, buffer, chunk.Length);
             return chunk.Length;
         }

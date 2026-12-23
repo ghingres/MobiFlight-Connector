@@ -44,9 +44,9 @@ namespace MobiFlightCpFlight.Protocol
             public string Label { get; set; }
             [JsonProperty(ItemConverterType = typeof(StringEnumConverter))]
             public List<CpFlightEndpointType> Connections { get; set; }
-            public List<KeyEntry> Keys { get; set; } = new List<KeyEntry>();
-            public List<OutputEntry> Outputs { get; set; } = new List<OutputEntry>();
-            public List<DisplayEntry> Displays { get; set; } = new List<DisplayEntry>();
+            public List<KeyEntry> Keys { get; set; } = [];
+            public List<OutputEntry> Outputs { get; set; } = [];
+            public List<DisplayEntry> Displays { get; set; } = [];
         }
 
         private sealed class KeyEntry
@@ -101,6 +101,8 @@ namespace MobiFlightCpFlight.Protocol
         /// <param name="sourceName">Shown in error messages, normally the file path.</param>
         public static CpFlightDeviceDescription Parse(string json, JSchema schema, string sourceName)
         {
+            ArgumentNullException.ThrowIfNull(schema);
+
             JObject document;
             try
             {
@@ -141,7 +143,9 @@ namespace MobiFlightCpFlight.Protocol
         /// <param name="problems">Receives one sentence per problem, each starting with the file path.</param>
         public static List<CpFlightDeviceDescription> LoadFolder(string folder, List<string> problems)
         {
-            var devices = new List<CpFlightDeviceDescription>();
+            ArgumentNullException.ThrowIfNull(problems);
+
+            List<CpFlightDeviceDescription> devices = [];
             if (!Directory.Exists(folder))
             {
                 problems.Add($"The folder '{folder}' does not exist, so no CPFlight device descriptions were loaded.");
@@ -149,7 +153,7 @@ namespace MobiFlightCpFlight.Protocol
             }
 
             var schemaFile = Directory.GetFiles(folder, SchemaFileName, SearchOption.AllDirectories).FirstOrDefault();
-            if (schemaFile == null)
+            if (schemaFile is null)
             {
                 problems.Add($"The schema file {SchemaFileName} was not found below '{folder}'.");
                 return devices;
@@ -172,7 +176,7 @@ namespace MobiFlightCpFlight.Protocol
                 {
                     var device = Parse(File.ReadAllText(descriptionFile), schema, descriptionFile);
                     var alreadyLoaded = devices.FirstOrDefault(known => known.Model == device.Model);
-                    if (alreadyLoaded != null)
+                    if (alreadyLoaded is not null)
                     {
                         problems.Add($"{descriptionFile}: model {device.Model} is already described by {alreadyLoaded.SourceName}; this file is ignored.");
                         continue;

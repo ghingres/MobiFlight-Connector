@@ -8,39 +8,39 @@ namespace MobiFlightCpFlight.Session.Tests
     [TestClass]
     public class CpFlightSessionTests
     {
-        private ScriptedCpFlightTransport _port;
-        private FakeClock _clock;
-        private CpFlightSession _session;
-        private List<CpFlightStateDumpEventArgs> _dumps;
-        private List<int> _keys;
-        private List<(int Display, double Value)> _values;
+        private ScriptedCpFlightTransport port;
+        private FakeClock clock;
+        private CpFlightSession sessionUnderTest;
+        private List<CpFlightStateDumpEventArgs> dumps;
+        private List<int> keys;
+        private List<(int Display, double Value)> values;
 
         [TestInitialize]
         public void Setup()
         {
-            _port = new ScriptedCpFlightTransport();
-            _clock = new FakeClock();
-            _session = new CpFlightSession(_port, _clock.Read, device: TestDevices.Mcp737el());
-            _dumps = new List<CpFlightStateDumpEventArgs>();
-            _keys = new List<int>();
-            _values = new List<(int, double)>();
-            _session.StateDump += (s, e) => _dumps.Add(e);
-            _session.KeyReceived += (s, e) => _keys.Add(e.KeyId);
-            _session.ValueReceived += (s, e) => _values.Add((e.DisplayIndex, e.Value));
+            port = new ScriptedCpFlightTransport();
+            clock = new FakeClock();
+            sessionUnderTest = new CpFlightSession(port, clock.Read, device: TestDevices.Mcp737el());
+            dumps = new List<CpFlightStateDumpEventArgs>();
+            keys = new List<int>();
+            values = new List<(int, double)>();
+            sessionUnderTest.StateDump += (s, e) => dumps.Add(e);
+            sessionUnderTest.KeyReceived += (s, e) => keys.Add(e.KeyId);
+            sessionUnderTest.ValueReceived += (s, e) => values.Add((e.DisplayIndex, e.Value));
         }
 
         private void Step(int ms, params string[] messages)
         {
-            _clock.AdvanceMs(ms);
-            if (messages.Length > 0) _port.Receive(messages);
-            _session.Poll();
+            clock.AdvanceMs(ms);
+            if (messages.Length > 0) port.Receive(messages);
+            sessionUnderTest.Poll();
         }
 
         // The startup of a fresh panel (times from the probe runs): identity at once, CHIAVE and MOD485 after ~5.5 s,
         // then the state dump about 2 s later.
         private void PlayFreshStartupUntilManifest()
         {
-            _session.Start();
+            sessionUnderTest.Start();
             Step(35, "KCPF");
             Step(15, "CPMCP737EL116");
             Step(5500, "CHIAVE0000000");
@@ -67,35 +67,35 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             // Act
-            _session.Start();
+            sessionUnderTest.Start();
 
             // Assert
-            Assert.AreEqual(1, _port.OpenCount);
-            CollectionAssert.AreEqual(new[] { "Q001\\0" }, _port.Written);
-            Assert.AreEqual(CpFlightSessionState.Starting, _session.State);
+            Assert.AreEqual(1, port.OpenCount);
+            CollectionAssert.AreEqual(new[] { "Q001\\0" }, port.Written);
+            Assert.AreEqual(CpFlightSessionState.Starting, sessionUnderTest.State);
         }
 
         [TestMethod]
         public void Start_ShouldThrowAndStayClosed_WhenPortIsInUse()
         {
             // Arrange
-            _port.ThrowOnOpen = true;
+            port.ThrowOnOpen = true;
 
             // Act
             // Assert
-            Assert.ThrowsExactly<UnauthorizedAccessException>(() => _session.Start());
-            Assert.AreEqual(CpFlightSessionState.Closed, _session.State);
+            Assert.ThrowsExactly<UnauthorizedAccessException>(() => sessionUnderTest.Start());
+            Assert.AreEqual(CpFlightSessionState.Closed, sessionUnderTest.State);
         }
 
         [TestMethod]
         public void Start_ShouldThrow_WhenAlreadyStarted()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
 
             // Act
             // Assert
-            Assert.ThrowsExactly<InvalidOperationException>(() => _session.Start());
+            Assert.ThrowsExactly<InvalidOperationException>(() => sessionUnderTest.Start());
         }
 
         #endregion
@@ -110,10 +110,10 @@ namespace MobiFlightCpFlight.Session.Tests
             PlayFreshStartupUntilManifest();
 
             // Assert
-            Assert.AreEqual("MCP737EL", _session.Info.Model);
-            Assert.AreEqual("116", _session.Info.Firmware);
-            Assert.AreEqual("0000000", _session.Info.SerialNumber);
-            Assert.AreEqual(CpFlightSessionState.Starting, _session.State);
+            Assert.AreEqual("MCP737EL", sessionUnderTest.Info.Model);
+            Assert.AreEqual("116", sessionUnderTest.Info.Firmware);
+            Assert.AreEqual("0000000", sessionUnderTest.Info.SerialNumber);
+            Assert.AreEqual(CpFlightSessionState.Starting, sessionUnderTest.State);
         }
 
         [TestMethod]
@@ -121,13 +121,13 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             int ready = 0;
-            _session.Ready += (s, e) => ready++;
+            sessionUnderTest.Ready += (s, e) => ready++;
 
             // Act
             PlayStartupUntilReady();
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Ready, _session.State);
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
             Assert.AreEqual(1, ready);
         }
 
@@ -141,7 +141,7 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(1000);
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Starting, _session.State);
+            Assert.AreEqual(CpFlightSessionState.Starting, sessionUnderTest.State);
         }
 
         [TestMethod]
@@ -152,10 +152,10 @@ namespace MobiFlightCpFlight.Session.Tests
             PlayStartupUntilDumpComplete();
 
             // Assert
-            Assert.HasCount(1, _dumps);
-            Assert.AreEqual(CpFlightDumpKind.Startup, _dumps[0].Kind);
-            CollectionAssert.AreEquivalent(new[] { 38, 41, 20, 17 }, _dumps[0].SwitchKeys.ToArray());
-            Assert.IsEmpty(_keys);
+            Assert.HasCount(1, dumps);
+            Assert.AreEqual(CpFlightDumpKind.Startup, dumps[0].Kind);
+            CollectionAssert.AreEquivalent(new[] { 38, 41, 20, 17 }, dumps[0].SwitchKeys.ToArray());
+            Assert.IsEmpty(keys);
         }
 
         [TestMethod]
@@ -166,7 +166,7 @@ namespace MobiFlightCpFlight.Session.Tests
             PlayStartupUntilDumpComplete();
 
             // Assert
-            Assert.IsEmpty(_values);
+            Assert.IsEmpty(values);
         }
 
         [TestMethod]
@@ -179,11 +179,11 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(2000, "K032", "V03 090", "V02 .78");
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 32 }, _keys);
-            Assert.HasCount(2, _values);
-            Assert.AreEqual((3, 90.0), _values[0]);
-            Assert.AreEqual(2, _values[1].Display);
-            Assert.AreEqual(0.78, _values[1].Value, 0.0001);
+            CollectionAssert.AreEqual(new[] { 32 }, keys);
+            Assert.HasCount(2, values);
+            Assert.AreEqual((3, 90.0), values[0]);
+            Assert.AreEqual(2, values[1].Display);
+            Assert.AreEqual(0.78, values[1].Value, 0.0001);
         }
 
         [TestMethod]
@@ -193,22 +193,22 @@ namespace MobiFlightCpFlight.Session.Tests
             PlayStartupUntilDumpComplete();
 
             // Act
-            _clock.AdvanceMs(2000);
-            _port.ReceiveRaw("K0");
-            _session.Poll();
-            _port.ReceiveRaw("32\0");
-            _session.Poll();
+            clock.AdvanceMs(2000);
+            port.ReceiveRaw("K0");
+            sessionUnderTest.Poll();
+            port.ReceiveRaw("32\0");
+            sessionUnderTest.Poll();
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 32 }, _keys);
+            CollectionAssert.AreEqual(new[] { 32 }, keys);
         }
 
         [TestMethod]
         public void Poll_ShouldMaskSerialNumber_WhenRaisingMessageReceived()
         {
             // Arrange
-            var texts = new List<string>();
-            _session.MessageReceived += (s, text) => texts.Add(text);
+            List<string> texts = [];
+            sessionUnderTest.MessageReceived += (s, text) => texts.Add(text);
 
             // Act
             PlayFreshStartupUntilManifest();
@@ -228,7 +228,7 @@ namespace MobiFlightCpFlight.Session.Tests
             Step((int)CpFlightSession.DumpWaitTimeout.TotalMilliseconds + 1);
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Ready, _session.State);
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
         }
 
         #endregion
@@ -240,14 +240,14 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayFreshStartupUntilManifest();
-            var writesBefore = _port.Written.Count;
+            var writesBefore = port.Written.Count;
 
             // Act
-            var sent = _session.SendLed(CpFlightLedAction.On, 21);
+            var sent = sessionUnderTest.SendLed(CpFlightLedAction.On, 21);
 
             // Assert
             Assert.IsFalse(sent);
-            Assert.HasCount(writesBefore, _port.Written);
+            Assert.HasCount(writesBefore, port.Written);
         }
 
         [TestMethod]
@@ -257,14 +257,14 @@ namespace MobiFlightCpFlight.Session.Tests
             PlayStartupUntilReady();
 
             // Act
-            var led = _session.SendLed(CpFlightLedAction.On, 21);
-            var display = _session.SendDisplay(3, " 090");
+            var led = sessionUnderTest.SendLed(CpFlightLedAction.On, 21);
+            var display = sessionUnderTest.SendDisplay(3, " 090");
 
             // Assert
             Assert.IsTrue(led);
             Assert.IsTrue(display);
-            Assert.AreEqual("L0121", _port.Written[^2]);
-            Assert.AreEqual("V03 090", _port.Written[^1]);
+            Assert.AreEqual("L0121", port.Written[^2]);
+            Assert.AreEqual("V03 090", port.Written[^1]);
         }
 
         [TestMethod]
@@ -273,15 +273,15 @@ namespace MobiFlightCpFlight.Session.Tests
             // Arrange
             PlayStartupUntilReady();
             int failed = 0;
-            _session.Failed += (s, e) => failed++;
-            _port.ThrowOnWrite = true;
+            sessionUnderTest.Failed += (s, e) => failed++;
+            port.ThrowOnWrite = true;
 
             // Act
-            var sent = _session.SendLed(CpFlightLedAction.On, 21);
+            var sent = sessionUnderTest.SendLed(CpFlightLedAction.On, 21);
 
             // Assert
             Assert.IsFalse(sent);
-            Assert.AreEqual(CpFlightSessionState.Failed, _session.State);
+            Assert.AreEqual(CpFlightSessionState.Failed, sessionUnderTest.State);
             Assert.AreEqual(1, failed);
         }
 
@@ -293,57 +293,57 @@ namespace MobiFlightCpFlight.Session.Tests
         public void Poll_ShouldResendQ001Every250ms_WhenNoByteHasArrived()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
 
             // Act
             Step(260);
             Step(260);
 
             // Assert
-            CollectionAssert.AreEqual(new[] { "Q001\\0", "Q001\\0", "Q001\\0" }, _port.Written);
+            CollectionAssert.AreEqual(new[] { "Q001\\0", "Q001\\0", "Q001\\0" }, port.Written);
         }
 
         [TestMethod]
         public void Poll_ShouldNotResendQ001_WhenPanelHasAnswered()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
             Step(35, "KCPF");
 
             // Act
             Step(2000);
 
             // Assert
-            CollectionAssert.AreEqual(new[] { "Q001\\0" }, _port.Written);
+            CollectionAssert.AreEqual(new[] { "Q001\\0" }, port.Written);
         }
 
         [TestMethod]
         public void Poll_ShouldSendQ001Once_WhenResendIsSwitchedOff()
         {
             // Arrange
-            var session = new CpFlightSession(_port, _clock.Read, resendQ001: false, device: TestDevices.Mcp737el());
+            var session = new CpFlightSession(port, clock.Read, resendQ001: false, device: TestDevices.Mcp737el());
             session.Start();
 
             // Act
-            _clock.AdvanceMs(1000);
+            clock.AdvanceMs(1000);
             session.Poll();
 
             // Assert
-            CollectionAssert.AreEqual(new[] { "Q001\\0" }, _port.Written);
+            CollectionAssert.AreEqual(new[] { "Q001\\0" }, port.Written);
         }
 
         [TestMethod]
         public void Poll_ShouldFail_WhenPanelNeverAnswers()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
 
             // Act
             Step(5100);
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Failed, _session.State);
-            Assert.Contains("No answer", _session.FailureReason);
+            Assert.AreEqual(CpFlightSessionState.Failed, sessionUnderTest.State);
+            Assert.Contains("No answer", sessionUnderTest.FailureReason);
         }
 
         #endregion
@@ -354,41 +354,41 @@ namespace MobiFlightCpFlight.Session.Tests
         public void Poll_ShouldSendK999AndRepeatQ001_WhenStaleMarkerArrivesFirst()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
 
             // Act
             Step(20, "V01 004");
             Step(450);
 
             // Assert
-            Assert.AreEqual(1, _session.Recoveries);
-            Assert.AreEqual("K999\\0", _port.Written[1]);
-            Assert.AreEqual("Q001\\0", _port.Written[2]);
+            Assert.AreEqual(1, sessionUnderTest.Recoveries);
+            Assert.AreEqual("K999\\0", port.Written[1]);
+            Assert.AreEqual("Q001\\0", port.Written[2]);
         }
 
         [TestMethod]
         public void Poll_ShouldDiscardRestOfOldSession_WhenStaleMarkerArrivesFirst()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
 
             // Act
-            _clock.AdvanceMs(20);
-            _port.Receive("V01 004", "KCPF", "CPMCP737EL116");
-            _session.Poll();
+            clock.AdvanceMs(20);
+            port.Receive("V01 004", "KCPF", "CPMCP737EL116");
+            sessionUnderTest.Poll();
             Step(50, "CHIAVE0000000");
 
             // Assert
-            Assert.AreEqual(1, _session.Recoveries);
-            Assert.AreEqual(string.Empty, _session.Info.Model);
-            Assert.AreEqual(string.Empty, _session.Info.SerialNumber);
+            Assert.AreEqual(1, sessionUnderTest.Recoveries);
+            Assert.AreEqual(string.Empty, sessionUnderTest.Info.Model);
+            Assert.AreEqual(string.Empty, sessionUnderTest.Info.SerialNumber);
         }
 
         [TestMethod]
         public void Poll_ShouldComplete_WhenPanelAnswersAfterRecovery()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
             Step(20, "V01 004");
             Step(400);
             Step(2000);
@@ -402,16 +402,16 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(600);
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Ready, _session.State);
-            Assert.AreEqual("MCP737EL", _session.Info.Model);
-            Assert.HasCount(1, _dumps);
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+            Assert.AreEqual("MCP737EL", sessionUnderTest.Info.Model);
+            Assert.HasCount(1, dumps);
         }
 
         [TestMethod]
         public void Poll_ShouldRecover_WhenChiaveArrivesStraightAfterQ001()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
             Step(35, "KCPF");
             Step(15, "CPMCP737EL116");
 
@@ -419,15 +419,15 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(45, "CHIAVE0000000");
 
             // Assert
-            Assert.AreEqual(1, _session.Recoveries);
-            Assert.AreEqual("K999\\0", _port.Written[1]);
+            Assert.AreEqual(1, sessionUnderTest.Recoveries);
+            Assert.AreEqual("K999\\0", port.Written[1]);
         }
 
         [TestMethod]
         public void Poll_ShouldRecover_WhenManifestNeverArrives()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
             Step(35, "KCPF");
             Step(15, "CPMCP737EL116");
             Step(5500, "CHIAVE0000000");
@@ -436,14 +436,14 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(5000);
 
             // Assert
-            Assert.AreEqual(1, _session.Recoveries);
+            Assert.AreEqual(1, sessionUnderTest.Recoveries);
         }
 
         [TestMethod]
         public void Poll_ShouldFail_WhenRecoveryDoesNotHelp()
         {
             // Arrange
-            _session.Start();
+            sessionUnderTest.Start();
             Step(20, "V01 004");
             Step(400);
 
@@ -451,16 +451,16 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(8100);
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Failed, _session.State);
+            Assert.AreEqual(CpFlightSessionState.Failed, sessionUnderTest.State);
         }
 
         [TestMethod]
         public void Poll_ShouldReportDiagnostic_WhenRecovering()
         {
             // Arrange
-            var diagnostics = new List<string>();
-            _session.Diagnostic += (s, text) => diagnostics.Add(text);
-            _session.Start();
+            List<string> diagnostics = [];
+            sessionUnderTest.Diagnostic += (s, text) => diagnostics.Add(text);
+            sessionUnderTest.Start();
 
             // Act
             Step(20, "V01 004");
@@ -475,7 +475,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
         private void SendBatteryOnAndPlayRestoreDump(params string[] dump)
         {
-            _session.SendLed(CpFlightLedAction.On, Mcp737elProtocol.BatteryLed);
+            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
             Step(540, dump);
         }
 
@@ -484,16 +484,16 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _dumps.Clear();
+            dumps.Clear();
 
             // Act
             SendBatteryOnAndPlayRestoreDump("K038", "K041", "K020", "K017");
 
             // Assert
-            Assert.HasCount(1, _dumps);
-            Assert.AreEqual(CpFlightDumpKind.Restore, _dumps[0].Kind);
-            CollectionAssert.AreEquivalent(new[] { 38, 41, 20, 17 }, _dumps[0].SwitchKeys.ToArray());
-            Assert.IsEmpty(_keys);
+            Assert.HasCount(1, dumps);
+            Assert.AreEqual(CpFlightDumpKind.Restore, dumps[0].Kind);
+            CollectionAssert.AreEquivalent(new[] { 38, 41, 20, 17 }, dumps[0].SwitchKeys.ToArray());
+            Assert.IsEmpty(keys);
         }
 
         [TestMethod]
@@ -501,14 +501,14 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _dumps.Clear();
+            dumps.Clear();
 
             // Act
-            _session.SendLed(CpFlightLedAction.On, Mcp737elProtocol.BatteryLed);
+            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
             Step(400);
 
             // Assert
-            Assert.IsEmpty(_dumps);
+            Assert.IsEmpty(dumps);
         }
 
         [TestMethod]
@@ -516,15 +516,15 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _dumps.Clear();
+            dumps.Clear();
 
             // Act
             SendBatteryOnAndPlayRestoreDump("V03 105", "K038", "K041", "K020", "K017");
 
             // Assert
-            Assert.HasCount(1, _values);
-            Assert.AreEqual((3, 105.0), _values[0]);
-            Assert.HasCount(1, _dumps);
+            Assert.HasCount(1, values);
+            Assert.AreEqual((3, 105.0), values[0]);
+            Assert.HasCount(1, dumps);
         }
 
         [TestMethod]
@@ -532,15 +532,15 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _dumps.Clear();
+            dumps.Clear();
 
             // Act
             SendBatteryOnAndPlayRestoreDump("K038");
             Step(1600);
 
             // Assert
-            Assert.HasCount(1, _dumps);
-            CollectionAssert.AreEqual(new[] { 38 }, _dumps[0].SwitchKeys.ToArray());
+            Assert.HasCount(1, dumps);
+            CollectionAssert.AreEqual(new[] { 38 }, dumps[0].SwitchKeys.ToArray());
         }
 
         [TestMethod]
@@ -548,15 +548,15 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _dumps.Clear();
+            dumps.Clear();
 
             // Act
-            _session.SendLed(CpFlightLedAction.On, Mcp737elProtocol.BatteryLed);
+            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
             Step(1600);
 
             // Assert
-            Assert.HasCount(1, _dumps);
-            Assert.IsEmpty(_dumps[0].SwitchKeys);
+            Assert.HasCount(1, dumps);
+            Assert.IsEmpty(dumps[0].SwitchKeys);
         }
 
         [TestMethod]
@@ -564,13 +564,13 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _session.SendLed(CpFlightLedAction.On, Mcp737elProtocol.BatteryLed);
+            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
 
             // Act
             Step(100, "K032");
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 32 }, _keys);
+            CollectionAssert.AreEqual(new[] { 32 }, keys);
         }
 
         [TestMethod]
@@ -578,15 +578,15 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _dumps.Clear();
-            _session.SendLed(CpFlightLedAction.On, Mcp737elProtocol.BatteryLed);
+            dumps.Clear();
+            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
 
             // Act
-            _session.SendLed(CpFlightLedAction.Off, Mcp737elProtocol.BatteryLed);
+            sessionUnderTest.SendLed(CpFlightLedAction.Off, CpFlightMcp737Protocol.BatteryLed);
             Step(2000);
 
             // Assert
-            Assert.IsEmpty(_dumps);
+            Assert.IsEmpty(dumps);
         }
 
         [TestMethod]
@@ -594,14 +594,14 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            _dumps.Clear();
+            dumps.Clear();
 
             // Act
             SendBatteryOnAndPlayRestoreDump("K038", "K041", "K020", "K017");
             SendBatteryOnAndPlayRestoreDump("K038", "K041", "K020", "K017");
 
             // Assert
-            Assert.HasCount(2, _dumps);
+            Assert.HasCount(2, dumps);
         }
 
         [TestMethod]
@@ -614,7 +614,7 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(3000, "K019");
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 19 }, _keys);
+            CollectionAssert.AreEqual(new[] { 19 }, keys);
         }
 
         #endregion
@@ -628,12 +628,12 @@ namespace MobiFlightCpFlight.Session.Tests
             PlayStartupUntilReady();
 
             // Act
-            _session.Stop();
+            sessionUnderTest.Stop();
 
             // Assert
-            Assert.AreEqual("K999\\0", _port.Written[^1]);
-            Assert.IsFalse(_port.IsOpen);
-            Assert.AreEqual(CpFlightSessionState.Closed, _session.State);
+            Assert.AreEqual("K999\\0", port.Written[^1]);
+            Assert.IsFalse(port.IsOpen);
+            Assert.AreEqual(CpFlightSessionState.Closed, sessionUnderTest.State);
         }
 
         [TestMethod]
@@ -642,14 +642,14 @@ namespace MobiFlightCpFlight.Session.Tests
             // Arrange
             PlayStartupUntilReady();
             int failed = 0;
-            _session.Failed += (s, e) => failed++;
+            sessionUnderTest.Failed += (s, e) => failed++;
 
             // Act
-            _port.Unplug();
+            port.Unplug();
             Step(20);
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Failed, _session.State);
+            Assert.AreEqual(CpFlightSessionState.Failed, sessionUnderTest.State);
             Assert.AreEqual(1, failed);
         }
 
@@ -658,15 +658,133 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilReady();
-            _port.Unplug();
+            port.Unplug();
             Step(20);
 
             // Act
-            _session.Start();
+            sessionUnderTest.Start();
 
             // Assert
-            Assert.AreEqual(CpFlightSessionState.Starting, _session.State);
-            Assert.AreEqual(2, _port.OpenCount);
+            Assert.AreEqual(CpFlightSessionState.Starting, sessionUnderTest.State);
+            Assert.AreEqual(2, port.OpenCount);
+        }
+
+        #endregion
+
+        #region Faults in the owner's code
+
+        [TestMethod]
+        public void Poll_ShouldKeepSessionReadyAndReportFault_WhenKeyHandlerThrows()
+        {
+            // Arrange
+            List<string> faults = [];
+            sessionUnderTest.HandlerFault += (s, text) => faults.Add(text);
+            sessionUnderTest.KeyReceived += (s, e) => throw new InvalidOperationException("handler bug");
+            PlayStartupUntilDumpComplete();
+
+            // Act
+            Step(500, "K021");
+
+            // Assert
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+            Assert.HasCount(1, faults);
+            StringAssert.Contains(faults[0], "KeyReceived");
+            StringAssert.Contains(faults[0], "handler bug");
+            CollectionAssert.Contains(keys, 21);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldDeliverTheNextMessage_WhenValueHandlerThrows()
+        {
+            // Arrange
+            sessionUnderTest.ValueReceived += (s, e) => throw new InvalidOperationException("handler bug");
+            PlayStartupUntilDumpComplete();
+
+            // Act
+            Step(500, "V02 .78", "K021");
+
+            // Assert
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+            CollectionAssert.Contains(keys, 21);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldReachReady_WhenReadyHandlerThrows()
+        {
+            // Arrange
+            List<string> faults = [];
+            sessionUnderTest.HandlerFault += (s, text) => faults.Add(text);
+            sessionUnderTest.Ready += (s, e) => throw new InvalidOperationException("handler bug");
+
+            // Act
+            PlayStartupUntilReady();
+
+            // Assert
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+            Assert.HasCount(1, faults);
+            StringAssert.Contains(faults[0], "Ready");
+        }
+
+        [TestMethod]
+        public void Poll_ShouldCompleteTheDump_WhenStateDumpHandlerThrows()
+        {
+            // Arrange
+            sessionUnderTest.StateDump += (s, e) => throw new InvalidOperationException("handler bug");
+
+            // Act
+            PlayStartupUntilDumpComplete();
+
+            // Assert
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+            Assert.HasCount(1, dumps);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldReportFaultOnDiagnostic_WhenNobodyListensToHandlerFault()
+        {
+            // Arrange
+            List<string> notes = [];
+            sessionUnderTest.Diagnostic += (s, text) => notes.Add(text);
+            sessionUnderTest.Ready += (s, e) => throw new InvalidOperationException("handler bug");
+
+            // Act
+            PlayStartupUntilReady();
+
+            // Assert
+            Assert.IsTrue(notes.Exists(note => note.Contains("Ready") && note.Contains("handler bug")));
+        }
+
+        [TestMethod]
+        public void Poll_ShouldNotThrow_WhenTheFaultSubscribersThrowAsWell()
+        {
+            // Arrange
+            sessionUnderTest.HandlerFault += (s, text) => throw new InvalidOperationException("fault subscriber bug");
+            sessionUnderTest.Diagnostic += (s, text) => throw new InvalidOperationException("diagnostic subscriber bug");
+            sessionUnderTest.Ready += (s, e) => throw new InvalidOperationException("handler bug");
+
+            // Act
+            PlayStartupUntilReady();
+
+            // Assert
+            Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
+        }
+
+        [TestMethod]
+        public void Stop_ShouldCloseAndReport_WhenEndCommandCannotBeSent()
+        {
+            // Arrange
+            List<string> notes = [];
+            sessionUnderTest.Diagnostic += (s, text) => notes.Add(text);
+            PlayStartupUntilReady();
+            port.ThrowOnWrite = true;
+
+            // Act
+            sessionUnderTest.Stop();
+
+            // Assert
+            Assert.AreEqual(CpFlightSessionState.Closed, sessionUnderTest.State);
+            Assert.IsFalse(port.IsOpen);
+            Assert.IsTrue(notes.Exists(note => note.Contains("end command")));
         }
 
         #endregion

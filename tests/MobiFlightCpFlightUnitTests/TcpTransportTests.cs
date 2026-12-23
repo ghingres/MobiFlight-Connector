@@ -22,27 +22,27 @@ namespace MobiFlightCpFlight.Session.Tests
         /// <summary>A fake panel: listens on a free loopback port and hands out the connection a client made.</summary>
         private sealed class FakePanelServer : IDisposable
         {
-            private readonly TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
+            private readonly TcpListener testListener = new TcpListener(IPAddress.Loopback, 0);
 
-            public FakePanelServer() => _listener.Start();
+            public FakePanelServer() => testListener.Start();
 
-            public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+            public int Port => ((IPEndPoint)testListener.LocalEndpoint).Port;
 
             public TcpClient Accept()
             {
-                var accepting = _listener.AcceptTcpClientAsync();
+                var accepting = testListener.AcceptTcpClientAsync();
                 Assert.IsTrue(accepting.Wait(WaitMilliseconds), "The client did not connect.");
                 return accepting.Result;
             }
 
-            public void Dispose() => _listener.Stop();
+            public void Dispose() => testListener.Stop();
         }
 
-        private static TcpCpFlightTransport CreateTransport(int port, List<string> diagnostics = null, string host = "127.0.0.1")
-            => new TcpCpFlightTransport(host, port, ConnectTimeout, diagnostics == null ? null : diagnostics.Add);
+        private static CpFlightTcpTransport CreateTransport(int port, List<string> diagnostics = null, string host = "127.0.0.1")
+            => new CpFlightTcpTransport(host, port, ConnectTimeout, diagnostics is null ? null : diagnostics.Add);
 
         /// <summary>Reads from the transport until the text has arrived, because the bytes of one write can come in pieces.</summary>
-        private static string ReadText(TcpCpFlightTransport transport, int expectedLength)
+        private static string ReadText(CpFlightTcpTransport transport, int expectedLength)
         {
             var received = new StringBuilder();
             var buffer = new byte[256];
@@ -64,7 +64,7 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             using var server = new FakePanelServer();
-            var diagnostics = new List<string>();
+            List<string> diagnostics = [];
             using var transport = CreateTransport(server.Port, diagnostics);
 
             // Act
@@ -150,10 +150,10 @@ namespace MobiFlightCpFlight.Session.Tests
             // Arrange
             // Act
             // Assert
-            Assert.ThrowsExactly<ArgumentException>(() => new TcpCpFlightTransport(" ", 4500, ConnectTimeout));
-            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new TcpCpFlightTransport("127.0.0.1", 0, ConnectTimeout));
-            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new TcpCpFlightTransport("127.0.0.1", 65536, ConnectTimeout));
-            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new TcpCpFlightTransport("127.0.0.1", 4500, TimeSpan.Zero));
+            Assert.ThrowsExactly<ArgumentException>(() => new CpFlightTcpTransport(" ", 4500, ConnectTimeout));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new CpFlightTcpTransport("127.0.0.1", 0, ConnectTimeout));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new CpFlightTcpTransport("127.0.0.1", 65536, ConnectTimeout));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new CpFlightTcpTransport("127.0.0.1", 4500, TimeSpan.Zero));
         }
 
         #endregion
@@ -165,7 +165,7 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             // Act
-            var text = TcpCpFlightTransport.DescribeConnectTimeout("192.168.1.40", 4500, TimeSpan.FromSeconds(5));
+            var text = CpFlightTcpTransport.DescribeConnectTimeout("192.168.1.40", 4500, TimeSpan.FromSeconds(5));
 
             // Assert
             Assert.Contains("192.168.1.40:4500", text);
@@ -183,10 +183,10 @@ namespace MobiFlightCpFlight.Session.Tests
             var other = new SocketException((int)SocketError.AccessDenied);
 
             // Act
-            var refusedText = TcpCpFlightTransport.DescribeConnectError("panel", 4500, refused, ConnectTimeout);
-            var unreachableText = TcpCpFlightTransport.DescribeConnectError("panel", 4500, unreachable, ConnectTimeout);
-            var timedOutText = TcpCpFlightTransport.DescribeConnectError("panel", 4500, timedOut, ConnectTimeout);
-            var otherText = TcpCpFlightTransport.DescribeConnectError("panel", 4500, other, ConnectTimeout);
+            var refusedText = CpFlightTcpTransport.DescribeConnectError("panel", 4500, refused, ConnectTimeout);
+            var unreachableText = CpFlightTcpTransport.DescribeConnectError("panel", 4500, unreachable, ConnectTimeout);
+            var timedOutText = CpFlightTcpTransport.DescribeConnectError("panel", 4500, timedOut, ConnectTimeout);
+            var otherText = CpFlightTcpTransport.DescribeConnectError("panel", 4500, other, ConnectTimeout);
 
             // Assert
             Assert.Contains("refused", refusedText);

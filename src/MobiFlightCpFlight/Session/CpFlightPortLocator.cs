@@ -35,9 +35,18 @@ namespace MobiFlightCpFlight.Session
         // FTDI instance ids look like FTDIBUS\VID_0403+PID_6001+<serial>\0000 (format assumed, not yet captured on the target PC)
         private static readonly Regex InstanceSerialPattern = new Regex(@"VID_[0-9A-Fa-f]{4}\+PID_[0-9A-Fa-f]{4}\+(?<sn>[0-9A-Za-z]+)\\");
 
-        public static IReadOnlyList<CpFlightPortInfo> FindCandidates(int vendorId = FtdiVendorId, int productId = FtdiDefaultProductId)
+        /// <summary>
+        /// Finds the serial ports of USB devices with the given ids. A failing WMI query gives an empty list, so the
+        /// dialog still opens, but the reason is passed to <paramref name="reportProblem"/> so it is not mistaken for
+        /// "no panel connected".
+        /// </summary>
+        /// <param name="vendorId">USB vendor id.</param>
+        /// <param name="productId">USB product id.</param>
+        /// <param name="reportProblem">Receives the reason when the query failed. Optional.</param>
+        public static IReadOnlyList<CpFlightPortInfo> FindCandidates(int vendorId = FtdiVendorId, int productId = FtdiDefaultProductId,
+            Action<string> reportProblem = null)
         {
-            var result = new List<CpFlightPortInfo>();
+            List<CpFlightPortInfo> result = [];
             try
             {
                 using (var searcher = new ManagementObjectSearcher("root\\CIMV2",
@@ -54,9 +63,13 @@ namespace MobiFlightCpFlight.Session
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is ManagementException || ex is System.Runtime.InteropServices.COMException
+                                       || ex is UnauthorizedAccessException || ex is InvalidOperationException
+                                       || ex is PlatformNotSupportedException)
             {
-                return new List<CpFlightPortInfo>();
+                // WMI is not available (service stopped, no rights, or not Windows): behave as if no port was found.
+                reportProblem?.Invoke($"The list of USB serial ports could not be read ({ex.GetType().Name}: {ex.Message}).");
+                return [];
             }
             return result;
         }

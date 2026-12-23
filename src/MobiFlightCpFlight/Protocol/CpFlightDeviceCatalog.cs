@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,15 +14,15 @@ namespace MobiFlightCpFlight.Protocol
         public const string DefaultFolder = "Joysticks";
 
         private static readonly object Gate = new object();
-        private static List<CpFlightDeviceDescription> _devices;
-        private static List<string> _problems = new List<string>();
+        private static List<CpFlightDeviceDescription> loadedDevices;
+        private static List<string> loadProblems = [];
 
         /// <summary>The problems found by the last load, one readable sentence each. Empty when everything loaded.</summary>
         public static IReadOnlyList<string> Problems
         {
             get
             {
-                lock (Gate) { return _problems.ToList(); }
+                lock (Gate) { return loadProblems.ToList(); }
             }
         }
 
@@ -31,7 +32,7 @@ namespace MobiFlightCpFlight.Protocol
             lock (Gate)
             {
                 EnsureLoaded();
-                return _devices.FirstOrDefault(device => device.Model == model);
+                return loadedDevices.FirstOrDefault(device => device.Model == model);
             }
         }
 
@@ -43,7 +44,7 @@ namespace MobiFlightCpFlight.Protocol
                 lock (Gate)
                 {
                     EnsureLoaded();
-                    return _devices.ToList();
+                    return loadedDevices.ToList();
                 }
             }
         }
@@ -53,29 +54,31 @@ namespace MobiFlightCpFlight.Protocol
         {
             lock (Gate)
             {
-                var problems = new List<string>();
-                _devices = CpFlightDeviceDescriptionLoader.LoadFolder(folder, problems);
-                _problems = problems;
+                List<string> problems = [];
+                loadedDevices = CpFlightDeviceDescriptionLoader.LoadFolder(folder, problems);
+                loadProblems = problems;
             }
         }
 
         /// <summary>Replaces the catalog content without touching the disk. For tests.</summary>
         public static void Use(IEnumerable<CpFlightDeviceDescription> devices)
         {
+            ArgumentNullException.ThrowIfNull(devices);
+
             lock (Gate)
             {
-                _devices = devices.ToList();
-                _problems = new List<string>();
+                loadedDevices = devices.ToList();
+                loadProblems = [];
             }
         }
 
         private static void EnsureLoaded()
         {
-            if (_devices != null) return;
+            if (loadedDevices is not null) return;
 
-            var problems = new List<string>();
-            _devices = CpFlightDeviceDescriptionLoader.LoadFolder(DefaultFolder, problems);
-            _problems = problems;
+            List<string> problems = [];
+            loadedDevices = CpFlightDeviceDescriptionLoader.LoadFolder(DefaultFolder, problems);
+            loadProblems = problems;
         }
     }
 }

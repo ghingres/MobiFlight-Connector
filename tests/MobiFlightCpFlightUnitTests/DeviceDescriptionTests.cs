@@ -18,7 +18,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         /// <summary>Builds the text of a description file; every part can be replaced to create one specific mistake.</summary>
         private static string DescriptionJson(string keys = MinimalKeys, string outputs = MinimalOutputs, string displays = MinimalDisplays, string model = "TEST1", string connections = null)
             => "{\"Model\":\"" + model + "\",\"Label\":\"Test panel\","
-                + (connections == null ? string.Empty : "\"Connections\":" + connections + ",")
+                + (connections is null ? string.Empty : "\"Connections\":" + connections + ",")
                 + "\"Keys\":" + keys + ",\"Outputs\":" + outputs + ",\"Displays\":" + displays + "}";
 
         private static CpFlightDeviceDescriptionException ParseExpectingFailure(string json)
@@ -31,7 +31,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void ShippedFiles_ShouldLoadWithoutProblems_WhenTheFolderIsRead()
         {
             // Arrange
-            var problems = new List<string>();
+            List<string> problems = [];
 
             // Act
             var devices = CpFlightDeviceDescriptionLoader.LoadFolder(TestDevices.DeviceFolder, problems);
@@ -420,7 +420,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
                 File.WriteAllText(Path.Combine(folder, "broken.cpflight.json"), "{ not json");
                 // Sorts after good.cpflight.json, so the first file wins and this one is reported.
                 File.WriteAllText(Path.Combine(folder, "zz-copy.cpflight.json"), DescriptionJson(model: "GOOD1"));
-                var problems = new List<string>();
+                List<string> problems = [];
 
                 // Act
                 var devices = CpFlightDeviceDescriptionLoader.LoadFolder(folder, problems);
@@ -442,7 +442,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void LoadFolder_ShouldReportProblem_WhenFolderDoesNotExist()
         {
             // Arrange
-            var problems = new List<string>();
+            List<string> problems = [];
             var missingFolder = Path.Combine(Path.GetTempPath(), "cpflight-missing-" + Guid.NewGuid().ToString("N"));
 
             // Act
@@ -462,7 +462,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             try
             {
                 File.WriteAllText(Path.Combine(folder, "good.cpflight.json"), DescriptionJson());
-                var problems = new List<string>();
+                List<string> problems = [];
 
                 // Act
                 var devices = CpFlightDeviceDescriptionLoader.LoadFolder(folder, problems);

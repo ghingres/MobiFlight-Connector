@@ -111,7 +111,10 @@
         "HostMissing": "Gib den Hostnamen oder die IP-Adresse ein.",
         "TcpPortInvalid": "Der TCP-Port muss eine Zahl von 1 bis 65535 sein.",
         "TimeoutInvalid": "Das Verbindungs-Zeitlimit muss eine ganze Zahl von 1 bis 60 Sekunden sein.",
-        "ConnectionInUse": "Ein anderes Panel verwendet diesen Port oder diese Adresse bereits."
+        "ConnectionInUse": "Ein anderes Panel verwendet diesen Port oder diese Adresse bereits.",
+        "EntryEmpty": "Die Liste enthält einen leeren Eintrag.",
+        "ListMissing": "Die Nachricht mit den Einstellungen war unvollständig, daher wurde nichts geändert.",
+        "SaveFailed": "Die Einstellungen konnten nicht gespeichert werden: {{detail}}"
       },
       "Footer": {
         "Cancel": "Abbrechen",

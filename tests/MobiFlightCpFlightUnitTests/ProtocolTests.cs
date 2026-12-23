@@ -13,7 +13,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse("KCPF");
+            var message = CpFlightMcp737Protocol.Parse("KCPF");
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Hello, message.Kind);
@@ -24,7 +24,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse("CPMCP737EL116");
+            var message = CpFlightMcp737Protocol.Parse("CPMCP737EL116");
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Model, message.Kind);
@@ -37,7 +37,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse("CHIAVE0000000");
+            var message = CpFlightMcp737Protocol.Parse("CHIAVE0000000");
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Serial, message.Kind);
@@ -51,7 +51,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse(line);
+            var message = CpFlightMcp737Protocol.Parse(line);
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Manifest, message.Kind);
@@ -66,7 +66,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse(line);
+            var message = CpFlightMcp737Protocol.Parse(line);
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Key, message.Kind);
@@ -82,7 +82,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse(line);
+            var message = CpFlightMcp737Protocol.Parse(line);
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.DisplayValue, message.Kind);
@@ -99,7 +99,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse(line);
+            var message = CpFlightMcp737Protocol.Parse(line);
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Unknown, message.Kind);
@@ -110,7 +110,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var message = Mcp737elProtocol.Parse(null);
+            var message = CpFlightMcp737Protocol.Parse(null);
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Unknown, message.Kind);
@@ -131,7 +131,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var parsed = Mcp737elProtocol.TryParseDisplayValue(index, payload, out double value);
+            var parsed = CpFlightMcp737Protocol.TryParseDisplayValue(index, payload, out double value);
 
             // Assert
             Assert.IsTrue(parsed);
@@ -146,7 +146,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var parsed = Mcp737elProtocol.TryParseDisplayValue(index, payload, out _);
+            var parsed = CpFlightMcp737Protocol.TryParseDisplayValue(index, payload, out _);
 
             // Assert
             Assert.IsFalse(parsed);
@@ -161,9 +161,9 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var on = Mcp737elProtocol.Led(CpFlightLedAction.On, 21);
-            var off = Mcp737elProtocol.Led(CpFlightLedAction.Off, 21);
-            var battery = Mcp737elProtocol.Led(CpFlightLedAction.Off, Mcp737elProtocol.BatteryLed);
+            var on = CpFlightMcp737Protocol.Led(CpFlightLedAction.On, 21);
+            var off = CpFlightMcp737Protocol.Led(CpFlightLedAction.Off, 21);
+            var battery = CpFlightMcp737Protocol.Led(CpFlightLedAction.Off, CpFlightMcp737Protocol.BatteryLed);
 
             // Assert
             Assert.AreEqual("L0121", on);
@@ -176,7 +176,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var wire = Mcp737elProtocol.ControlToWire(Mcp737elProtocol.QueryCommand);
+            var wire = CpFlightMcp737Protocol.ControlToWire(CpFlightMcp737Protocol.QueryCommand);
 
             // Assert
             CollectionAssert.AreEqual(new byte[] { (byte)'Q', (byte)'0', (byte)'0', (byte)'1', 0 }, wire);
@@ -187,7 +187,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var wire = Mcp737elProtocol.CommandToWire("L0121");
+            var wire = CpFlightMcp737Protocol.CommandToWire("L0121");
 
             // Assert
             Assert.HasCount(5, wire);

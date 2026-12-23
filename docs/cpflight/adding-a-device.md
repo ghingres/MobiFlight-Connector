@@ -42,4 +42,4 @@ same `Model`, the first one found wins and the second is reported.
 4. Run the CPFlight unit tests.
 
 A new model also needs its name in the `DataRow` lists of the tests that check the shipped files
-(`DeviceDescriptionTests`, `CpFlightMcp737elTests`).
+(`DeviceDescriptionTests`, `CpFlightMcp737Tests`).

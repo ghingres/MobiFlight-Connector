@@ -37,6 +37,33 @@ export interface CpFlightModelOption {
   Connections: CpFlightConnectionType[]
 }
 
+/**
+ * What the backend found wrong with the settings the user tried to apply. The dialog looks the translation up under
+ * ControllerManagement.CpFlight.Problems.<Code>; the names match CpFlightProblemCode in the backend.
+ */
+export type CpFlightBackendProblemCode =
+  | "EntryEmpty"
+  | "NameInvalid"
+  | "ModelUnknown"
+  | "ConnectionNotSupported"
+  | "NameInUse"
+  | "PortInvalid"
+  | "HostMissing"
+  | "TcpPortInvalid"
+  | "TimeoutInvalid"
+  | "ConnectionInUse"
+  | "ListMissing"
+  | "SaveFailed"
+
+/** One problem the backend reported */
+export interface CpFlightBackendProblem {
+  Code: CpFlightBackendProblemCode
+  /** The panel the problem belongs to; null when it belongs to the whole list */
+  Name: string | null
+  /** Technical text for the few problems that carry one (why a save failed); null otherwise */
+  Detail: string | null
+}
+
 /** What the CPFlight dialog needs, sent by the backend */
 export interface CpFlightSettingsUpdate {
   Endpoints: CpFlightEndpoint[]
@@ -49,5 +76,5 @@ export interface CpFlightSettingsUpdate {
   DefaultConnectTimeoutSeconds: number
   Ports: CpFlightPortOption[]
   /** Why the last update was refused; empty when it was accepted */
-  Problems: string[]
+  Problems: CpFlightBackendProblem[]
 }

@@ -15,24 +15,26 @@ using System.Threading.Tasks;
 namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 {
     [TestClass]
-    public class CpFlightMcp737elTests
+    public class CpFlightMcp737Tests
     {
         private const string DefinitionPath = "src/MobiFlightConnector/Joysticks/cpflight/cpflight_mcp737el.joystick.json";
 
         /// <summary>Fake serial port: tests queue panel output and read back what the host wrote.</summary>
         private sealed class FakePort : ICpFlightTransport
         {
-            private readonly Queue<byte[]> _incoming = new();
+            private readonly Queue<byte[]> incoming = new();
 
             public List<string> Written { get; } = new();
             public bool IsOpen { get; private set; }
             public int OpenCount { get; private set; }
+            /// <summary>When set, Dispose throws, as a serial port does when its USB device vanished.</summary>
+            public bool ThrowOnDispose { get; set; }
 
             public void Receive(params string[] messages)
             {
                 var sb = new StringBuilder();
                 foreach (var m in messages) sb.Append(m).Append('\0');
-                _incoming.Enqueue(Encoding.ASCII.GetBytes(sb.ToString()));
+                incoming.Enqueue(Encoding.ASCII.GetBytes(sb.ToString()));
             }
 
             public void Unplug() => IsOpen = false;
@@ -45,8 +47,8 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             public int Read(byte[] buffer)
             {
-                if (_incoming.Count == 0) return 0;
-                var chunk = _incoming.Dequeue();
+                if (incoming.Count == 0) return 0;
+                var chunk = incoming.Dequeue();
                 Array.Copy(chunk, buffer, chunk.Length);
                 return chunk.Length;
             }
@@ -55,15 +57,19 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             public void Close() => IsOpen = false;
 
-            public void Dispose() => IsOpen = false;
+            public void Dispose()
+            {
+                IsOpen = false;
+                if (ThrowOnDispose) throw new IOException("The port no longer exists.");
+            }
         }
 
-        private FakePort _port;
-        private DateTime _now;
-        private JoystickDefinition _definition;
-        private CpFlightDeviceDescription _device;
-        private CpFlightMcp737el _panel;
-        private List<InputEventArgs> _events;
+        private FakePort fakePort;
+        private DateTime currentTime;
+        private JoystickDefinition joystickDefinition;
+        private CpFlightDeviceDescription deviceDescription;
+        private CpFlightMcp737 panelUnderTest;
+        private List<InputEventArgs> receivedEvents;
 
         private const string DeviceFolder = "src/MobiFlightConnector/Joysticks/cpflight";
 
@@ -71,22 +77,22 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         private static CpFlightDeviceDescription LoadDeviceDescription()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, DeviceFolder)))
+            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, DeviceFolder)))
             {
                 dir = dir.Parent;
             }
 
             Assert.IsNotNull(dir, $"Cannot find {DeviceFolder} above {AppContext.BaseDirectory}");
-            var problems = new List<string>();
+            List<string> problems = [];
             var devices = CpFlightDeviceDescriptionLoader.LoadFolder(Path.Combine(dir.FullName, DeviceFolder), problems);
             Assert.IsEmpty(problems, string.Join(" ", problems));
-            return devices.Single(device => device.Model == Mcp737elModel.ModelName);
+            return devices.Single(device => device.Model == CpFlightMcp737Models.El);
         }
 
         private static JoystickDefinition LoadDefinition()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, DefinitionPath)))
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, DefinitionPath)))
             {
                 dir = dir.Parent;
             }
@@ -99,27 +105,27 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         [TestInitialize]
         public void Setup()
         {
-            _port = new FakePort();
-            _now = new DateTime(2026, 10, 25, 12, 0, 0, DateTimeKind.Utc);
-            _definition = LoadDefinition();
-            _device = LoadDeviceDescription();
-            var endpoint = new CpFlightEndpoint { Name = "1", Model = Mcp737elModel.ModelName, Port = "COM5" };
-            _panel = new CpFlightMcp737el(_definition, endpoint, _port, () => _now, _device);
-            _events = new List<InputEventArgs>();
-            _panel.OnButtonPressed += (s, e) => _events.Add(e);
+            fakePort = new FakePort();
+            currentTime = new DateTime(2026, 10, 25, 12, 0, 0, DateTimeKind.Utc);
+            joystickDefinition = LoadDefinition();
+            deviceDescription = LoadDeviceDescription();
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = CpFlightMcp737Models.El, Port = "COM5" };
+            panelUnderTest = new CpFlightMcp737(joystickDefinition, endpoint, fakePort, () => currentTime, deviceDescription);
+            receivedEvents = new List<InputEventArgs>();
+            panelUnderTest.OnButtonPressed += (s, e) => receivedEvents.Add(e);
         }
 
         private void Step(int ms, params string[] messages)
         {
-            _now = _now.AddMilliseconds(ms);
-            if (messages.Length > 0) _port.Receive(messages);
-            _panel.Update();
+            currentTime = currentTime.AddMilliseconds(ms);
+            if (messages.Length > 0) fakePort.Receive(messages);
+            panelUnderTest.Update();
         }
 
         // Times from the probe runs: identity at once, CHIAVE and MOD485 after ~5.5 s, the state dump ~2 s later.
         private void StartUntilManifest(string modelLine = "CPMCP737EL116")
         {
-            _panel.Connect(IntPtr.Zero);
+            panelUnderTest.Connect(IntPtr.Zero);
             Step(35, "KCPF");
             Step(15, modelLine);
             Step(5500, "CHIAVE0000000");
@@ -134,7 +140,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Step(600);
         }
 
-        private string ButtonName(int id) => _definition.Inputs.First(i => i.Id == id && i.Type == JoystickDeviceType.Button).Name;
+        private string ButtonName(int id) => joystickDefinition.Inputs.First(i => i.Id == id && i.Type == JoystickDeviceType.Button).Name;
 
         #region TCP/IP connection
 
@@ -177,12 +183,12 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             public void Dispose() => IsOpen = false;
         }
 
-        private FakeTcpPort _tcpPort;
-        private CpFlightMcp737el _tcpPanel;
+        private FakeTcpPort tcpPort;
+        private CpFlightMcp737 tcpPanel;
 
         private void CreateTcpPanel()
         {
-            _tcpPort = new FakeTcpPort();
+            tcpPort = new FakeTcpPort();
             var endpoint = new CpFlightEndpoint
             {
                 Name = "1",
@@ -192,13 +198,13 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
                 TcpPort = 4500,
             };
             var device = LoadAllDeviceDescriptions().Single(d => d.Model == "MCP737PRO");
-            _tcpPanel = new CpFlightMcp737el(LoadDefinitionFor("MCP737PRO"), endpoint, _tcpPort, () => _now, device);
+            tcpPanel = new CpFlightMcp737(LoadDefinitionFor("MCP737PRO"), endpoint, tcpPort, () => currentTime, device);
         }
 
         private void StepTcp(int ms)
         {
-            _now = _now.AddMilliseconds(ms);
-            _tcpPanel.Update();
+            currentTime = currentTime.AddMilliseconds(ms);
+            tcpPanel.Update();
         }
 
         [TestMethod]
@@ -206,16 +212,16 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             CreateTcpPanel();
-            _tcpPanel.Connect(IntPtr.Zero);
+            tcpPanel.Connect(IntPtr.Zero);
 
             // Act
             StepTcp(100);
             StepTcp(100);
 
             // Assert: one connection attempt is running, and nothing was sent yet
-            Assert.AreEqual(1, _tcpPort.OpenAsyncCount);
-            Assert.AreEqual(0, _tcpPort.OpenCount);
-            Assert.IsEmpty(_tcpPort.Written);
+            Assert.AreEqual(1, tcpPort.OpenAsyncCount);
+            Assert.AreEqual(0, tcpPort.OpenCount);
+            Assert.IsEmpty(tcpPort.Written);
         }
 
         [TestMethod]
@@ -223,15 +229,15 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             CreateTcpPanel();
-            _tcpPanel.Connect(IntPtr.Zero);
-            _tcpPort.FinishConnecting();
+            tcpPanel.Connect(IntPtr.Zero);
+            tcpPort.FinishConnecting();
 
             // Act
             StepTcp(100);
 
             // Assert
-            Assert.AreEqual(1, _tcpPort.OpenCount);
-            Assert.Contains("Q001\\0", _tcpPort.Written);
+            Assert.AreEqual(1, tcpPort.OpenCount);
+            Assert.Contains("Q001\\0", tcpPort.Written);
         }
 
         [TestMethod]
@@ -239,19 +245,19 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             CreateTcpPanel();
-            _tcpPanel.Connect(IntPtr.Zero);
-            _tcpPort.FailConnecting("refused");
+            tcpPanel.Connect(IntPtr.Zero);
+            tcpPort.FailConnecting("refused");
 
             // Act
             StepTcp(100);
-            var attemptsRightAfterTheFailure = _tcpPort.OpenAsyncCount;
+            var attemptsRightAfterTheFailure = tcpPort.OpenAsyncCount;
             StepTcp(3500);
 
             // Assert: no session was started, and a new attempt began after the delay
             Assert.AreEqual(1, attemptsRightAfterTheFailure);
-            Assert.AreEqual(2, _tcpPort.OpenAsyncCount);
-            Assert.AreEqual(0, _tcpPort.OpenCount);
-            Assert.IsEmpty(_tcpPort.Written);
+            Assert.AreEqual(2, tcpPort.OpenAsyncCount);
+            Assert.AreEqual(0, tcpPort.OpenCount);
+            Assert.IsEmpty(tcpPort.Written);
         }
 
         #endregion
@@ -269,13 +275,13 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         private static List<CpFlightDeviceDescription> LoadAllDeviceDescriptions()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, DeviceFolder)))
+            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, DeviceFolder)))
             {
                 dir = dir.Parent;
             }
 
             Assert.IsNotNull(dir, $"Cannot find {DeviceFolder} above {AppContext.BaseDirectory}");
-            var problems = new List<string>();
+            List<string> problems = [];
             var devices = CpFlightDeviceDescriptionLoader.LoadFolder(Path.Combine(dir.FullName, DeviceFolder), problems);
             Assert.IsEmpty(problems, string.Join(" ", problems));
             return devices;
@@ -285,7 +291,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             var path = $"src/MobiFlightConnector/Joysticks/cpflight/cpflight_{model.ToLowerInvariant()}.joystick.json";
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, path)))
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, path)))
             {
                 dir = dir.Parent;
             }
@@ -331,12 +337,12 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Act
             var unknownOutputs = definition.Outputs
-                .Where(o => o.Type == "LcdDisplay" ? device.FindDisplayById(o.Id) == null : device.FindOutput(o.Id) == null)
+                .Where(o => o.Type == "LcdDisplay" ? device.FindDisplayById(o.Id) is null : device.FindOutput(o.Id) is null)
                 .Select(o => o.Id)
                 .ToList();
 
             // Assert
-            Assert.AreEqual(CpFlightMcp737el.DefinitionNameFor(model), definition.InstanceName);
+            Assert.AreEqual(CpFlightMcp737.DefinitionNameFor(model), definition.InstanceName);
             Assert.IsEmpty(unknownOutputs);
         }
 
@@ -350,7 +356,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             // Act
-            var result = CpFlightMcp737el.IsCpFlightDefinition(instanceName);
+            var result = CpFlightMcp737.IsCpFlightDefinition(instanceName);
 
             // Assert
             Assert.AreEqual(expected, result);
@@ -366,7 +372,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
                 var endpoint = new CpFlightEndpoint { Name = "1", Model = "MCP737PRO", Port = "COM5" };
 
                 // Act
-                var panel = new CpFlightMcp737el(LoadDefinitionFor("MCP737PRO"), endpoint, _port, () => _now);
+                var panel = new CpFlightMcp737(LoadDefinitionFor("MCP737PRO"), endpoint, fakePort, () => currentTime);
 
                 // Assert
                 Assert.AreEqual("CPFlight MCP737PRO", panel.Name);
@@ -389,7 +395,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
                 // Act
                 var exception = Assert.ThrowsExactly<InvalidOperationException>(
-                    () => new CpFlightMcp737el(LoadDefinitionFor("MCP737NG"), endpoint, _port, () => _now));
+                    () => new CpFlightMcp737(LoadDefinitionFor("MCP737NG"), endpoint, fakePort, () => currentTime));
 
                 // Assert
                 StringAssert.Contains(exception.Message, "MCP737NG");
@@ -472,12 +478,12 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         public void Definition_ShouldMapEveryOutputToAKnownCommand_WhenLoaded()
         {
             // Arrange
-            var ledIds = _definition.Outputs.Where(o => o.Type != "LcdDisplay").Select(o => o.Id);
-            var displayIds = _definition.Outputs.Where(o => o.Type == "LcdDisplay").Select(o => o.Id);
+            var ledIds = joystickDefinition.Outputs.Where(o => o.Type != "LcdDisplay").Select(o => o.Id);
+            var displayIds = joystickDefinition.Outputs.Where(o => o.Type == "LcdDisplay").Select(o => o.Id);
 
             // Act
-            var unknownLeds = ledIds.Where(id => _device.FindOutput(id) == null).ToList();
-            var unknownDisplays = displayIds.Where(id => _device.FindDisplayById(id) == null).ToList();
+            var unknownLeds = ledIds.Where(id => deviceDescription.FindOutput(id) is null).ToList();
+            var unknownDisplays = displayIds.Where(id => deviceDescription.FindDisplayById(id) is null).ToList();
 
             // Assert
             Assert.IsEmpty(unknownLeds);
@@ -490,7 +496,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             // Act
-            var axisIds = _definition.Inputs.Where(i => i.Type == JoystickDeviceType.Axis).Select(i => i.Id).OrderBy(i => i).ToList();
+            var axisIds = joystickDefinition.Inputs.Where(i => i.Type == JoystickDeviceType.Axis).Select(i => i.Id).OrderBy(i => i).ToList();
 
             // Assert
             // 48 to 53 are the six knob windows (V01 to V06); 54 is the bank angle selector (V09).
@@ -506,34 +512,34 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _events.Clear();
+            receivedEvents.Clear();
 
             // Act
             Step(500, "K021");
-            var afterFirstUpdate = _events.ToList();
+            var afterFirstUpdate = receivedEvents.ToList();
             Step(20);
 
             // Assert
             Assert.HasCount(1, afterFirstUpdate);
             Assert.AreEqual((double)MobiFlightButton.InputEvent.PRESS, afterFirstUpdate[0].Value);
             Assert.AreEqual(ButtonName(21), afterFirstUpdate[0].Device.Name);
-            Assert.HasCount(2, _events);
-            Assert.AreEqual((double)MobiFlightButton.InputEvent.RELEASE, _events[1].Value);
+            Assert.HasCount(2, receivedEvents);
+            Assert.AreEqual((double)MobiFlightButton.InputEvent.RELEASE, receivedEvents[1].Value);
         }
 
         [TestMethod]
         public void Update_ShouldRaisePressOnlyForSwitchesThatAreOn_WhenStartupDumpArrives()
         {
             // Arrange
-            _events.Clear();
+            receivedEvents.Clear();
 
             // Act
             StartUntilDumpComplete();
 
             // Assert
-            Assert.HasCount(1, _events);
-            Assert.AreEqual(ButtonName(17), _events[0].Device.Name);
-            Assert.AreEqual((double)MobiFlightButton.InputEvent.PRESS, _events[0].Value);
+            Assert.HasCount(1, receivedEvents);
+            Assert.AreEqual(ButtonName(17), receivedEvents[0].Device.Name);
+            Assert.AreEqual((double)MobiFlightButton.InputEvent.PRESS, receivedEvents[0].Value);
         }
 
         [TestMethod]
@@ -541,15 +547,15 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _events.Clear();
+            receivedEvents.Clear();
 
             // Act
             Step(500, "K018");
 
             // Assert
-            Assert.HasCount(1, _events);
-            Assert.AreEqual(ButtonName(17), _events[0].Device.Name);
-            Assert.AreEqual((double)MobiFlightButton.InputEvent.RELEASE, _events[0].Value);
+            Assert.HasCount(1, receivedEvents);
+            Assert.AreEqual(ButtonName(17), receivedEvents[0].Device.Name);
+            Assert.AreEqual((double)MobiFlightButton.InputEvent.RELEASE, receivedEvents[0].Value);
         }
 
         [TestMethod]
@@ -557,24 +563,24 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _events.Clear();
-            var axis = _definition.Inputs.First(i => i.Id == 49);
+            receivedEvents.Clear();
+            var axis = joystickDefinition.Inputs.First(i => i.Id == 49);
 
             // Act
             Step(500, "V02 .78");
 
             // Assert
-            Assert.HasCount(1, _events);
-            Assert.AreEqual(DeviceType.AnalogInput, _events[0].InputType);
-            Assert.AreEqual(axis.Name, _events[0].Device.Name);
-            Assert.AreEqual(0.78, _events[0].Value, 0.0001);
+            Assert.HasCount(1, receivedEvents);
+            Assert.AreEqual(DeviceType.AnalogInput, receivedEvents[0].InputType);
+            Assert.AreEqual(axis.Name, receivedEvents[0].Device.Name);
+            Assert.AreEqual(0.78, receivedEvents[0].Value, 0.0001);
         }
 
         [TestMethod]
         public void Definition_ShouldGiveEveryInputAName_WhenJoystickDefinitionIsRead()
         {
             // Arrange: reading the Name of an axis with an id that MobiFlight cannot map throws, and that stops MobiFlight starting.
-            var inputs = _definition.Inputs;
+            var inputs = joystickDefinition.Inputs;
 
             // Act
             var names = inputs.Select(input => input.Name).ToList();
@@ -589,17 +595,17 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange: the panel reports the bank angle limit as V09 while HDG SEL is held and the heading knob is turned.
             StartUntilDumpComplete();
-            _events.Clear();
-            var bankAngleAxis = _definition.Inputs.First(i => i.Label == "BANK ANGLE");
+            receivedEvents.Clear();
+            var bankAngleAxis = joystickDefinition.Inputs.First(i => i.Label == "BANK ANGLE");
 
             // Act
             Step(500, "V0925");
 
             // Assert
-            Assert.HasCount(1, _events);
-            Assert.AreEqual(DeviceType.AnalogInput, _events[0].InputType);
-            Assert.AreEqual(bankAngleAxis.Name, _events[0].Device.Name);
-            Assert.AreEqual(25, _events[0].Value, 0.0001);
+            Assert.HasCount(1, receivedEvents);
+            Assert.AreEqual(DeviceType.AnalogInput, receivedEvents[0].InputType);
+            Assert.AreEqual(bankAngleAxis.Name, receivedEvents[0].Device.Name);
+            Assert.AreEqual(25, receivedEvents[0].Value, 0.0001);
         }
 
         [TestMethod]
@@ -608,14 +614,14 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             // Arrange
             StartUntilDumpComplete();
             Step(500, "V02 .78");
-            _events.Clear();
+            receivedEvents.Clear();
 
             // Act
-            _panel.Retrigger();
+            panelUnderTest.Retrigger();
             Step(20);
 
             // Assert
-            Assert.IsFalse(_events.Any(e => e.InputType == DeviceType.AnalogInput));
+            Assert.IsFalse(receivedEvents.Any(e => e.InputType == DeviceType.AnalogInput));
         }
 
         #endregion
@@ -626,20 +632,20 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         public void SetOutputDeviceState_ShouldSendLedOnlyAfterReady_WhenSetBeforeStartup()
         {
             // Arrange
-            _panel.Connect(IntPtr.Zero);
-            _panel.SetOutputDeviceState("N1", 1);
+            panelUnderTest.Connect(IntPtr.Zero);
+            panelUnderTest.SetOutputDeviceState("N1", 1);
             Step(35, "KCPF");
             Step(15, "CPMCP737EL116");
             Step(5500, "CHIAVE0000000");
             Step(50, "MOD485");
-            var beforeReady = _port.Written.ToList();
+            var beforeReady = fakePort.Written.ToList();
 
             // Act
             Step(1960, "K038", "K041");
 
             // Assert
             CollectionAssert.DoesNotContain(beforeReady, "L0121");
-            CollectionAssert.Contains(_port.Written, "L0121");
+            CollectionAssert.Contains(fakePort.Written, "L0121");
         }
 
         [TestMethod]
@@ -647,15 +653,15 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetOutputDeviceState("N1", 1);
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("N1", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Act
-            _panel.SetOutputDeviceState("N1", 1);
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("N1", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Assert
-            Assert.AreEqual(1, _port.Written.Count(w => w == "L0121"));
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "L0121"));
         }
 
         [TestMethod]
@@ -663,18 +669,18 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetOutputDeviceState("BATTERY", 1);
-            _panel.UpdateOutputDeviceStates();
-            var afterLit = _port.Written.ToList();
+            panelUnderTest.SetOutputDeviceState("BATTERY", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
+            var afterLit = fakePort.Written.ToList();
 
             // Act
-            _panel.SetOutputDeviceState("BATTERY", 0);
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("BATTERY", 0);
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Assert
             CollectionAssert.DoesNotContain(afterLit, "L1195");
             CollectionAssert.DoesNotContain(afterLit, "L0195");
-            CollectionAssert.Contains(_port.Written, "L1195");
+            CollectionAssert.Contains(fakePort.Written, "L1195");
         }
 
         [TestMethod]
@@ -684,11 +690,11 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             StartUntilDumpComplete();
 
             // Act
-            _panel.SetLcdDisplay("LCD HEADING", "90");
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Assert
-            Assert.IsTrue(_port.Written.Any(w => w.StartsWith("V03")), string.Join(",", _port.Written));
+            Assert.IsTrue(fakePort.Written.Any(w => w.StartsWith("V03")), string.Join(",", fakePort.Written));
         }
 
         [TestMethod]
@@ -696,16 +702,16 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetLcdDisplay("LCD HEADING", "90");
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
             Step(500, "V03 012");
 
             // Act
-            _panel.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
             Step(600);
 
             // Assert
-            Assert.AreEqual(2, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
+            Assert.AreEqual(2, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
         }
 
         [TestMethod]
@@ -713,16 +719,16 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange: a config ran and wrote the heading, then stopped.
             StartUntilDumpComplete();
-            _panel.SetLcdDisplay("LCD HEADING", "90");
-            _panel.UpdateOutputDeviceStates();
-            _panel.Stop();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
+            panelUnderTest.Stop();
 
             // Act: the pilot turns the heading knob while MobiFlight is not running a config.
             Step(500, "V03 012");
             Step(1000);
 
             // Assert: the old config value was not written back over the knob.
-            Assert.AreEqual(1, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
         }
 
         [TestMethod]
@@ -730,17 +736,17 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetLcdDisplay("LCD HEADING", "90");
-            _panel.UpdateOutputDeviceStates();
-            _panel.Stop();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
+            panelUnderTest.Stop();
             Step(500, "V03 012");
 
             // Act: the next run starts with the same value as the previous one.
-            _panel.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
             Step(600);
 
             // Assert: the panel shows 012 now, so 090 has to be written again.
-            Assert.AreEqual(2, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
+            Assert.AreEqual(2, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
         }
 
         [TestMethod]
@@ -748,16 +754,16 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetLcdDisplay("LCD HEADING", "90");
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
             Step(500, "V03 012");
 
             // Act
-            _panel.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
             Step(100);
 
             // Assert
-            Assert.AreEqual(1, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
         }
 
         [TestMethod]
@@ -765,18 +771,18 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetLcdDisplay("LCD HEADING", "90");
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
             Step(500, "V03 012");
 
             // Act
             Step(100);
-            _panel.SetLcdDisplay("LCD HEADING", "12");
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "12");
             Step(600);
 
             // Assert
-            Assert.AreEqual(1, _port.Written.Count(w => w == "V03 090"), string.Join(",", _port.Written));
-            Assert.AreEqual(0, _port.Written.Count(w => w == "V03 012"), string.Join(",", _port.Written));
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
+            Assert.AreEqual(0, fakePort.Written.Count(w => w == "V03 012"), string.Join(",", fakePort.Written));
         }
 
         [TestMethod]
@@ -787,11 +793,11 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Step(500, "V05+0250");
 
             // Act
-            _panel.SetLcdDisplay("LCD VERTICAL SPEED", "250");
+            panelUnderTest.SetLcdDisplay("LCD VERTICAL SPEED", "250");
             Step(600);
 
             // Assert
-            Assert.IsFalse(_port.Written.Any(w => w.StartsWith("V05")), string.Join(",", _port.Written));
+            Assert.IsFalse(fakePort.Written.Any(w => w.StartsWith("V05")), string.Join(",", fakePort.Written));
         }
 
         [TestMethod]
@@ -802,11 +808,11 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Step(500, "V05+0250");
 
             // Act
-            _panel.SetLcdDisplay("LCD VERTICAL SPEED", "300");
+            panelUnderTest.SetLcdDisplay("LCD VERTICAL SPEED", "300");
             Step(600);
 
             // Assert
-            CollectionAssert.Contains(_port.Written, "V05+0300");
+            CollectionAssert.Contains(fakePort.Written, "V05+0300");
         }
 
         [TestMethod]
@@ -814,15 +820,15 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetOutputDeviceState("N1", 1);
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("N1", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Act
-            _panel.Stop();
+            panelUnderTest.Stop();
 
             // Assert
-            CollectionAssert.Contains(_port.Written, "L1121");
-            CollectionAssert.DoesNotContain(_port.Written, "L1195");
+            CollectionAssert.Contains(fakePort.Written, "L1121");
+            CollectionAssert.DoesNotContain(fakePort.Written, "L1195");
         }
 
         [TestMethod]
@@ -830,17 +836,17 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetOutputDeviceState("N1", 1);
-            _panel.UpdateOutputDeviceStates();
-            _panel.SetOutputDeviceState("N1", 0);
-            _panel.UpdateOutputDeviceStates();
-            var offsBefore = _port.Written.Count(w => w == "L1121");
+            panelUnderTest.SetOutputDeviceState("N1", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("N1", 0);
+            panelUnderTest.UpdateOutputDeviceStates();
+            var offsBefore = fakePort.Written.Count(w => w == "L1121");
 
             // Act
-            _panel.Stop();
+            panelUnderTest.Stop();
 
             // Assert
-            Assert.AreEqual(offsBefore + 1, _port.Written.Count(w => w == "L1121"));
+            Assert.AreEqual(offsBefore + 1, fakePort.Written.Count(w => w == "L1121"));
         }
 
         [TestMethod]
@@ -848,18 +854,18 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetOutputDeviceState("LNAV", 1);
-            _panel.UpdateOutputDeviceStates();
-            _panel.SetOutputDeviceState("LNAV", 0);
-            _panel.UpdateOutputDeviceStates();
-            var offsBefore = _port.Written.Count(w => w == "L1127");
+            panelUnderTest.SetOutputDeviceState("LNAV", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("LNAV", 0);
+            panelUnderTest.UpdateOutputDeviceStates();
+            var offsBefore = fakePort.Written.Count(w => w == "L1127");
 
             // Act
             Step(400);
             Step(400);
 
             // Assert
-            Assert.AreEqual(offsBefore + 1, _port.Written.Count(w => w == "L1127"));
+            Assert.AreEqual(offsBefore + 1, fakePort.Written.Count(w => w == "L1127"));
         }
 
         [TestMethod]
@@ -867,18 +873,18 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetLcdDisplay("LCD SPEED", "250");
-            _panel.UpdateOutputDeviceStates();
-            var speedWritesBefore = _port.Written.Count(w => w == "V02 250");
+            panelUnderTest.SetLcdDisplay("LCD SPEED", "250");
+            panelUnderTest.UpdateOutputDeviceStates();
+            var speedWritesBefore = fakePort.Written.Count(w => w == "V02 250");
 
             // Act
-            _panel.SetOutputDeviceState("IAS/MACH MODE", 1);
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("IAS/MACH MODE", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Assert
-            Assert.AreEqual(speedWritesBefore + 1, _port.Written.Count(w => w == "V02 250"));
-            var machCommandPosition = _port.Written.ToList().LastIndexOf("L1055");
-            var speedCommandPosition = _port.Written.ToList().LastIndexOf("V02 250");
+            Assert.AreEqual(speedWritesBefore + 1, fakePort.Written.Count(w => w == "V02 250"));
+            var machCommandPosition = fakePort.Written.ToList().LastIndexOf("L1055");
+            var speedCommandPosition = fakePort.Written.ToList().LastIndexOf("V02 250");
             Assert.IsGreaterThan(machCommandPosition, speedCommandPosition, "The speed value must follow the mode command.");
         }
 
@@ -889,16 +895,16 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             StartUntilDumpComplete();
 
             // Act
-            _panel.SetOutputDeviceState("SPEED WINDOW", 0);
-            _panel.SetOutputDeviceState("V/S WINDOW", 1);
-            _panel.UpdateOutputDeviceStates();
-            _panel.SetOutputDeviceState("SPEED WINDOW", 1);
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("SPEED WINDOW", 0);
+            panelUnderTest.SetOutputDeviceState("V/S WINDOW", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("SPEED WINDOW", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Assert
-            CollectionAssert.Contains(_port.Written, "X1002");
-            CollectionAssert.Contains(_port.Written, "X1105");
-            CollectionAssert.Contains(_port.Written, "X1102");
+            CollectionAssert.Contains(fakePort.Written, "X1002");
+            CollectionAssert.Contains(fakePort.Written, "X1105");
+            CollectionAssert.Contains(fakePort.Written, "X1102");
         }
 
         [TestMethod]
@@ -906,14 +912,14 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _panel.SetOutputDeviceState("SPEED WINDOW", 1);
-            _panel.UpdateOutputDeviceStates();
+            panelUnderTest.SetOutputDeviceState("SPEED WINDOW", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
 
             // Act
-            _panel.Stop();
+            panelUnderTest.Stop();
 
             // Assert
-            CollectionAssert.DoesNotContain(_port.Written, "X1002");
+            CollectionAssert.DoesNotContain(fakePort.Written, "X1002");
         }
 
         #endregion
@@ -925,15 +931,92 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             StartUntilDumpComplete();
-            _port.Unplug();
+            fakePort.Unplug();
             Step(20);
-            var opensAfterUnplug = _port.OpenCount;
+            var opensAfterUnplug = fakePort.OpenCount;
 
             // Act
             Step(3100);
 
             // Assert
-            Assert.AreEqual(opensAfterUnplug + 1, _port.OpenCount);
+            Assert.AreEqual(opensAfterUnplug + 1, fakePort.OpenCount);
+        }
+
+        #endregion
+
+        #region Exceptions
+
+        [TestMethod]
+        public void Update_ShouldRaiseTheRemainingEvents_WhenAnInputHandlerThrows()
+        {
+            // Arrange: the first handler to run throws, as a faulty config handler in MobiFlight could.
+            StartUntilDumpComplete();
+            receivedEvents.Clear();
+            var hasThrown = false;
+            panelUnderTest.OnButtonPressed += (s, e) =>
+            {
+                if (hasThrown) return;
+                hasThrown = true;
+                throw new InvalidOperationException("handler bug");
+            };
+
+            // Act: a momentary key and a switch change arrive together, so two events are queued.
+            Step(500, "K021", "K018");
+
+            // Assert
+            Assert.IsTrue(hasThrown);
+            Assert.HasCount(2, receivedEvents);
+        }
+
+        [TestMethod]
+        public void Update_ShouldReleaseTheButton_WhenAnInputHandlerThrewOnThePress()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            receivedEvents.Clear();
+            var hasThrown = false;
+            panelUnderTest.OnButtonPressed += (s, e) =>
+            {
+                if (hasThrown) return;
+                hasThrown = true;
+                throw new InvalidOperationException("handler bug");
+            };
+
+            // Act
+            Step(500, "K021");
+            Step(20);
+
+            // Assert
+            Assert.HasCount(2, receivedEvents);
+            Assert.AreEqual((double)MobiFlightButton.InputEvent.RELEASE, receivedEvents[1].Value);
+        }
+
+        [TestMethod]
+        public void Shutdown_ShouldCloseThePortAndNotThrow_WhenDisposingTheTransportFails()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            fakePort.ThrowOnDispose = true;
+
+            // Act
+            panelUnderTest.Shutdown();
+
+            // Assert
+            Assert.IsFalse(fakePort.IsOpen);
+        }
+
+        [TestMethod]
+        public void Update_ShouldRaiseNoEvent_WhenAValueIsForADisplayThisPanelDoesNotHave()
+        {
+            // Arrange: a chained EFIS reports its knobs as V12 and V13, which the MCP does not have.
+            StartUntilDumpComplete();
+            receivedEvents.Clear();
+
+            // Act
+            Step(500, "V12 250");
+
+            // Assert
+            Assert.IsEmpty(receivedEvents);
         }
 
         #endregion

@@ -53,7 +53,7 @@ namespace MobiFlight.BrowserMessages.Outgoing
         /// <summary>The serial ports of this PC, panel candidates first.</summary>
         public List<CpFlightPortOption> Ports { get; set; } = [];
 
-        /// <summary>Why the last update was refused, one sentence each. Empty when it was accepted or none was sent.</summary>
-        public List<string> Problems { get; set; } = [];
+        /// <summary>Why the last update was refused, one code per fault; the dialog translates them. Empty when it was accepted or none was sent.</summary>
+        public List<CpFlightProblem> Problems { get; set; } = [];
     }
 }

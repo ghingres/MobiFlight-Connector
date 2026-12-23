@@ -18,7 +18,7 @@ namespace MobiFlightCpFlight.Session
     /// The session never waits on the network: the owner calls <see cref="OpenAsync"/> in the background first, and the
     /// later <see cref="Open"/> only takes over the finished connection. <see cref="Read"/> never blocks.
     /// </summary>
-    public sealed class TcpCpFlightTransport : ICpFlightTransport, ICpFlightAsyncOpen
+    public sealed class CpFlightTcpTransport : ICpFlightTransport, ICpFlightAsyncOpen
     {
         /// <summary>A silent link (power off, cable pulled) is noticed by the operating system after about this long.</summary>
         public static readonly TimeSpan KeepAliveTime = TimeSpan.FromSeconds(10);
@@ -32,45 +32,45 @@ namespace MobiFlightCpFlight.Session
         /// <summary>A send that does not finish within this time counts as a lost connection.</summary>
         private const int SendTimeoutMilliseconds = 500;
 
-        private readonly string _host;
-        private readonly int _port;
-        private readonly TimeSpan _connectTimeout;
-        private readonly Action<string> _diagnostic;
-        private readonly Lock _gate = new Lock();
+        private readonly string host;
+        private readonly int port;
+        private readonly TimeSpan connectTimeout;
+        private readonly Action<string> diagnostic;
+        private readonly Lock gate = new Lock();
 
-        private Socket _socket;
+        private Socket socket;
 
         // True while the connection is believed to be up. Read by the polling thread, written by the connect task.
-        private volatile bool _isOpen;
+        private volatile bool isOpen;
 
         // True after OpenAsync finished and before Open took the connection over.
-        private bool _isConnectedInBackground;
-        private bool _isDisposed;
+        private bool isConnectedInBackground;
+        private bool isDisposed;
 
         /// <param name="host">Host name or IPv4 address of the panel.</param>
         /// <param name="port">TCP port of the panel.</param>
         /// <param name="connectTimeout">How long name lookup and connect may take together.</param>
         /// <param name="diagnostic">Receives one line for each stage that worked (name resolved, connected). Optional.</param>
-        public TcpCpFlightTransport(string host, int port, TimeSpan connectTimeout, Action<string> diagnostic = null)
+        public CpFlightTcpTransport(string host, int port, TimeSpan connectTimeout, Action<string> diagnostic = null)
         {
             if (string.IsNullOrWhiteSpace(host)) throw new ArgumentException("The host must not be empty.", nameof(host));
             if (port < 1 || port > CpFlightEndpointList.MaxTcpPort) throw new ArgumentOutOfRangeException(nameof(port));
             if (connectTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(connectTimeout));
 
-            _host = host.Trim();
-            _port = port;
-            _connectTimeout = connectTimeout;
-            _diagnostic = diagnostic;
+            this.host = host.Trim();
+            this.port = port;
+            this.connectTimeout = connectTimeout;
+            this.diagnostic = diagnostic;
         }
 
         /// <summary>True while the connection is up; turns false by itself when the panel or the network closes it.</summary>
-        public bool IsOpen => _isOpen && _socket != null;
+        public bool IsOpen => isOpen && this.socket is not null;
 
         public string ClosedMessage =>
-            $"The TCP/IP connection to {_host}:{_port} closed (panel switched off, cable pulled or network lost).";
+            $"The TCP/IP connection to {this.host}:{this.port} closed (panel switched off, cable pulled or network lost).";
 
         public string NoAnswerMessage =>
-            $"Connected to {_host}:{_port}, but the panel did not answer Q001. The port may be wrong, the device may not be " +
+            $"Connected to {this.host}:{this.port}, but the panel did not answer Q001. The port may be wrong, the device may not be " +
             "a CPFlight panel, or another program (for example CPFlight's FS_COM) may already hold the connection.";
 
         /// <summary>
@@ -79,20 +79,20 @@ namespace MobiFlightCpFlight.Session
         /// </summary>
         public void Open()
         {
-            lock (_gate)
+            lock (gate)
             {
-                if (_isConnectedInBackground && _isOpen)
+                if (isConnectedInBackground && isOpen)
                 {
-                    _isConnectedInBackground = false;
+                    isConnectedInBackground = false;
                     return;
                 }
             }
 
             OpenAsync().GetAwaiter().GetResult();
 
-            lock (_gate)
+            lock (gate)
             {
-                _isConnectedInBackground = false;
+                isConnectedInBackground = false;
             }
         }
 
@@ -102,7 +102,7 @@ namespace MobiFlightCpFlight.Session
             CloseSocket();
 
             var stopwatch = Stopwatch.StartNew();
-            using var timeout = new CancellationTokenSource(_connectTimeout);
+            using var timeout = new CancellationTokenSource(this.connectTimeout);
 
             var addresses = await ResolveAsync(timeout.Token).ConfigureAwait(false);
             var (socket, address) = await ConnectAsync(addresses, timeout.Token).ConfigureAwait(false);
@@ -111,27 +111,27 @@ namespace MobiFlightCpFlight.Session
             socket.SendTimeout = SendTimeoutMilliseconds;
             ConfigureKeepAlive(socket);
 
-            lock (_gate)
+            lock (gate)
             {
-                if (_isDisposed)
+                if (isDisposed)
                 {
                     socket.Dispose();
-                    throw new ObjectDisposedException(nameof(TcpCpFlightTransport));
+                    throw new ObjectDisposedException(nameof(CpFlightTcpTransport));
                 }
 
-                _socket = socket;
-                _isOpen = true;
-                _isConnectedInBackground = true;
+                this.socket = socket;
+                isOpen = true;
+                isConnectedInBackground = true;
             }
 
-            _diagnostic?.Invoke($"Connected to {address}:{_port} in {stopwatch.ElapsedMilliseconds} ms.");
+            this.diagnostic?.Invoke($"Connected to {address}:{this.port} in {stopwatch.ElapsedMilliseconds} ms.");
         }
 
         /// <summary>Copies the bytes that have arrived, never waits, and notices when the other side closed the connection.</summary>
         public int Read(byte[] buffer)
         {
-            var socket = _socket;
-            if (socket == null || !_isOpen) return 0;
+            var socket = this.socket;
+            if (socket is null || !isOpen) return 0;
 
             try
             {
@@ -158,8 +158,8 @@ namespace MobiFlightCpFlight.Session
 
         public void Write(byte[] data)
         {
-            var socket = _socket;
-            if (socket == null || !_isOpen) throw new InvalidOperationException("The TCP/IP connection is not open.");
+            var socket = this.socket;
+            if (socket is null || !isOpen) throw new InvalidOperationException("The TCP/IP connection is not open.");
 
             try
             {
@@ -170,7 +170,7 @@ namespace MobiFlightCpFlight.Session
             catch (SocketException ex)
             {
                 MarkClosed();
-                throw new IOException($"Sending to {_host}:{_port} failed: {ex.Message}", ex);
+                throw new IOException($"Sending to {this.host}:{this.port} failed: {ex.Message}", ex);
             }
         }
 
@@ -178,32 +178,30 @@ namespace MobiFlightCpFlight.Session
 
         public void Dispose()
         {
-            lock (_gate)
+            lock (gate)
             {
-                _isDisposed = true;
+                isDisposed = true;
             }
 
             CloseSocket();
         }
 
-        #region Connecting
-
         private async Task<IPAddress[]> ResolveAsync(CancellationToken timeout)
         {
-            if (IPAddress.TryParse(_host, out var literal)) return [literal];
+            if (IPAddress.TryParse(this.host, out var literal)) return [literal];
 
             IPAddress[] found;
             try
             {
-                found = await Dns.GetHostAddressesAsync(_host, timeout).ConfigureAwait(false);
+                found = await Dns.GetHostAddressesAsync(this.host, timeout).ConfigureAwait(false);
             }
             catch (OperationCanceledException ex)
             {
-                throw new CpFlightConnectException(CpFlightConnectStage.Resolve, DescribeResolveTimeout(_host, _connectTimeout), ex);
+                throw new CpFlightConnectException(CpFlightConnectStage.Resolve, DescribeResolveTimeout(this.host, this.connectTimeout), ex);
             }
             catch (SocketException ex)
             {
-                throw new CpFlightConnectException(CpFlightConnectStage.Resolve, DescribeResolveFailure(_host), ex);
+                throw new CpFlightConnectException(CpFlightConnectStage.Resolve, DescribeResolveFailure(this.host), ex);
             }
 
             // The panels are IPv4 devices: try those first, in case the name also has an IPv6 address.
@@ -212,9 +210,9 @@ namespace MobiFlightCpFlight.Session
                 .OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)
                 .ToArray();
             if (ordered.Length == 0)
-                throw new CpFlightConnectException(CpFlightConnectStage.Resolve, DescribeResolveFailure(_host));
+                throw new CpFlightConnectException(CpFlightConnectStage.Resolve, DescribeResolveFailure(this.host));
 
-            _diagnostic?.Invoke($"Resolved {_host} to {ordered[0]}.");
+            this.diagnostic?.Invoke($"Resolved {this.host} to {ordered[0]}.");
             return ordered;
         }
 
@@ -227,13 +225,13 @@ namespace MobiFlightCpFlight.Session
                 var candidate = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
                 try
                 {
-                    await candidate.ConnectAsync(new IPEndPoint(address, _port), timeout).ConfigureAwait(false);
+                    await candidate.ConnectAsync(new IPEndPoint(address, this.port), timeout).ConfigureAwait(false);
                     return (candidate, address);
                 }
                 catch (OperationCanceledException ex)
                 {
                     candidate.Dispose();
-                    throw new CpFlightConnectException(CpFlightConnectStage.Connect, DescribeConnectTimeout(_host, _port, _connectTimeout), ex);
+                    throw new CpFlightConnectException(CpFlightConnectStage.Connect, DescribeConnectTimeout(this.host, this.port, this.connectTimeout), ex);
                 }
                 catch (SocketException ex)
                 {
@@ -242,7 +240,7 @@ namespace MobiFlightCpFlight.Session
                 }
             }
 
-            throw new CpFlightConnectException(CpFlightConnectStage.Connect, DescribeConnectError(_host, _port, lastError, _connectTimeout), lastError);
+            throw new CpFlightConnectException(CpFlightConnectStage.Connect, DescribeConnectError(this.host, this.port, lastError, this.connectTimeout), lastError);
         }
 
         // Without keep-alive a panel that is switched off or unplugged leaves the connection looking open for a long time.
@@ -258,13 +256,9 @@ namespace MobiFlightCpFlight.Session
             catch (Exception ex) when (ex is SocketException || ex is PlatformNotSupportedException)
             {
                 // Not fatal: a dropped link is then noticed later, when a send fails.
-                _diagnostic?.Invoke($"Could not set the TCP keep-alive options ({ex.Message}); a lost connection may be noticed late.");
+                this.diagnostic?.Invoke($"Could not set the TCP keep-alive options ({ex.Message}); a lost connection may be noticed late.");
             }
         }
-
-        #endregion
-
-        #region Failure texts
 
         // The texts are complete sentences for the log, and are kept separate so they can be tested without a network.
 
@@ -299,22 +293,20 @@ namespace MobiFlightCpFlight.Session
             }
         }
 
-        #endregion
-
-        private void MarkClosed() => _isOpen = false;
+        private void MarkClosed() => isOpen = false;
 
         private void CloseSocket()
         {
             Socket socket;
-            lock (_gate)
+            lock (gate)
             {
-                socket = _socket;
-                _socket = null;
-                _isOpen = false;
-                _isConnectedInBackground = false;
+                socket = this.socket;
+                this.socket = null;
+                isOpen = false;
+                isConnectedInBackground = false;
             }
 
-            if (socket == null) return;
+            if (socket is null) return;
 
             try
             {

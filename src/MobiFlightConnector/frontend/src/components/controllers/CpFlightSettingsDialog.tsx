@@ -27,7 +27,7 @@ import {
   CpFlightSettingsUpdate,
 } from "@/types/cpflight"
 import { IconTrash } from "@tabler/icons-react"
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 /** What the user edits in the dialog; Apply sends it to the backend as a whole */
@@ -74,47 +74,43 @@ const CpFlightSettingsDialog = () => {
     storedDraft !== null &&
     !isSameSettings(draft, storedDraft)
 
-  const receiveSettings = useCallback(
-    (message: { payload: unknown }) => {
-      const update = message.payload as CpFlightSettingsUpdate
-      setStored(update)
+  useAppMessage("CpFlightSettingsUpdate", (message: { payload: unknown }) => {
+    const update = message.payload as CpFlightSettingsUpdate
+    setStored(update)
 
-      // A refused update leaves the dialog open with the draft, so the user can fix it.
-      if (isApplying) {
-        setIsApplying(false)
-        if (update.Problems.length === 0) {
-          // Accepted: the backend's list is now the stored one, so the draft starts from it again
-          setDraft({
-            Endpoints: update.Endpoints,
-            AutoDetect: update.AutoDetect,
-          })
-          setIsOpen(false)
-        }
-        return
+    // A refused update leaves the dialog open with the draft, so the user can fix it.
+    if (isApplying) {
+      setIsApplying(false)
+      if (update.Problems.length === 0) {
+        // Accepted: the backend's list is now the stored one, so the draft starts from it again
+        setDraft({
+          Endpoints: update.Endpoints,
+          AutoDetect: update.AutoDetect,
+        })
+        setIsOpen(false)
       }
+      return
+    }
 
-      // New information only replaces the draft while the user has not changed it
-      setDraft((current) => {
-        const hasUserChanges =
-          current !== null &&
-          stored !== null &&
-          !isSameSettings(current, {
-            Endpoints: stored.Endpoints,
-            AutoDetect: stored.AutoDetect,
-          })
-        return hasUserChanges
-          ? current
-          : { Endpoints: update.Endpoints, AutoDetect: update.AutoDetect }
-      })
-      setNewModel((current) => current || update.Models[0]?.Model || "")
-      setNewTcpPort((current) => current || String(update.DefaultTcpPort))
-      setNewConnectTimeout(
-        (current) => current || String(update.DefaultConnectTimeoutSeconds),
-      )
-    },
-    [isApplying, stored],
-  )
-  useAppMessage("CpFlightSettingsUpdate", receiveSettings)
+    // New information only replaces the draft while the user has not changed it
+    setDraft((current) => {
+      const hasUserChanges =
+        current !== null &&
+        stored !== null &&
+        !isSameSettings(current, {
+          Endpoints: stored.Endpoints,
+          AutoDetect: stored.AutoDetect,
+        })
+      return hasUserChanges
+        ? current
+        : { Endpoints: update.Endpoints, AutoDetect: update.AutoDetect }
+    })
+    setNewModel((current) => current || update.Models[0]?.Model || "")
+    setNewTcpPort((current) => current || String(update.DefaultTcpPort))
+    setNewConnectTimeout(
+      (current) => current || String(update.DefaultConnectTimeoutSeconds),
+    )
+  })
 
   const openDialog = () => {
     setIsOpen(true)
@@ -465,8 +461,17 @@ const CpFlightSettingsDialog = () => {
                     {t("ControllerManagement.CpFlight.Problems.BackendRefused")}
                   </p>
                   <ul className="list-disc pl-5">
-                    {stored.Problems.map((problem) => (
-                      <li key={problem}>{problem}</li>
+                    {stored.Problems.map((problem, index) => (
+                      <li
+                        key={`${problem.Code}-${problem.Name ?? ""}-${index}`}
+                      >
+                        {problem.Name &&
+                          `${t("ControllerManagement.CpFlight.Problems.Panel", { name: problem.Name })} `}
+                        {t(
+                          `ControllerManagement.CpFlight.Problems.${problem.Code}`,
+                          { detail: problem.Detail ?? "" },
+                        )}
+                      </li>
                     ))}
                   </ul>
                 </div>

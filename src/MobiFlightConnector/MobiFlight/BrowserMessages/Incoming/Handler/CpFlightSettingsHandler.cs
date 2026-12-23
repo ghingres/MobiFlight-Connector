@@ -36,7 +36,15 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         /// <summary>Answers the frontend with the current settings and a fresh port list.</summary>
         public void Handle(CommandRequestCpFlightSettings message)
         {
-            PublishCurrentSettings(problems: []);
+            try
+            {
+                PublishCurrentSettings(problems: []);
+            }
+            catch (Exception ex)
+            {
+                // Nothing can be sent when publishing itself failed; the log is the only place left to say so.
+                Log.Instance.log($"CPFlight settings could not be sent to the dialog: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         /// <summary>
@@ -51,25 +59,50 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             if (message.Endpoints is null)
             {
                 Log.Instance.log("CPFlight settings not saved: the message has no endpoint list.", LogSeverity.Warn);
-                PublishCurrentSettings(["The message has no list of panels."]);
+                TryPublishCurrentSettings([new CpFlightProblem(CpFlightProblemCode.ListMissing)]);
                 return;
             }
 
             var problems = CpFlightEndpointList.Validate(message.Endpoints, GetConnectionsByModel(GetModelOptions()));
             if (problems.Count > 0)
             {
-                Log.Instance.log($"CPFlight settings not saved: {string.Join(" ", problems)}", LogSeverity.Warn);
-                PublishCurrentSettings(problems);
+                Log.Instance.log($"CPFlight settings not saved: {string.Join(" ", problems.Select(problem => problem.Describe()))}", LogSeverity.Warn);
+                TryPublishCurrentSettings(problems);
                 return;
             }
 
-            CpFlightSettings.Save(message.Endpoints, message.AutoDetect);
+            try
+            {
+                CpFlightSettings.Save(message.Endpoints, message.AutoDetect);
+            }
+            catch (Exception ex)
+            {
+                // The user settings file could not be written (locked, read-only, disk full). Tell the dialog, so it does
+                // not wait for an answer that never comes, and keep the controllers as they are.
+                Log.Instance.log($"CPFlight settings could not be saved: {ex.Message}", LogSeverity.Error);
+                TryPublishCurrentSettings([new CpFlightProblem(CpFlightProblemCode.SaveFailed, detail: ex.Message)]);
+                return;
+            }
+
             Log.Instance.log(
                 $"CPFlight settings saved: {message.Endpoints.Count} panel(s), auto-detect {(message.AutoDetect ? "on" : "off")}.",
                 LogSeverity.Info);
 
             RestartControllers();
-            PublishCurrentSettings(problems: []);
+            TryPublishCurrentSettings(problems: []);
+        }
+
+        /// <summary>Publishes the settings and logs, instead of throwing, when that is not possible.</summary>
+        private void TryPublishCurrentSettings(List<CpFlightProblem> problems)
+        {
+            try
+            {
+                PublishCurrentSettings(problems);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight settings could not be sent to the dialog: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         private void RestartControllers()
@@ -85,7 +118,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             }
         }
 
-        private void PublishCurrentSettings(List<string> problems)
+        private void PublishCurrentSettings(List<CpFlightProblem> problems)
         {
             publish(new CpFlightSettingsUpdate
             {
@@ -121,8 +154,8 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             {
                 options.Add(new CpFlightModelOption
                 {
-                    Model = Mcp737elModel.ModelName,
-                    Label = Mcp737elModel.ModelName,
+                    Model = CpFlightMcp737Models.El,
+                    Label = CpFlightMcp737Models.El,
                     Connections = [CpFlightEndpointType.Serial],
                 });
             }
@@ -138,7 +171,10 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         {
             try
             {
-                var candidatePorts = CpFlightPortLocator.FindCandidates().Select(candidate => candidate.PortName).ToList();
+                var candidatePorts = CpFlightPortLocator
+                    .FindCandidates(reportProblem: text => Log.Instance.log(text, LogSeverity.Warn))
+                    .Select(candidate => candidate.PortName)
+                    .ToList();
                 var otherPorts = SerialPort.GetPortNames().Where(port => !candidatePorts.Contains(port)).OrderBy(port => port);
 
                 return [
