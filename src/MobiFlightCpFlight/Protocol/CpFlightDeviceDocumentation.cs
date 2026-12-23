@@ -58,7 +58,38 @@ namespace MobiFlightCpFlight.Protocol
                     .Append(Cell(display.Label)).Append(" | ").Append(Cell(display.Description)).Append(" |\n");
             }
 
+            AppendValues(text, device);
+
             return text.ToString();
+        }
+
+        // The Values section only appears for a device whose file declares values, so the pages of the MCP737 models stay as they are.
+        private static void AppendValues(StringBuilder text, CpFlightDeviceDescription device)
+        {
+            if (device.Values.Count == 0) return;
+
+            text.Append("\n## Values\n\n");
+            text.Append("Numbers the module and the host exchange at FSUIPC style offsets. An offset is four hex digits; a value is stored as the raw number the module sends ");
+            text.Append("(for example a BCD frequency such as 114.20 is 0x1420). A value with several parts is spread over several offsets.\n\n");
+            text.Append("| Id | Label | Offsets | Notes |\n");
+            text.Append("|---|---|---|---|\n");
+            foreach (var value in device.Values)
+            {
+                text.Append("| ").Append(Cell(value.Id)).Append(" | ").Append(Cell(value.Label)).Append(" | ")
+                    .Append(Cell(DescribeParts(value))).Append(" | ").Append(Cell(value.Description)).Append(" |\n");
+            }
+        }
+
+        // For example "0350, 2 bytes, Bcd" or "Main: 034C, 2 bytes, Bcd; Extension: 0356, 2 bytes, Bcd".
+        private static string DescribeParts(CpFlightValueInfo value)
+        {
+            var parts = value.Parts.Select(part =>
+            {
+                var scale = part.Scale is null ? string.Empty : ", scale " + part.Scale.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var name = string.IsNullOrEmpty(part.Name) ? string.Empty : part.Name + ": ";
+                return name + part.Offset.ToString("X4") + ", " + part.Size + " byte" + (part.Size == 1 ? string.Empty : "s") + ", " + part.Encoding + scale;
+            });
+            return string.Join("; ", parts);
         }
 
         // Lists the command sent for each state the output distinguishes, for example "0 = L1127, 1 = L0127".

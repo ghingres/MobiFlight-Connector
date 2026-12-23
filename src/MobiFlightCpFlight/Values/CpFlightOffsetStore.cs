@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
+using MobiFlightCpFlight.Protocol;
 
 namespace MobiFlightCpFlight.Values
 {
@@ -123,6 +125,30 @@ namespace MobiFlightCpFlight.Values
 
             Report(problem);
             return usable;
+        }
+
+        /// <summary>
+        /// Declares every offset of every value that a device description lists in its "Values" section. Call it once
+        /// for each loaded device file. Offsets that are rejected or conflict with another file are reported through
+        /// the problem callback as usual.
+        /// </summary>
+        /// <returns>The number of offsets that can hold values afterwards.</returns>
+        public int DeclareValuesOf(CpFlightDeviceDescription device)
+        {
+            ArgumentNullException.ThrowIfNull(device);
+
+            var source = string.IsNullOrEmpty(device.SourceName) ? device.Model : Path.GetFileName(device.SourceName);
+            var accepted = 0;
+
+            foreach (var value in device.Values)
+            {
+                foreach (var part in value.Parts)
+                {
+                    if (Declare(part.Offset, part.Size, part.Encoding, source)) accepted++;
+                }
+            }
+
+            return accepted;
         }
 
         /// <summary>True when a device file declared the offset (even if it is blocked by a conflict).</summary>

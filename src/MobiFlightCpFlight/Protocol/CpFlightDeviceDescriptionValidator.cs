@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using MobiFlightCpFlight.Values;
 
 namespace MobiFlightCpFlight.Protocol
 {
@@ -14,8 +15,10 @@ namespace MobiFlightCpFlight.Protocol
         /// Used on the raw entries (before a <see cref="CpFlightDeviceDescription"/> exists) so that duplicate ids
         /// are reported instead of throwing.
         /// </summary>
+        /// <param name="values">The named values of the file; null means the file has none.</param>
         public static List<string> Validate(IReadOnlyList<CpFlightKeyInfo> keys,
-            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays)
+            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays,
+            IReadOnlyList<CpFlightValueInfo> values = null)
         {
             List<string> problems = [];
 
@@ -47,7 +50,54 @@ namespace MobiFlightCpFlight.Protocol
                 problems.Add($"Display id '{display.DisplayId}' is also used by an output; ids must be unique across outputs and displays.");
             }
 
+            ValidateValues(problems, values ?? []);
+
             return problems;
+        }
+
+        // Rules for the "Values" section: unique ids, unique part names, a scale exactly where the encoding needs one,
+        // and no two offsets that overlap (a 4 byte value at 0350 also covers 0351 to 0353).
+        private static void ValidateValues(List<string> problems, IReadOnlyList<CpFlightValueInfo> values)
+        {
+            ReportDuplicates(problems, values.Select(entry => entry.Id), "value id");
+
+            foreach (var value in values.Where(entry => entry.IsMultiPart))
+            {
+                ReportDuplicates(problems, value.Parts.Select(entry => entry.Name), $"part name in value '{value.Id}'");
+
+                foreach (var part in value.Parts.Where(entry => string.IsNullOrEmpty(entry.Name)))
+                {
+                    problems.Add($"Value '{value.Id}' has a part at offset {part.Offset:X4} without a Name; every part of a multi-part value needs one.");
+                }
+            }
+
+            var owners = values.SelectMany(entry => entry.Parts.Select(entryPart => (Value: entry, Part: entryPart))).ToList();
+
+            foreach (var (value, part) in owners)
+            {
+                if (part.Encoding == CpFlightValueEncoding.Scaled && part.Scale is null)
+                {
+                    problems.Add($"Value '{value.Id}' at offset {part.Offset:X4} is Scaled, so it needs a Scale.");
+                }
+                else if (part.Encoding != CpFlightValueEncoding.Scaled && part.Scale is not null)
+                {
+                    problems.Add($"Value '{value.Id}' at offset {part.Offset:X4} has a Scale, but only the Scaled encoding uses one.");
+                }
+            }
+
+            for (var first = 0; first < owners.Count; first++)
+            {
+                for (var second = first + 1; second < owners.Count; second++)
+                {
+                    var a = owners[first];
+                    var b = owners[second];
+                    var overlap = a.Part.Offset < b.Part.Offset + b.Part.Size && b.Part.Offset < a.Part.Offset + a.Part.Size;
+                    if (overlap)
+                    {
+                        problems.Add($"Value '{a.Value.Id}' (offset {a.Part.Offset:X4}, {a.Part.Size} byte(s)) overlaps value '{b.Value.Id}' (offset {b.Part.Offset:X4}, {b.Part.Size} byte(s)).");
+                    }
+                }
+            }
         }
 
         private static bool IsKind(IReadOnlyList<CpFlightKeyInfo> keys, int keyId, CpFlightKeyKind expectedKind)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
@@ -7,6 +8,7 @@ using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Schema;
 using MobiFlightCpFlight.Session;
+using MobiFlightCpFlight.Values;
 
 namespace MobiFlightCpFlight.Protocol
 {
@@ -47,6 +49,7 @@ namespace MobiFlightCpFlight.Protocol
             public List<KeyEntry> Keys { get; set; } = [];
             public List<OutputEntry> Outputs { get; set; } = [];
             public List<DisplayEntry> Displays { get; set; } = [];
+            public List<ValueEntry> Values { get; set; } = [];
         }
 
         private sealed class KeyEntry
@@ -75,6 +78,31 @@ namespace MobiFlightCpFlight.Protocol
             public string Id { get; set; }
             public string Label { get; set; }
             public string Description { get; set; }
+        }
+
+        // A value is either one offset (Offset, Size, Encoding) or several (Parts). The schema cannot say "one or the
+        // other" in words a user can read, so the loader checks it and reports it in plain sentences.
+        private sealed class ValueEntry
+        {
+            public string Id { get; set; }
+            public string Label { get; set; }
+            public string Offset { get; set; }
+            public int? Size { get; set; }
+            [JsonConverter(typeof(StringEnumConverter))]
+            public CpFlightValueEncoding? Encoding { get; set; }
+            public double? Scale { get; set; }
+            public List<PartEntry> Parts { get; set; }
+            public string Description { get; set; }
+        }
+
+        private sealed class PartEntry
+        {
+            public string Name { get; set; }
+            public string Offset { get; set; }
+            public int Size { get; set; }
+            [JsonConverter(typeof(StringEnumConverter))]
+            public CpFlightValueEncoding Encoding { get; set; }
+            public double? Scale { get; set; }
         }
 
         /// <summary>Reads the schema file. Throws <see cref="CpFlightDeviceDescriptionException"/> when it is unreadable.</summary>
@@ -125,14 +153,57 @@ namespace MobiFlightCpFlight.Protocol
                 entry.VerifyAfterSend, entry.ClearAtStop, entry.Description)).ToList();
             var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Index, entry.Id, entry.Label, entry.Description)).ToList();
 
-            var problems = CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays);
+            List<string> problems = [];
+            var values = BuildValues(file.Values, problems);
+            problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values));
             if (problems.Count > 0)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
             }
 
-            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections);
+            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values);
         }
+
+        // Turns the "Values" entries into value objects. An entry that is neither a single offset nor a list of parts
+        // is reported and left out, so the validator only ever sees well-formed values.
+        private static List<CpFlightValueInfo> BuildValues(List<ValueEntry> entries, List<string> problems)
+        {
+            List<CpFlightValueInfo> values = [];
+
+            foreach (var entry in entries)
+            {
+                var hasSingleForm = entry.Offset is not null || entry.Size is not null || entry.Encoding is not null || entry.Scale is not null;
+                var hasParts = entry.Parts is not null;
+
+                if (hasSingleForm && hasParts)
+                {
+                    problems.Add($"Value '{entry.Id}' has both Offset, Size, Encoding or Scale and Parts; use one form or the other.");
+                    continue;
+                }
+
+                if (hasParts)
+                {
+                    var parts = entry.Parts.Select(part => new CpFlightValuePart(part.Name, ParseOffset(part.Offset), part.Size, part.Encoding, part.Scale)).ToList();
+                    values.Add(new CpFlightValueInfo(entry.Id, entry.Label, parts, entry.Description));
+                    continue;
+                }
+
+                if (entry.Offset is null || entry.Size is null || entry.Encoding is null)
+                {
+                    problems.Add($"Value '{entry.Id}' needs Offset, Size and Encoding, or a list of Parts.");
+                    continue;
+                }
+
+                var singlePart = new CpFlightValuePart(string.Empty, ParseOffset(entry.Offset), entry.Size.Value, entry.Encoding.Value, entry.Scale);
+                values.Add(new CpFlightValueInfo(entry.Id, entry.Label, [singlePart], entry.Description));
+            }
+
+            return values;
+        }
+
+        // Offsets are written as four hex digits, as in the vendor's documentation ("0350"). The schema guarantees the form.
+        private static int ParseOffset(string offsetText)
+            => int.Parse(offsetText, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
 
         /// <summary>
         /// Loads every description file below <paramref name="folder"/>. A file that fails is skipped and its problems are

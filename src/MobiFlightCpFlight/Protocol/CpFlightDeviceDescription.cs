@@ -73,6 +73,7 @@ namespace MobiFlightCpFlight.Protocol
         private readonly Dictionary<int, CpFlightDisplayInfo> displaysByIndex;
         private readonly Dictionary<string, CpFlightDisplayInfo> displaysById;
         private readonly Dictionary<string, CpFlightOutputInfo> outputsById;
+        private readonly Dictionary<string, CpFlightValueInfo> valuesById;
 
         /// <summary>The model name the panel reports, for example "MCP737EL".</summary>
         public string Model { get; }
@@ -93,6 +94,12 @@ namespace MobiFlightCpFlight.Protocol
 
         public IReadOnlyList<CpFlightDisplayInfo> Displays { get; }
 
+        /// <summary>
+        /// The named values the module exchanges with the host at FSUIPC style offsets (frequencies, for example).
+        /// Empty for a model whose file has no "Values" section, such as the MCP737 files.
+        /// </summary>
+        public IReadOnlyList<CpFlightValueInfo> Values { get; }
+
         /// <summary>The "on" key id of each two-position switch; the "off" key is the next id.</summary>
         public IReadOnlyList<int> SwitchGroups { get; }
 
@@ -105,9 +112,10 @@ namespace MobiFlightCpFlight.Protocol
         /// constructor throw, so a bad description can never be half-built.
         /// </summary>
         /// <param name="connections">How the model can be connected; null or empty means USB (serial) only.</param>
+        /// <param name="values">The named values of the model; null means none.</param>
         public CpFlightDeviceDescription(string model, string label, IEnumerable<CpFlightKeyInfo> keys,
             IEnumerable<CpFlightOutputInfo> outputs, IEnumerable<CpFlightDisplayInfo> displays, string sourceName = "",
-            IEnumerable<CpFlightEndpointType> connections = null)
+            IEnumerable<CpFlightEndpointType> connections = null, IEnumerable<CpFlightValueInfo> values = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             Label = label ?? model;
@@ -117,11 +125,13 @@ namespace MobiFlightCpFlight.Protocol
             Keys = keys.ToList();
             Outputs = outputs.ToList();
             Displays = displays.ToList();
+            Values = (values ?? Enumerable.Empty<CpFlightValueInfo>()).ToList();
 
             keysById = Keys.ToDictionary(key => key.KeyId);
             displaysByIndex = Displays.ToDictionary(display => display.DisplayIndex);
             displaysById = Displays.ToDictionary(display => display.DisplayId);
             outputsById = Outputs.ToDictionary(output => output.Id);
+            valuesById = Values.ToDictionary(value => value.Id);
 
             SwitchGroups = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOn).Select(key => key.KeyId).ToList();
         }
@@ -140,6 +150,10 @@ namespace MobiFlightCpFlight.Protocol
 
         public CpFlightOutputInfo FindOutput(string outputId)
             => outputId is not null && outputsById.TryGetValue(outputId, out var output) ? output : null;
+
+        /// <summary>The named value with this id, or null when the file declares none.</summary>
+        public CpFlightValueInfo FindValue(string valueId)
+            => valueId is not null && valuesById.TryGetValue(valueId, out var value) ? value : null;
 
         /// <summary>The "on" key id of the switch this key belongs to, or -1 for a momentary or unknown key.</summary>
         public int GetSwitchGroup(int keyId)

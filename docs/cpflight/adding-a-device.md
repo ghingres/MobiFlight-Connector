@@ -14,10 +14,35 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Keys` | `K<id>` message the panel can send | `Id`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), optional `Description` |
 | `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `VerifyAfterSend`, `ClearAtStop`, `Description` |
 | `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, optional `Description` |
+| `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
 
 Output `Kind` values: `Led` (0 = off, anything else = on), `MachMode`, `SpeedLetter`, `AutoThrottleDisengage`,
 `Battery` and `DisplayWindow` (an `X` command that blanks or shows the speed or V/S window). The last five are special cases that are implemented in code; a new kind of behaviour needs a code change,
 a new LED does not.
+
+## Values
+
+A module such as a radio panel exchanges numbers with the host at FSUIPC style offsets (a NAV1 frequency at `0350`,
+for example). The `Values` section says which offsets a file's module uses. The MCP737 files have none.
+
+- `Offset` is four hex digits, as in the vendor's documentation. `Size` is 1, 2 or 4 bytes.
+- `Encoding` says how the raw number is read: `Unsigned`, `Signed`, `Bcd` (every nibble is one decimal digit, so 114.20 is
+  `0x1420` and travels as the decimal `5152`), `Scaled` (needs a `Scale`, the factor) or `Bits` (a set of flags).
+- A value that the module spreads over several offsets, such as an ADF frequency, lists `Parts` (at least two). Each part
+  has a `Name` (its role, unique inside the value), `Offset`, `Size` and `Encoding`.
+
+```json
+"Values": [
+  { "Id": "NAV1 ACTIVE", "Label": "NAV1 active frequency", "Offset": "0350", "Size": 2, "Encoding": "Bcd" },
+  { "Id": "ADF1 FREQUENCY", "Label": "ADF1 frequency", "Parts": [
+      { "Name": "Main", "Offset": "034C", "Size": 2, "Encoding": "Bcd" },
+      { "Name": "Extension", "Offset": "0356", "Size": 2, "Encoding": "Bcd" } ] }
+]
+```
+
+The program keeps the last raw value of every declared offset in memory (`CpFlightOffsetStore`). An offset that no
+loaded file declares is ignored and reported once. Reading and writing the offsets over the panel link is added in a
+later step; for now the section only declares them and appears in the generated page.
 
 ## Rules
 
@@ -26,7 +51,14 @@ kinds, no unknown fields. The C# validator then checks the rules that span entri
 
 - key ids, output ids, output component numbers, display indexes and display ids are each unique;
 - every `SwitchOn` key has a `SwitchOff` key with the next id, and the other way round;
-- an output id and a display id never clash, because both end up in the MobiFlight joystick definition.
+- an output id and a display id never clash, because both end up in the MobiFlight joystick definition;
+- value ids are unique, and the part names inside a multi-part value are unique and present;
+- a `Scaled` value has a `Scale`, and no other encoding has one;
+- no two values (or parts) overlap: a 4 byte value at `0350` also covers `0351` to `0353`;
+- a value is either one offset (`Offset`, `Size`, `Encoding`) or `Parts`, never both.
+
+Two different files may declare the same offset only with the same size and encoding. If they disagree, the program
+reports it once and blocks the offset for both files.
 
 A file that fails is skipped and every reason is written to the log. Other files still load. If two files describe the
 same `Model`, the first one found wins and the second is reported.

@@ -78,6 +78,44 @@
           "Description": { "type": "string" }
         }
       }
+    },
+    "Values": {
+      "description": "Named values the module exchanges with the host at FSUIPC style offsets, for example a radio frequency. Optional; the MCP737 files have none. A value is either one offset (Offset, Size, Encoding) or several (Parts); the C# loader checks that it is one or the other and reports it in plain words.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "Id", "Label" ],
+        "properties": {
+          "Id": { "description": "Unique name of the value inside the file, for example NAV1 ACTIVE.", "type": "string", "minLength": 1 },
+          "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
+          "Offset": { "description": "Single-offset form: the offset as four hex digits, as in the vendor's documentation (0350).", "type": "string", "pattern": "^[0-9A-Fa-f]{4}$" },
+          "Size": { "description": "Single-offset form: the size in bytes.", "enum": [ 1, 2, 4 ] },
+          "Encoding": {
+            "description": "Single-offset form: how the raw number is read. Unsigned and Signed are plain numbers. Bcd means every nibble is one decimal digit (114.20 is 0x1420, sent as the decimal 5152). Scaled needs a Scale. Bits is a set of flags.",
+            "enum": [ "Unsigned", "Signed", "Bcd", "Scaled", "Bits" ]
+          },
+          "Scale": { "description": "Single-offset form: the factor of a Scaled value. Only allowed with the Scaled encoding (checked by the loader).", "type": "number", "exclusiveMinimum": 0 },
+          "Parts": {
+            "description": "Multi-offset form: the offsets that together make the value, for example the two offsets of an ADF frequency. At least two.",
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [ "Name", "Offset", "Size", "Encoding" ],
+              "properties": {
+                "Name": { "description": "The role of the part inside the value, for example Main or Extension. Unique inside the value.", "type": "string", "minLength": 1 },
+                "Offset": { "description": "The offset as four hex digits.", "type": "string", "pattern": "^[0-9A-Fa-f]{4}$" },
+                "Size": { "description": "The size in bytes.", "enum": [ 1, 2, 4 ] },
+                "Encoding": { "description": "How the raw number is read; see the single-offset form.", "enum": [ "Unsigned", "Signed", "Bcd", "Scaled", "Bits" ] },
+                "Scale": { "description": "The factor of a Scaled part. Only allowed with the Scaled encoding (checked by the loader).", "type": "number", "exclusiveMinimum": 0 }
+              }
+            }
+          },
+          "Description": { "type": "string" }
+        }
+      }
     }
   }
 }
