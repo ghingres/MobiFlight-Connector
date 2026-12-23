@@ -7,15 +7,18 @@ namespace MobiFlightCpFlight.Session
     public sealed class CpFlightSerialTransport : ICpFlightTransport
     {
         private readonly string portName;
+        private readonly int baudRate;
         private readonly Action<string> diagnostic;
         private SerialPort port;
 
         /// <param name="portName">Windows name of the serial port, for example COM3.</param>
         /// <param name="diagnostic">Receives a note when closing the port failed, which is normal after the cable was pulled. Optional.</param>
-        public CpFlightSerialTransport(string portName, Action<string> diagnostic = null)
+        /// <param name="baudRate">The baud rate of the model, from the family catalogue. Defaults to the MCP737 rate.</param>
+        public CpFlightSerialTransport(string portName, Action<string> diagnostic = null, int baudRate = CpFlightFamilyModel.DefaultBaudRate)
         {
             this.portName = portName;
             this.diagnostic = diagnostic;
+            this.baudRate = baudRate;
         }
 
         public bool IsOpen => port is not null && port.IsOpen;
@@ -24,7 +27,7 @@ namespace MobiFlightCpFlight.Session
         {
             // A port left over from an unplugged device cannot be reopened.
             port?.Dispose();
-            port = new SerialPort(this.portName, CpFlightMcp737Protocol.BaudRate, Parity.None, 8, StopBits.One)
+            port = new SerialPort(this.portName, baudRate, Parity.None, 8, StopBits.One)
             {
                 DtrEnable = false,   // DTR and RTS stay low: the panel does not need them
                 RtsEnable = false,

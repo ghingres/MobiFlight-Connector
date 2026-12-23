@@ -27,6 +27,18 @@ namespace MobiFlight.BrowserMessages.Outgoing
         /// <summary>How the model can be connected: Serial (USB) and/or Tcp (Ethernet).</summary>
         [JsonProperty(ItemConverterType = typeof(StringEnumConverter))]
         public List<CpFlightEndpointType> Connections { get; set; } = [];
+
+        /// <summary>The id of the family the model belongs to in the family catalogue, for example "MCP". Empty when the catalogue does not list the model.</summary>
+        public string Family { get; set; } = string.Empty;
+
+        /// <summary>The family's name for the picker, for example "Mode control panel (MCP)". Empty when the model has no family.</summary>
+        public string FamilyLabel { get; set; } = string.Empty;
+
+        /// <summary>The address a new TCP/IP panel of this model starts with. Empty when the catalogue gives none (the device uses DHCP, or the model has no TCP/IP).</summary>
+        public string DefaultHost { get; set; } = string.Empty;
+
+        /// <summary>The TCP port a new TCP/IP panel of this model starts with; the general default when the catalogue gives none.</summary>
+        public int DefaultTcpPort { get; set; }
     }
 
     /// <summary>

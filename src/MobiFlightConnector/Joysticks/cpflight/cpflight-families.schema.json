@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CPFlight device family catalogue",
+  "description": "Groups the CPFlight device files into families (for the picker of the CPFlight dialog) and holds the connection defaults of each model. A model listed here must have a *.cpflight.json device file; the device file says which connections the model supports, this file says how to start them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [ "Families" ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "Families": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "Id", "Label", "Protocol", "Models" ],
+        "properties": {
+          "Id": { "description": "Unique short name of the family, for example MCP.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,16}$" },
+          "Label": { "description": "Name shown in the picker, for example Mode control panel (MCP).", "type": "string", "minLength": 1 },
+          "Protocol": {
+            "description": "The wire protocol of every model of the family. mcp-ascii is the text protocol of the MCP737 panels (Q001, KCPF, K, V, L and E0 messages).",
+            "enum": [ "mcp-ascii" ]
+          },
+          "Models": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [ "Model" ],
+              "properties": {
+                "Model": { "description": "The model name, equal to the Model of its device file.", "type": "string", "minLength": 1 },
+                "BaudRate": { "description": "Serial (USB) connection: the baud rate. Default 38400.", "type": "integer", "minimum": 300, "maximum": 4000000 },
+                "TcpDefaults": {
+                  "description": "TCP/IP connection: what the dialog suggests for a new panel of this model. Both are only suggestions; the user can change them.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "Host": { "description": "The address the device has out of the box, for example 192.168.1.40. Leave it out when the device gets its address by DHCP.", "type": "string", "minLength": 1 },
+                    "Port": { "description": "The TCP port the device listens on.", "type": "integer", "minimum": 1, "maximum": 65535 }
+                  }
+                },
+                "Description": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

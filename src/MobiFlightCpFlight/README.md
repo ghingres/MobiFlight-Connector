@@ -8,6 +8,8 @@ Status: first implementation, not yet compiled or run on hardware. Tested protoc
 3. MobiFlight never offers Arduino firmware for a configured CPFlight port.
 4. A MCP737PRO can also be added by TCP/IP (host, port, connect timeout). This is experimental: see `docs/cpflight/tcp-connection.md`.
 
+Models are grouped into families, and each model has its connection defaults (baud rate, suggested TCP/IP address and port), in `cpflight-families.json`; see `docs/cpflight/family-catalogue.md`.
+
 ## Inputs
 - Buttons: momentary buttons (SPD INTV, ALT INTV, N1, SPEED, C/O, mode buttons, external TO/GA = K121) and the four switches (FD Capt, FD F/O, A/T, A/P disengage; press = ON, release = OFF).
 - Switches and "Scan for input": MobiFlight's scan only accepts a PRESS, so it detects a switch only when you move it to ON. To configure both positions, scan once with the switch moved to ON, then set the **On Press** action for ON and the **On Release** action for OFF in the same input config. Knobs are detected on the first click.

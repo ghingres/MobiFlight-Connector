@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Schema;
+
+namespace MobiFlightCpFlight.Protocol
+{
+    /// <summary>
+    /// The device family catalogue (<c>cpflight-families.json</c>): which models belong to which family, the protocol of
+    /// the family, and the connection defaults of each model. It sits next to the device description files and is read the
+    /// same way (a JSON schema checks the shape, C# checks the rules between entries). The device files stay the place
+    /// that says what a model can do; this file only groups them and says how to start a connection. Loaded once and
+    /// shared, like <see cref="CpFlightDeviceCatalog"/>.
+    /// </summary>
+    public static class CpFlightFamilyCatalog
+    {
+        /// <summary>The catalogue file, searched for below the device folder.</summary>
+        public const string FileName = "cpflight-families.json";
+
+        /// <summary>The schema file of the catalogue, searched for below the device folder.</summary>
+        public const string SchemaFileName = "cpflight-families.schema.json";
+
+        /// <summary>The protocols that have code behind them. The schema lists the same keys.</summary>
+        private static readonly string[] KnownProtocols = [CpFlightFamilyInfo.McpAsciiProtocol];
+
+        private static readonly object Gate = new object();
+        private static List<CpFlightFamilyInfo> loadedFamilies;
+        private static List<string> loadProblems = [];
+
+        // The shapes of the file, read by Newtonsoft. The schema has already checked them.
+        private sealed class CatalogFile
+        {
+            public List<FamilyEntry> Families { get; set; } = [];
+        }
+
+        private sealed class FamilyEntry
+        {
+            public string Id { get; set; }
+            public string Label { get; set; }
+            public string Protocol { get; set; }
+            public List<ModelEntry> Models { get; set; } = [];
+        }
+
+        private sealed class ModelEntry
+        {
+            public string Model { get; set; }
+            public int? BaudRate { get; set; }
+            public TcpDefaultsEntry TcpDefaults { get; set; }
+            public string Description { get; set; }
+        }
+
+        private sealed class TcpDefaultsEntry
+        {
+            public string Host { get; set; }
+            public int? Port { get; set; }
+        }
+
+        /// <summary>The problems found by the last load, one readable sentence each. Empty when everything loaded.</summary>
+        public static IReadOnlyList<string> Problems
+        {
+            get
+            {
+                lock (Gate)
+                {
+                    EnsureLoaded();
+                    return loadProblems.ToList();
+                }
+            }
+        }
+
+        /// <summary>All families of the catalogue. Empty when the file is missing or unusable (see <see cref="Problems"/>).</summary>
+        public static IReadOnlyList<CpFlightFamilyInfo> All
+        {
+            get
+            {
+                lock (Gate)
+                {
+                    EnsureLoaded();
+                    return loadedFamilies.ToList();
+                }
+            }
+        }
+
+        /// <summary>The family a model belongs to, or null when the catalogue does not list the model.</summary>
+        public static CpFlightFamilyInfo FindFamilyOf(string model)
+        {
+            lock (Gate)
+            {
+                EnsureLoaded();
+                return loadedFamilies.FirstOrDefault(family => family.Models.Any(entry => entry.Model == model));
+            }
+        }
+
+        /// <summary>The catalogue entry of a model, or null when the catalogue does not list it.</summary>
+        public static CpFlightFamilyModel FindModel(string model)
+        {
+            lock (Gate)
+            {
+                EnsureLoaded();
+                return loadedFamilies.SelectMany(family => family.Models).FirstOrDefault(entry => entry.Model == model);
+            }
+        }
+
+        /// <summary>Reads the catalogue again from <paramref name="folder"/>, replacing what was loaded.</summary>
+        public static void Reload(string folder = CpFlightDeviceCatalog.DefaultFolder)
+        {
+            lock (Gate)
+            {
+                List<string> problems = [];
+                loadedFamilies = LoadFolder(folder, problems);
+                loadProblems = problems;
+            }
+        }
+
+        /// <summary>Replaces the catalogue content without touching the disk. For tests.</summary>
+        public static void Use(IEnumerable<CpFlightFamilyInfo> families)
+        {
+            ArgumentNullException.ThrowIfNull(families);
+
+            lock (Gate)
+            {
+                loadedFamilies = families.ToList();
+                loadProblems = [];
+            }
+        }
+
+        private static void EnsureLoaded()
+        {
+            if (loadedFamilies is not null) return;
+
+            List<string> problems = [];
+            loadedFamilies = LoadFolder(CpFlightDeviceCatalog.DefaultFolder, problems);
+            loadProblems = problems;
+        }
+
+        /// <summary>
+        /// Reads the catalogue file below <paramref name="folder"/>. Problems are added to <paramref name="problems"/>
+        /// and an unusable file gives an empty list: the catalogue only adds information, so the dialog still works
+        /// from the device files without it.
+        /// </summary>
+        public static List<CpFlightFamilyInfo> LoadFolder(string folder, List<string> problems)
+        {
+            ArgumentNullException.ThrowIfNull(problems);
+
+            if (!Directory.Exists(folder))
+            {
+                problems.Add($"The folder '{folder}' does not exist, so no CPFlight family catalogue was loaded.");
+                return [];
+            }
+
+            var catalogFile = Directory.GetFiles(folder, FileName, SearchOption.AllDirectories).FirstOrDefault();
+            if (catalogFile is null)
+            {
+                problems.Add($"The family catalogue {FileName} was not found below '{folder}'. Models are listed without a family.");
+                return [];
+            }
+
+            var schemaFile = Directory.GetFiles(folder, SchemaFileName, SearchOption.AllDirectories).FirstOrDefault();
+            if (schemaFile is null)
+            {
+                problems.Add($"The schema file {SchemaFileName} was not found below '{folder}', so {catalogFile} was not loaded.");
+                return [];
+            }
+
+            try
+            {
+                var schema = JSchema.Parse(File.ReadAllText(schemaFile));
+                return Parse(File.ReadAllText(catalogFile), schema, catalogFile);
+            }
+            catch (CpFlightDeviceDescriptionException ex)
+            {
+                problems.AddRange(ex.Problems.Select(problem => $"{catalogFile}: {problem}"));
+            }
+            catch (Exception ex)
+            {
+                // Reading the files or the schema can fail in several ways (locked file, bad schema keywords); all of
+                // them mean the catalogue cannot be used.
+                problems.Add($"{catalogFile} cannot be read: {ex.Message}");
+            }
+
+            return [];
+        }
+
+        /// <summary>
+        /// Parses and checks the text of a catalogue file.
+        /// Throws <see cref="CpFlightDeviceDescriptionException"/> listing every problem found.
+        /// </summary>
+        public static List<CpFlightFamilyInfo> Parse(string json, JSchema schema, string sourceName)
+        {
+            ArgumentNullException.ThrowIfNull(schema);
+
+            JObject document;
+            try
+            {
+                document = JObject.Parse(json);
+            }
+            catch (JsonReaderException ex)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, [$"The file is not valid JSON: {ex.Message}"]);
+            }
+
+            if (!document.IsValid(schema, out IList<string> schemaErrors))
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, schemaErrors.ToList());
+            }
+
+            var file = document.ToObject<CatalogFile>();
+            List<string> problems = [];
+            CheckRules(file, problems);
+            if (problems.Count > 0)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, problems);
+            }
+
+            return file.Families
+                .Select(family => new CpFlightFamilyInfo(
+                    family.Id,
+                    family.Label,
+                    family.Protocol,
+                    family.Models.Select(entry => new CpFlightFamilyModel(
+                        entry.Model,
+                        entry.BaudRate,
+                        entry.TcpDefaults is null ? null : new CpFlightTcpDefaults(entry.TcpDefaults.Host, entry.TcpDefaults.Port ?? 0),
+                        entry.Description))))
+                .ToList();
+        }
+
+        // The rules between entries that a schema cannot express: unique ids, a model in one family only, known protocols,
+        // and TCP defaults that are complete enough to be useful.
+        private static void CheckRules(CatalogFile file, List<string> problems)
+        {
+            foreach (var duplicate in file.Families.GroupBy(family => family.Id).Where(group => group.Count() > 1))
+            {
+                problems.Add($"Duplicate family id {duplicate.Key}: it is used {duplicate.Count()} times, but must be unique.");
+            }
+
+            foreach (var duplicate in file.Families.SelectMany(family => family.Models).GroupBy(entry => entry.Model).Where(group => group.Count() > 1))
+            {
+                problems.Add($"Model {duplicate.Key} is listed {duplicate.Count()} times; a model belongs to one family only.");
+            }
+
+            foreach (var family in file.Families.Where(family => !KnownProtocols.Contains(family.Protocol)))
+            {
+                problems.Add($"Family {family.Id} names the protocol '{family.Protocol}', which this program does not know. Known: {string.Join(", ", KnownProtocols)}.");
+            }
+
+            foreach (var entry in file.Families.SelectMany(family => family.Models).Where(entry => entry.TcpDefaults is not null && entry.TcpDefaults.Port is null))
+            {
+                problems.Add($"Model {entry.Model} has TcpDefaults without a Port; give the port or leave TcpDefaults out.");
+            }
+        }
+    }
+}

@@ -76,7 +76,8 @@ namespace MobiFlight.Joysticks.CpFlight
             if (endpoint.Type == CpFlightEndpointType.Serial)
                 return new CpFlightSerialTransport(
                     endpoint.Port,
-                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Debug));
+                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Debug),
+                    CpFlightFamilyCatalog.FindModel(endpoint.Model)?.BaudRate ?? CpFlightFamilyModel.DefaultBaudRate);
 
             return new CpFlightTcpTransport(
                 endpoint.Host,

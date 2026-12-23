@@ -44,6 +44,16 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                 ModelOnly("MCP737PRO", CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp),
             ]);
 
+            // The family catalogue lists the EL and the PRO; the NG is left out on purpose, to test a model without a family.
+            CpFlightFamilyCatalog.Use(
+            [
+                new CpFlightFamilyInfo("MCP", "Mode control panel (MCP)", CpFlightFamilyInfo.McpAsciiProtocol,
+                [
+                    new CpFlightFamilyModel("MCP737EL"),
+                    new CpFlightFamilyModel("MCP737PRO", 38400, new CpFlightTcpDefaults("192.168.1.40", 4500)),
+                ]),
+            ]);
+
             originalEndpoints = MobiFlightProperties.Settings.Default.CpFlightEndpoints;
             originalAutoDetect = MobiFlightProperties.Settings.Default.CpFlightAutoDetect;
             MobiFlightProperties.Settings.Default.CpFlightEndpoints = "[]";
@@ -75,6 +85,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             MobiFlightProperties.Settings.Default.CpFlightAutoDetect = originalAutoDetect;
             MobiFlightProperties.Settings.Default.Save();
             CpFlightDeviceCatalog.Reload();
+            CpFlightFamilyCatalog.Reload();
 
             // Stale ExecutionManager subscribers on the singleton would otherwise leak into other test classes
             MessageExchange.Instance.ClearSubscriptions();
@@ -119,6 +130,48 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial }, models["MCP737EL"].Connections);
             CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial }, models["MCP737NG"].Connections);
             CollectionAssert.AreEqual(new[] { CpFlightEndpointType.Serial, CpFlightEndpointType.Tcp }, models["MCP737PRO"].Connections);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldCarryTheFamilyAndTcpDefaults_WhenTheCatalogListsTheModel()
+        {
+            // Arrange
+            // Act
+            handler.Handle(new CommandRequestCpFlightSettings());
+
+            // Assert
+            var models = publishedUpdates[0].Models.ToDictionary(m => m.Model);
+            Assert.AreEqual("MCP", models["MCP737PRO"].Family);
+            Assert.AreEqual("Mode control panel (MCP)", models["MCP737PRO"].FamilyLabel);
+            Assert.AreEqual("192.168.1.40", models["MCP737PRO"].DefaultHost);
+            Assert.AreEqual(4500, models["MCP737PRO"].DefaultTcpPort);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldStartWithTheGeneralTcpPortAndNoHost_WhenTheCatalogGivesNoTcpDefaults()
+        {
+            // Arrange
+            // Act
+            handler.Handle(new CommandRequestCpFlightSettings());
+
+            // Assert
+            var models = publishedUpdates[0].Models.ToDictionary(m => m.Model);
+            Assert.AreEqual("MCP", models["MCP737EL"].Family);
+            Assert.AreEqual(string.Empty, models["MCP737EL"].DefaultHost);
+            Assert.AreEqual(CpFlightEndpoint.DefaultTcpPort, models["MCP737EL"].DefaultTcpPort);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldOfferTheModelWithoutAFamily_WhenTheCatalogDoesNotListIt()
+        {
+            // Arrange
+            // Act
+            handler.Handle(new CommandRequestCpFlightSettings());
+
+            // Assert: a user's own device file still works; it just has no family to sit in.
+            var ng = publishedUpdates[0].Models.Single(m => m.Model == "MCP737NG");
+            Assert.AreEqual(string.Empty, ng.Family);
+            Assert.AreEqual(string.Empty, ng.FamilyLabel);
         }
 
         #endregion

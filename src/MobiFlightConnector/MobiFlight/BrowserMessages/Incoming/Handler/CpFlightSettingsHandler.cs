@@ -19,6 +19,9 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         private readonly Action<CpFlightSettingsUpdate> publish;
         private readonly Func<List<CpFlightPortOption>> listPorts;
 
+        // Catalogue problems and models that no family lists are logged once, not on every request of the dialog.
+        private readonly HashSet<string> reported = [];
+
         /// <param name="getExecutionManager">Gives the execution manager that restarts the controllers after a change.</param>
         /// <param name="publish">Sends a message to the frontend. Defaults to the message exchange; tests replace it.</param>
         /// <param name="listPorts">Lists the serial ports of this PC. Defaults to the real ports; tests replace it.</param>
@@ -136,18 +139,15 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         /// The models that have a device description file, with the ways each can be connected. Falls back to the
         /// MCP737EL (USB only) when no file was found, so the dialog is never left without a model.
         /// </summary>
-        private static List<CpFlightModelOption> GetModelOptions()
+        private List<CpFlightModelOption> GetModelOptions()
         {
+            ReportCatalogProblems();
+
             var options = CpFlightDeviceCatalog.All
                 .GroupBy(device => device.Model)
                 .Select(group => group.First())
                 .OrderBy(device => device.Model)
-                .Select(device => new CpFlightModelOption
-                {
-                    Model = device.Model,
-                    Label = device.Label,
-                    Connections = device.Connections.ToList(),
-                })
+                .Select(CreateModelOption)
                 .ToList();
 
             if (options.Count == 0)
@@ -161,6 +161,47 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             }
 
             return options;
+        }
+
+        /// <summary>
+        /// A model of the device files, with what the family catalogue adds: its family and the connection defaults. A
+        /// model that the catalogue does not list still works (so a user's own device file is usable); it has no family
+        /// and starts with the general TCP port.
+        /// </summary>
+        private CpFlightModelOption CreateModelOption(CpFlightDeviceDescription device)
+        {
+            var family = CpFlightFamilyCatalog.FindFamilyOf(device.Model);
+            var catalogModel = CpFlightFamilyCatalog.FindModel(device.Model);
+
+            if (family is null && reported.Add("unlisted " + device.Model))
+            {
+                Log.Instance.log(
+                    $"CPFlight model {device.Model} ({device.SourceName}) is not in the family catalogue {CpFlightFamilyCatalog.FileName}; it is offered without a family.",
+                    LogSeverity.Info);
+            }
+
+            return new CpFlightModelOption
+            {
+                Model = device.Model,
+                Label = device.Label,
+                Connections = device.Connections.ToList(),
+                Family = family?.Id ?? string.Empty,
+                FamilyLabel = family?.Label ?? string.Empty,
+                DefaultHost = catalogModel?.TcpDefaults?.Host ?? string.Empty,
+                DefaultTcpPort = catalogModel?.TcpDefaults?.Port ?? CpFlightEndpoint.DefaultTcpPort,
+            };
+        }
+
+        // The catalogue only adds information, so a damaged file is a warning and the dialog still works.
+        private void ReportCatalogProblems()
+        {
+            foreach (var problem in CpFlightFamilyCatalog.Problems)
+            {
+                if (reported.Add(problem))
+                {
+                    Log.Instance.log($"CPFlight family catalogue: {problem}", LogSeverity.Warn);
+                }
+            }
         }
 
         private static Dictionary<string, IReadOnlyList<CpFlightEndpointType>> GetConnectionsByModel(List<CpFlightModelOption> options)
