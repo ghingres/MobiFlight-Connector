@@ -10,7 +10,13 @@ namespace MobiFlightCpFlight.Protocol
     /// </summary>
     public sealed class CpFlightFrameDecoder
     {
-        public const int MaxFrame = 64;
+        /// <summary>
+        /// The longest message accepted, in bytes. The longest real message is the <c>MOD485</c> line of a large panel
+        /// chain: a chain with every module is about 120 bytes and lists of 25 modules are known, so 64 bytes (the
+        /// earlier limit) silently dropped the module list of a big chain. 512 leaves plenty of room and still stops
+        /// a stream without NUL bytes from filling the memory.
+        /// </summary>
+        public const int MaxFrame = 512;
         private readonly List<byte> buffer = [];
         private bool overflow;
 

@@ -28,6 +28,11 @@ namespace MobiFlightCpFlight.Session
         public string SerialNumber { get; internal set; } = string.Empty;
         /// <summary>Text after MOD485 (module list of a PRO chain; empty for a stand-alone EL).</summary>
         public string Modules { get; internal set; } = string.Empty;
+        /// <summary>
+        /// The same module list, read into known modules (see <see cref="CpFlightModuleList"/>). Empty until the
+        /// <c>MOD485</c> message arrives. Nothing uses it yet beyond the log.
+        /// </summary>
+        public CpFlightModuleList ModuleList { get; internal set; } = CpFlightModuleList.Empty;
     }
 
     public sealed class CpFlightKeyEventArgs : EventArgs
@@ -380,6 +385,7 @@ namespace MobiFlightCpFlight.Session
                     manifestSeen = true;
                     manifestAt = now;
                     Info.Modules = message.Payload;
+                    Info.ModuleList = CpFlightModuleList.Parse(message.Payload, ReportDiagnostic);
                     break;
 
                 case CpFlightMessageKind.DisplayValue:
@@ -497,6 +503,7 @@ namespace MobiFlightCpFlight.Session
             Info.Firmware = string.Empty;
             Info.SerialNumber = string.Empty;
             Info.Modules = string.Empty;
+            Info.ModuleList = CpFlightModuleList.Empty;
         }
 
         private bool WriteControl(string command)

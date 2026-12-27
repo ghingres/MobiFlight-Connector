@@ -35,6 +35,12 @@ In the dialog you pick a device family, then the model, then the connection. The
 - The V/S window can reappear after a battery cycle even though the V/S LED is off; resend the V/S LED state.
 - While dark the panel reports nothing. Knob turns are counted and switch changes are seen when it comes back; MobiFlight then raises the changed switches and the changed knob value. Button presses made while dark are lost.
 
+## Panel chains (MOD485)
+- A PRO chain names its modules in one `MOD485` message, for example `MOD485EFI1EFI2NAV1M_NAV1`. The ids have no separator and are 4 to 7 characters long, so MobiFlight reads them with a table of known ids (longest match first). An id the table does not know is logged once and skipped; the ids after it are still read.
+- Some modules exist in two versions, the original and an upgraded one with `M_` in front (`NAV1` and `M_NAV1`). When both are listed, the upgraded one is used, as CPFlight's own test program does. The log says so.
+- A chain with many modules sends a `MOD485` line of about 120 bytes. Messages up to 512 bytes are accepted (the limit was 64 before, which dropped the module list of a large chain).
+- The module list is only read and logged for now; nothing uses it yet.
+
 ## Connecting and recovery
 - If MobiFlight or the PC stopped without closing the panel, or the USB cable was replugged, the panel is still in its old session. MobiFlight detects this and recovers automatically (about 2.4 s extra). A normal connect pays no extra time.
 - Unplugging the cable keeps the controller in the list. MobiFlight retries every 3 seconds and reconnects (with the stale-session recovery above) when the port is back. A port held by another program is logged once and retried.
@@ -42,7 +48,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 ## Known limits
 - Tested on the MCP737EL, firmware 116, only. The MCP737NG and MCP737PRO (USB and TCP/IP) are described by device files but have not been run on hardware.
 - Firmware 124, sessions longer than about 16 minutes and USB-only powered panels are not covered.
-- Only the mode control panel is supported. Chained modules (EFIS, radios, ATC, MIPs, audio, radar) are listed in the log and ignored, and the standalone Ethernet devices (CDU737PRO, the overhead panels) are not supported yet.
+- Only the mode control panel is supported. The module list a panel chain reports in its `MOD485` message is read into known modules (EFIS, radios, ATC, MIPs, audio, radar and so on) and unknown ids are logged and ignored, but the chained modules themselves are not supported yet, and neither are the standalone Ethernet devices (CDU737PRO, the overhead panels).
 - The offset value store and the `E0` messages that radio panels send are in place, but no shipped device file has values yet, so nothing uses them.
 
 ## Documentation

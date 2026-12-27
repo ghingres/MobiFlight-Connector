@@ -207,6 +207,61 @@ namespace MobiFlightCpFlight.Session.Tests
         }
 
         [TestMethod]
+        public void Poll_ShouldReadModuleList_WhenManifestListsModules()
+        {
+            // Arrange
+            sessionUnderTest.Start();
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+
+            // Act
+            Step(50, "MOD485EFI1EFI2NAV1M_NAV1ZZZ9");
+
+            // Assert
+            Assert.AreEqual("EFI1EFI2NAV1M_NAV1ZZZ9", sessionUnderTest.Info.Modules);
+            CollectionAssert.AreEqual(
+                new[] { "EFI1", "EFI2", "M_NAV1" },
+                sessionUnderTest.Info.ModuleList.ActiveModules.Select(module => module.Id).ToArray());
+            CollectionAssert.AreEqual(new[] { "ZZZ9" }, sessionUnderTest.Info.ModuleList.UnknownIds.ToArray());
+        }
+
+        [TestMethod]
+        public void Poll_ShouldReadLongModuleList_WhenManifestIsSplitAcrossTwoReads()
+        {
+            // Arrange
+            // A 119 byte MOD485 line, as a large panel chain sends it, arriving in two pieces (as TCP may deliver it).
+            var manifest = "MOD485ADF1ADF2ASP1ASP2BRT2BRTINT1CARGOCDU1CDU2COM1COM2EFI1EFI2FIREMIP1M_VHF1M_VHF2NAV1NAV2RADARTRIMWXR2XPNDM_NAV1M_NAV2";
+            sessionUnderTest.Start();
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+
+            // Act
+            clock.AdvanceMs(50);
+            port.ReceiveRaw(manifest.Substring(0, 70));
+            sessionUnderTest.Poll();
+            port.ReceiveRaw(manifest.Substring(70) + "\0");
+            sessionUnderTest.Poll();
+
+            // Assert
+            Assert.AreEqual(manifest.Substring(6), sessionUnderTest.Info.Modules);
+            Assert.HasCount(25, sessionUnderTest.Info.ModuleList.Modules);
+            Assert.HasCount(23, sessionUnderTest.Info.ModuleList.ActiveModules);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldHaveEmptyModuleList_WhenManifestIsEmpty()
+        {
+            // Arrange
+            // Act
+            PlayFreshStartupUntilManifest();
+
+            // Assert
+            Assert.IsTrue(sessionUnderTest.Info.ModuleList.IsEmpty);
+        }
+
+        [TestMethod]
         public void Poll_ShouldMaskSerialNumber_WhenRaisingMessageReceived()
         {
             // Arrange

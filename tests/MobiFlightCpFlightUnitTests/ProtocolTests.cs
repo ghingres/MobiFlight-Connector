@@ -302,6 +302,41 @@ namespace MobiFlightCpFlight.Protocol.Tests
             CollectionAssert.AreEqual(new[] { "K021" }, frames.ToArray());
         }
 
+        [TestMethod]
+        public void Feed_ShouldReturnLongManifest_WhenMessageIsLongerThan64Bytes()
+        {
+            // Arrange
+            // The MOD485 line of a large panel chain is about 120 bytes; the earlier limit of 64 dropped it.
+            var decoder = new CpFlightFrameDecoder();
+            var manifest = "MOD485ADF1ADF2ASP1ASP2BRT2BRTINT1CARGOCDU1CDU2COM1COM2EFI1EFI2FIREMIP1M_VHF1M_VHF2NAV1NAV2RADARTRIMWXR2XPNDM_NAV1M_NAV2";
+            var bytes = System.Text.Encoding.ASCII.GetBytes(manifest + "\0");
+
+            // Act
+            var frames = decoder.Feed(bytes, bytes.Length);
+
+            // Assert
+            Assert.IsTrue(manifest.Length > 64);
+            CollectionAssert.AreEqual(new[] { manifest }, frames.ToArray());
+        }
+
+        [TestMethod]
+        public void Feed_ShouldJoinLongManifest_WhenSplitAcrossTwoReads()
+        {
+            // Arrange
+            var decoder = new CpFlightFrameDecoder();
+            var manifest = "MOD485ADF1ADF2ASP1ASP2BRT2BRTINT1CARGOCDU1CDU2COM1COM2EFI1EFI2FIREMIP1M_VHF1M_VHF2NAV1NAV2RADARTRIMWXR2XPNDM_NAV1M_NAV2";
+            var first = System.Text.Encoding.ASCII.GetBytes(manifest.Substring(0, 70));
+            var second = System.Text.Encoding.ASCII.GetBytes(manifest.Substring(70) + "\0");
+
+            // Act
+            var framesAfterFirst = decoder.Feed(first, first.Length);
+            var framesAfterSecond = decoder.Feed(second, second.Length);
+
+            // Assert
+            Assert.IsEmpty(framesAfterFirst);
+            CollectionAssert.AreEqual(new[] { manifest }, framesAfterSecond.ToArray());
+        }
+
         #endregion
 
         #region Model
