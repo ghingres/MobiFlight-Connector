@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
@@ -42,6 +43,15 @@ namespace MobiFlightCpFlight.Session
         /// <summary>Tcp: seconds to wait for the connection before giving up. Entries stored before this existed get the default.</summary>
         public int ConnectTimeoutSeconds { get; set; } = DefaultConnectTimeoutSeconds;
         public bool Enabled { get; set; } = true;
+
+        /// <summary>
+        /// When true, everything this panel and MobiFlight say to each other is also written to a capture file (see
+        /// <see cref="CpFlightCaptureWriter"/>), so the owner of a device the developers do not have can send in what
+        /// it does. Off by default, and not written to the stored settings while it is off.
+        /// </summary>
+        [DefaultValue(false)]
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool CaptureTraffic { get; set; }
 
         public const string SerialPrefix = "JS-CPFLIGHT-";
 

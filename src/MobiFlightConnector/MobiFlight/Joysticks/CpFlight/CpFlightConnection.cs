@@ -2,6 +2,7 @@ using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace MobiFlight.Joysticks.CpFlight
@@ -81,7 +82,11 @@ namespace MobiFlight.Joysticks.CpFlight
             session.ValueReceived += (sender, e) => ValueReceived?.Invoke(this, e);
             session.StateDump += (sender, e) => StateDump?.Invoke(this, e);
             session.OffsetValueReceived += (sender, e) => OffsetValueReceived?.Invoke(this, e);
-            session.Diagnostic += (sender, text) => Log.Instance.log($"{this.name} ({this.endpoint.ConnectionText}): {text}", LogSeverity.Info);
+            session.Diagnostic += (sender, text) =>
+            {
+                Log.Instance.log($"{this.name} ({this.endpoint.ConnectionText}): {text}", LogSeverity.Info);
+                CaptureInfo(text);
+            };
             session.HandlerFault += (sender, text) => Log.Instance.log($"{this.name} ({this.endpoint.ConnectionText}): {text}", LogSeverity.Error);
             session.MessageReceived += (sender, text) => Log.Instance.log($"{this.name} ({this.endpoint.ConnectionText}) received {text}", LogSeverity.Debug);
         }
@@ -199,6 +204,7 @@ namespace MobiFlight.Joysticks.CpFlight
             lastFailure = string.Empty;
             var info = session.Info;
             Log.Instance.log($"{name} ready on {endpoint.ConnectionText} (model {info.Model}, firmware {info.Firmware}).", LogSeverity.Info);
+            CaptureInfo(DescribeForCapture(info));
             WarnWhenModelDiffers(info.Model);
             if (!string.IsNullOrEmpty(info.Modules))
             {
@@ -228,8 +234,28 @@ namespace MobiFlight.Joysticks.CpFlight
 
         private void OnSessionFailed(object sender, EventArgs e)
         {
+            // The reason is left out of the capture: it can name an address. The MobiFlight log has it.
+            CaptureInfo("The session failed.");
             LogFailure($"{endpoint.ConnectionText}: {session.FailureReason}");
             nextAttempt = now() + RetryDelay;
+        }
+
+        /// <summary>Writes a line to the capture file when this panel is being captured; does nothing otherwise.</summary>
+        private void CaptureInfo(string text)
+        {
+            if (transport is ICpFlightCaptureSource source) source.Capture.Info(text);
+        }
+
+        // What the program learned about the panel, for the capture file. The serial number is not part of it.
+        private static string DescribeForCapture(CpFlightDeviceInfo info)
+        {
+            var modules = info.ModuleList;
+            var unknown = modules.UnknownIds.Count > 0 ? $"; unknown ids: {string.Join(" ", modules.UnknownIds)}" : string.Empty;
+            var moduleText = modules.IsEmpty
+                ? "none"
+                : string.Join(" ", modules.Modules.Select(module => module.Id)) + unknown;
+
+            return $"Panel ready: model {info.Model}, firmware {info.Firmware}, modules: {moduleText}.";
         }
 
         // The same failure repeats every few seconds while the panel is unplugged: log it once.

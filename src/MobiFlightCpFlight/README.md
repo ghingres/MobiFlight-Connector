@@ -41,6 +41,10 @@ In the dialog you pick a device family, then the model, then the connection. The
 - A chain with many modules sends a `MOD485` line of about 120 bytes. Messages up to 512 bytes are accepted (the limit was 64 before, which dropped the module list of a large chain).
 - The module list is only read and logged for now; nothing uses it yet.
 
+## Capturing traffic (for devices the developers do not own)
+- A panel entry can be set to capture its traffic: every byte in both directions goes, with timestamps, to a file in the `CpFlightCaptures` folder next to `log.txt`, together with notes about what the owner was doing. The serial number is masked, no address or user name is written, and the file is limited to 20 MiB. Nothing is uploaded.
+- The recording is in place (`CaptureTraffic` on the panel entry); the dialog checkbox, note box and guided checklist follow. See `docs/cpflight/capture.md`.
+
 ## Connecting and recovery
 - If MobiFlight or the PC stopped without closing the panel, or the USB cable was replugged, the panel is still in its old session. MobiFlight detects this and recovers automatically (about 2.4 s extra). A normal connect pays no extra time.
 - Unplugging the cable keeps the controller in the list. MobiFlight retries every 3 seconds and reconnects (with the stale-session recovery above) when the port is back. A port held by another program is logged once and retried.
@@ -59,3 +63,4 @@ In the dialog you pick a device family, then the model, then the connection. The
 - `docs/cpflight/settings-dialog.md`: the CPFlight panels dialog, its rules and **problem codes**.
 - `docs/cpflight/mcp737-models.md`, `mcp737el.md`, `mcp737ng.md`, `mcp737pro.md`: the models and their generated reference pages.
 - `docs/cpflight/tcp-connection.md`: the experimental TCP/IP connection and its log lines.
+- `docs/cpflight/capture.md`: capturing a panel's traffic and what the capture file contains.

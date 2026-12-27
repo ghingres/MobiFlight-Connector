@@ -68,22 +68,56 @@ namespace MobiFlight.Joysticks.CpFlight
         {
         }
 
-        /// <summary>The serial port or the TCP/IP connection the endpoint describes.</summary>
+        /// <summary>
+        /// The serial port or the TCP/IP connection the endpoint describes. When the endpoint asks for a capture, the
+        /// connection is wrapped so its traffic is also written to a capture file.
+        /// </summary>
         private static ICpFlightTransport CreateTransport(JoystickDefinition definition, CpFlightEndpoint endpoint)
         {
             ArgumentNullException.ThrowIfNull(endpoint);
 
-            if (endpoint.Type == CpFlightEndpointType.Serial)
-                return new CpFlightSerialTransport(
+            var baudRate = CpFlightFamilyCatalog.FindModel(endpoint.Model)?.BaudRate ?? CpFlightFamilyModel.DefaultBaudRate;
+            ICpFlightTransport transport = endpoint.Type == CpFlightEndpointType.Serial
+                ? new CpFlightSerialTransport(
                     endpoint.Port,
                     text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Debug),
-                    CpFlightFamilyCatalog.FindModel(endpoint.Model)?.BaudRate ?? CpFlightFamilyModel.DefaultBaudRate);
+                    baudRate)
+                : new CpFlightTcpTransport(
+                    endpoint.Host,
+                    endpoint.TcpPort,
+                    TimeSpan.FromSeconds(endpoint.ConnectTimeoutSeconds),
+                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Info));
 
-            return new CpFlightTcpTransport(
-                endpoint.Host,
-                endpoint.TcpPort,
-                TimeSpan.FromSeconds(endpoint.ConnectTimeoutSeconds),
-                text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Info));
+            return endpoint.CaptureTraffic ? WrapForCapture(definition, endpoint, transport, baudRate) : transport;
+        }
+
+        /// <summary>
+        /// Starts a capture file for the panel and wraps the transport so everything it sends and receives is copied to
+        /// it. A capture that cannot be started is logged and the panel runs without it.
+        /// </summary>
+        private static ICpFlightTransport WrapForCapture(JoystickDefinition definition, CpFlightEndpoint endpoint, ICpFlightTransport transport, int baudRate)
+        {
+            try
+            {
+                var logName = $"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText})";
+                var capture = new CpFlightCaptureWriter(
+                    CpFlightCaptureWriter.DefaultFolder,
+                    () => DateTime.UtcNow,
+                    text => Log.Instance.log($"{logName}: {text}", LogSeverity.Info));
+
+                // The header names the way the panel is connected, never the COM port, host or address.
+                var connection = endpoint.Type == CpFlightEndpointType.Serial ? $"serial, {baudRate} baud" : "TCP/IP";
+                var version = typeof(CpFlightMcp737).Assembly.GetName().Version?.ToString() ?? "unknown version";
+
+                if (!capture.Open(endpoint.Model, connection, version)) return transport;
+
+                return CpFlightCapturingTransport.Wrap(transport, capture);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"{definition?.InstanceName ?? DefinitionName}: the capture of {endpoint.ConnectionText} could not be set up and is off ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Warn);
+                return transport;
+            }
         }
 
         // Testing seam: tests supply a fake port and clock, and may supply the device description.

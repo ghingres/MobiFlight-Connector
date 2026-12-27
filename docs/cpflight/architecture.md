@@ -31,6 +31,7 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
 | `CpFlightModuleCatalog`, `CpFlightModuleList` | The ids a panel chain can name in `MOD485` and the parser that reads them (longest id first, unknown ids skipped, an upgraded `M_` module replaces its standard version). Pure functions, no I/O. |
 | `CpFlightMcp737DisplayFormatter` | Turns a number from a config into the text a display window accepts (clamping, padding, the sign of V/S). |
 | `CpFlightSession` | One conversation with a panel, driven by `Poll()`. Starts with `Q001`, recovers from a stale session, tells a state dump from user actions, and raises events (`Ready`, `KeyReceived`, `ValueReceived`, `OffsetValueReceived`, `StateDump`). No threads or timers: tests give it a fake port and clock. |
+| `CpFlightCaptureWriter`, `CpFlightCapturingTransport` | The capture mode: a wrapper around the transport that copies every byte to a capture file (serial number masked, size limited). See `capture.md`. |
 | `CpFlightSerialTransport`, `CpFlightTcpTransport` | The port or socket under the session (`ICpFlightTransport`). TCP opens in the background (`ICpFlightAsyncOpen`). |
 | `CpFlightEndpoint`, `CpFlightEndpointList` | A panel the user added (model, name, COM port or host and port) and the rules a list must follow. |
 | `CpFlightDeviceDescription` and its loader, validator and documentation generator | What a model has: keys, LEDs, display windows, values. Read from the `*.cpflight.json` files. |
