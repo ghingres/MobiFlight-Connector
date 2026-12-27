@@ -367,6 +367,21 @@ namespace MobiFlight.UI
             {
                 cpFlightSettingsHandler.Handle(message);
             });
+            // Not on the UI thread: it writes one line to a file, which has its own lock.
+            MessageExchange.Instance.Subscribe<CommandAddCpFlightCaptureMark>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+            // Not on the UI thread: it only reads the state of the running panels.
+            MessageExchange.Instance.Subscribe<CommandRequestCpFlightCaptures>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+            // Not on the UI thread: it only starts the file explorer.
+            MessageExchange.Instance.Subscribe<CommandOpenCpFlightCaptureFolder>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
             // OnUiThread: applying the change restarts the HID controller manager, like CommandUpdateControllerSettings.
             MessageExchange.Instance.SubscribeOnUiThread<CommandUpdateCpFlightSettings>((message) =>
             {

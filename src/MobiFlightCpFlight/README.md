@@ -43,7 +43,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 
 ## Capturing traffic (for devices the developers do not own)
 - A panel entry can be set to capture its traffic: every byte in both directions goes, with timestamps, to a file in the `CpFlightCaptures` folder next to `log.txt`, together with notes about what the owner was doing. The serial number is masked, no address or user name is written, and the file is limited to 20 MiB. Nothing is uploaded.
-- The recording is in place (`CaptureTraffic` on the panel entry); the dialog checkbox, note box and guided checklist follow. See `docs/cpflight/capture.md`.
+- In the CPFlight panels dialog, tick **Capture traffic** on a panel and Apply. A **Capturing traffic** section then shows the recording status, a note box with a **Mark** button (a note lands in the file at that moment) and an **Open capture folder** button. The guided checklist follows. See `docs/cpflight/capture.md`.
 
 ## Connecting and recovery
 - If MobiFlight or the PC stopped without closing the panel, or the USB cable was replugged, the panel is still in its old session. MobiFlight detects this and recovers automatically (about 2.4 s extra). A normal connect pays no extra time.

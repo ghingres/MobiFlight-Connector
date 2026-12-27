@@ -107,6 +107,22 @@
         "Clear": "Borrar valores guardados",
         "Cleared": "Valores guardados borrados."
       },
+      "Capture": {
+        "Enable": "Capture traffic of {{name}}",
+        "Row": "Capture traffic",
+        "Title": "Capturing traffic",
+        "Hint": "MobiFlight records everything these panels send and receive in a file, so the protocol of a panel can be studied. The serial number is replaced by zeros. Type what you are doing (for example 'turned the NAV1 standby knob right three clicks') and press Mark; the note lands in the file at that moment. Send the file to the developers.",
+        "Disabled": "Panel is disabled, nothing is recorded.",
+        "Waiting": "Waiting for the panel to connect. Apply your changes first if you just switched capture on.",
+        "Recording": "Recording to {{file}}",
+        "Stopped": "Recording stopped ({{file}}). The size limit was reached or the file could not be written; see the MobiFlight log.",
+        "Note": "Note for {{name}}",
+        "NotePlaceholder": "What are you doing right now?",
+        "Mark": "Add note for {{name}}",
+        "MarkButton": "Mark",
+        "Marked": "Note added.",
+        "OpenFolder": "Open capture folder"
+      },
       "TcpExperimental": "Los paneles TCP/IP son experimentales. CPFlight no ha publicado el protocolo TCP/IP, así que MobiFlight supone que coincide con el USB. Si un panel no se conecta, el registro indica en qué paso falló.",
       "Problems": {
         "BackendRefused": "MobiFlight no aceptó el cambio:",

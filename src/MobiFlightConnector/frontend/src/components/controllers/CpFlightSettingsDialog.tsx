@@ -25,12 +25,14 @@ import {
 import { useAppMessage } from "@/lib/hooks/appMessage"
 import messageExchange from "@/lib/messageExchange"
 import {
+  CpFlightCaptureStatus,
+  CpFlightCaptureUpdate,
   CpFlightConnectionType,
   CpFlightEndpoint,
   CpFlightSettingsUpdate,
 } from "@/types/cpflight"
 import { IconTrash } from "@tabler/icons-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 /** What the user edits in the dialog; Apply sends it to the backend as a whole */
@@ -38,6 +40,13 @@ type CpFlightDraft = {
   Endpoints: CpFlightEndpoint[]
   AutoDetect: boolean
 }
+
+/** How often (ms) the open dialog asks which panels are capturing, so the indicator follows a late connect */
+const captureRefreshMs = 3000
+
+/** The key of one panel in the note boxes and the capture list */
+const panelKey = (panel: { Model: string; Name: string }) =>
+  `${panel.Model}-${panel.Name}`
 
 // Same look as the text inputs, for the drop-downs the UI kit has no component for
 const selectClassName =
@@ -62,6 +71,12 @@ const CpFlightSettingsDialog = () => {
 
   // True once the user cleared the stored panel values with the dialog open; the clear takes effect at once
   const [areValuesCleared, setAreValuesCleared] = useState(false)
+
+  // Which panels capture right now (from the backend), and the note typed for each panel
+  const [captures, setCaptures] = useState<CpFlightCaptureStatus[]>([])
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  // The panel whose note was just added, for the confirmation next to its button
+  const [lastMarkedPanel, setLastMarkedPanel] = useState<string | null>(null)
 
   // Inputs of the "add a panel" form
   const [newType, setNewType] = useState<CpFlightConnectionType>("Serial")
@@ -126,6 +141,23 @@ const CpFlightSettingsDialog = () => {
     )
   })
 
+  useAppMessage("CpFlightCaptureUpdate", (message: { payload: unknown }) => {
+    const update = message.payload as CpFlightCaptureUpdate
+    setCaptures(update.Captures ?? [])
+  })
+
+  // While the dialog is open, ask now and then which panels capture
+  useEffect(() => {
+    if (!isOpen) return
+    const timer = window.setInterval(() => {
+      messageExchange.publish({
+        key: "CommandRequestCpFlightCaptures",
+        payload: {},
+      })
+    }, captureRefreshMs)
+    return () => window.clearInterval(timer)
+  }, [isOpen])
+
   const openDialog = () => {
     setIsOpen(true)
     // The backend answers with the settings and a fresh list of serial ports
@@ -154,6 +186,25 @@ const CpFlightSettingsDialog = () => {
       payload: {},
     })
     setAreValuesCleared(true)
+  }
+
+  const addMark = (endpoint: CpFlightEndpoint) => {
+    const key = panelKey(endpoint)
+    const text = (notes[key] ?? "").trim()
+    if (text === "") return
+    messageExchange.publish({
+      key: "CommandAddCpFlightCaptureMark",
+      payload: { Model: endpoint.Model, Name: endpoint.Name, Text: text },
+    })
+    setNotes({ ...notes, [key]: "" })
+    setLastMarkedPanel(key)
+  }
+
+  const openCaptureFolder = () => {
+    messageExchange.publish({
+      key: "CommandOpenCpFlightCaptureFolder",
+      payload: {},
+    })
   }
 
   const applyChanges = () => {
@@ -337,6 +388,27 @@ const CpFlightSettingsDialog = () => {
                           >
                             <IconTrash />
                           </Button>
+                        </div>
+                        <div className="flex flex-row items-center gap-2">
+                          <Checkbox
+                            id={`cpflight-capture-${panelKey(endpoint)}`}
+                            checked={endpoint.CaptureTraffic === true}
+                            aria-label={t(
+                              "ControllerManagement.CpFlight.Capture.Enable",
+                              { name: panelName },
+                            )}
+                            onCheckedChange={(checked) =>
+                              updateEndpoint(index, {
+                                CaptureTraffic: checked === true,
+                              })
+                            }
+                          />
+                          <Label
+                            htmlFor={`cpflight-capture-${panelKey(endpoint)}`}
+                            className="text-sm"
+                          >
+                            {t("ControllerManagement.CpFlight.Capture.Row")}
+                          </Label>
                         </div>
                         {panelProblems.map((problem) => (
                           <p
@@ -532,6 +604,113 @@ const CpFlightSettingsDialog = () => {
                   )}
                 </div>
               </div>
+
+              {stored && stored.Endpoints.some((e) => e.CaptureTraffic) && (
+                <div
+                  className="flex flex-col gap-2"
+                  data-testid="cpflight-capture-section"
+                >
+                  <Label>
+                    {t("ControllerManagement.CpFlight.Capture.Title")}
+                  </Label>
+                  <span className="text-muted-foreground text-sm">
+                    {t("ControllerManagement.CpFlight.Capture.Hint")}
+                  </span>
+                  {stored.Endpoints.filter((e) => e.CaptureTraffic).map(
+                    (endpoint) => {
+                      const key = panelKey(endpoint)
+                      const panelName = `${endpoint.Model} ${endpoint.Name}`
+                      const status = captures.find(
+                        (capture) => panelKey(capture) === key,
+                      )
+                      const canMark = status?.IsActive === true
+                      return (
+                        <div
+                          key={key}
+                          className="border-border flex flex-col gap-2 rounded-md border p-3"
+                        >
+                          <div className="flex flex-row items-center gap-2">
+                            <span className="font-semibold">{panelName}</span>
+                            <span
+                              role="status"
+                              className={
+                                canMark
+                                  ? "text-sm font-semibold text-red-600"
+                                  : "text-muted-foreground text-sm"
+                              }
+                            >
+                              {!endpoint.Enabled
+                                ? t(
+                                    "ControllerManagement.CpFlight.Capture.Disabled",
+                                  )
+                                : status === undefined
+                                  ? t(
+                                      "ControllerManagement.CpFlight.Capture.Waiting",
+                                    )
+                                  : status.IsActive
+                                    ? t(
+                                        "ControllerManagement.CpFlight.Capture.Recording",
+                                        { file: status.FileName },
+                                      )
+                                    : t(
+                                        "ControllerManagement.CpFlight.Capture.Stopped",
+                                        { file: status.FileName },
+                                      )}
+                            </span>
+                          </div>
+                          <div className="flex flex-row items-center gap-2">
+                            <Input
+                              value={notes[key] ?? ""}
+                              disabled={!canMark}
+                              maxLength={300}
+                              placeholder={t(
+                                "ControllerManagement.CpFlight.Capture.NotePlaceholder",
+                              )}
+                              aria-label={t(
+                                "ControllerManagement.CpFlight.Capture.Note",
+                                { name: panelName },
+                              )}
+                              onChange={(e) =>
+                                setNotes({ ...notes, [key]: e.target.value })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") addMark(endpoint)
+                              }}
+                            />
+                            <Button
+                              variant="outline"
+                              disabled={
+                                !canMark || (notes[key] ?? "").trim() === ""
+                              }
+                              aria-label={t(
+                                "ControllerManagement.CpFlight.Capture.Mark",
+                                { name: panelName },
+                              )}
+                              onClick={() => addMark(endpoint)}
+                            >
+                              {t(
+                                "ControllerManagement.CpFlight.Capture.MarkButton",
+                              )}
+                            </Button>
+                          </div>
+                          {lastMarkedPanel === key && (
+                            <span role="status" className="text-sm">
+                              {t(
+                                "ControllerManagement.CpFlight.Capture.Marked",
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    },
+                  )}
+                  <div>
+                    <Button variant="outline" onClick={openCaptureFolder}>
+                      {t("ControllerManagement.CpFlight.Capture.OpenFolder")}
+                    </Button>
+                  </div>
+                </div>
+              )}
 
               {stored && stored.Problems.length > 0 && isOpen && (
                 <div role="alert" className="text-destructive text-sm">

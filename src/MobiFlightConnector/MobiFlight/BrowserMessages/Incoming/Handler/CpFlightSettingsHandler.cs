@@ -4,6 +4,8 @@ using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.IO.Ports;
 using System.Linq;
 
@@ -19,6 +21,10 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         private readonly Action<CpFlightSettingsUpdate> publish;
         private readonly Func<List<CpFlightPortOption>> listPorts;
         private readonly Action clearValues;
+        private readonly Action<CpFlightCaptureUpdate> publishCaptures;
+        private readonly Func<List<CpFlightCaptureState>> getCaptures;
+        private readonly Func<string, string, string, bool> addCaptureMark;
+        private readonly Action<string> openFolder;
 
         // Catalogue problems and models that no family lists are logged once, not on every request of the dialog.
         private readonly HashSet<string> reported = [];
@@ -27,17 +33,102 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         /// <param name="publish">Sends a message to the frontend. Defaults to the message exchange; tests replace it.</param>
         /// <param name="listPorts">Lists the serial ports of this PC. Defaults to the real ports; tests replace it.</param>
         /// <param name="clearValues">Empties the stored panel values. Defaults to the joystick manager's store; tests replace it.</param>
+        /// <param name="publishCaptures">Sends the capture state to the frontend. Defaults to the message exchange; tests replace it.</param>
+        /// <param name="getCaptures">Lists the panels that are being captured. Defaults to the joystick manager; tests replace it.</param>
+        /// <param name="addCaptureMark">Adds a note (model, name, text) to a panel's capture; false when it is not capturing. Defaults to the joystick manager; tests replace it.</param>
+        /// <param name="openFolder">Opens a folder in the file explorer. Defaults to the shell; tests replace it.</param>
         internal CpFlightSettingsHandler(
             Func<ExecutionManager> getExecutionManager,
             Action<CpFlightSettingsUpdate> publish = null,
             Func<List<CpFlightPortOption>> listPorts = null,
-            Action clearValues = null)
+            Action clearValues = null,
+            Action<CpFlightCaptureUpdate> publishCaptures = null,
+            Func<List<CpFlightCaptureState>> getCaptures = null,
+            Func<string, string, string, bool> addCaptureMark = null,
+            Action<string> openFolder = null)
         {
             ArgumentNullException.ThrowIfNull(getExecutionManager);
             this.getExecutionManager = getExecutionManager;
             this.publish = publish ?? (update => MessageExchange.Instance.Publish(update));
             this.listPorts = listPorts ?? ListSerialPorts;
             this.clearValues = clearValues ?? (() => getExecutionManager()?.GetJoystickManager()?.ClearCpFlightValues());
+            this.publishCaptures = publishCaptures ?? (update => MessageExchange.Instance.Publish(update));
+            this.getCaptures = getCaptures ?? (() => getExecutionManager()?.GetJoystickManager()?.GetCpFlightCaptures() ?? []);
+            this.addCaptureMark = addCaptureMark ?? ((model, name, text) =>
+                getExecutionManager()?.GetJoystickManager()?.AddCpFlightCaptureMark(model, name, text) ?? false);
+            this.openFolder = openFolder ?? OpenInFileExplorer;
+        }
+
+        /// <summary>
+        /// Adds the owner's note to the capture file of one panel and sends the dialog the capture state again, so it
+        /// can show when a capture has stopped. An empty note is ignored. A failure is logged and never thrown.
+        /// </summary>
+        public void Handle(CommandAddCpFlightCaptureMark message)
+        {
+            if (message is null || string.IsNullOrWhiteSpace(message.Text)) return;
+
+            try
+            {
+                if (!addCaptureMark(message.Model, message.Name, message.Text))
+                {
+                    Log.Instance.log(
+                        $"CPFlight note not added: {message.Model} {message.Name} is not capturing (capture off, panel disabled or the file reached its size limit).",
+                        LogSeverity.Warn);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight note could not be added: {ex.Message}", LogSeverity.Error);
+            }
+
+            TryPublishCaptures();
+        }
+
+        /// <summary>Sends the dialog the capture state of every running panel.</summary>
+        public void Handle(CommandRequestCpFlightCaptures message) => TryPublishCaptures();
+
+        /// <summary>
+        /// Opens the folder with the capture files in the file explorer. The folder is created first when it does not
+        /// exist yet, so the button always opens something. A failure is logged and never thrown.
+        /// </summary>
+        public void Handle(CommandOpenCpFlightCaptureFolder message)
+        {
+            try
+            {
+                var folder = Path.GetFullPath(CpFlightCaptureWriter.DefaultFolder);
+                Directory.CreateDirectory(folder);
+                openFolder(folder);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"The CPFlight capture folder could not be opened: {ex.Message}", LogSeverity.Error);
+            }
+        }
+
+        private static void OpenInFileExplorer(string folder)
+            => Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+
+        /// <summary>Sends the capture state to the dialog and logs, instead of throwing, when that is not possible.</summary>
+        private void TryPublishCaptures()
+        {
+            try
+            {
+                var captures = getCaptures()
+                    .Select(state => new CpFlightCaptureStatus
+                    {
+                        Model = state.Model,
+                        Name = state.Name,
+                        IsActive = state.IsActive,
+                        FileName = state.FileName,
+                    })
+                    .ToList();
+
+                publishCaptures(new CpFlightCaptureUpdate { Captures = captures });
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight capture state could not be sent to the dialog: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         /// <summary>
@@ -69,6 +160,9 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 // Nothing can be sent when publishing itself failed; the log is the only place left to say so.
                 Log.Instance.log($"CPFlight settings could not be sent to the dialog: {ex.Message}", LogSeverity.Error);
             }
+
+            // The dialog also shows which panels are capturing right now.
+            TryPublishCaptures();
         }
 
         /// <summary>

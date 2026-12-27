@@ -59,6 +59,34 @@ namespace MobiFlight.Joysticks.CpFlight
 
         public override string Serial => this.endpoint.ControllerSerial;
 
+        /// <summary>The panel entry this controller was made from (model, name, connection).</summary>
+        internal CpFlightEndpoint Endpoint => endpoint;
+
+        /// <summary>
+        /// What the capture of this panel is doing, or null when the panel is not being captured. Safe to call from any
+        /// thread: the capture writer has its own lock.
+        /// </summary>
+        internal CpFlightCaptureState GetCaptureState()
+        {
+            var capture = connection.Capture;
+            if (capture is null) return null;
+
+            return new CpFlightCaptureState(endpoint.Model, endpoint.Name, capture.IsActive, System.IO.Path.GetFileName(capture.FilePath));
+        }
+
+        /// <summary>
+        /// Writes a note to the capture file of this panel. Returns false when the panel is not being captured or the
+        /// capture has stopped, so the caller can tell the owner.
+        /// </summary>
+        internal bool AddCaptureMark(string text)
+        {
+            var capture = connection.Capture;
+            if (capture is null || !capture.IsActive) return false;
+
+            capture.Mark(text);
+            return true;
+        }
+
         /// <param name="offsetStore">
         /// The store shared by every CPFlight panel, owned by the joystick manager. Null means the panel's offset values
         /// are not kept (a model without values never sends any).

@@ -5,6 +5,7 @@ using MobiFlight.BrowserMessages.Incoming;
 using MobiFlight.BrowserMessages.Incoming.Handler;
 using MobiFlight.BrowserMessages.Outgoing;
 using MobiFlight.FSUIPC;
+using MobiFlight.Joysticks.CpFlight;
 using MobiFlight.ProSim;
 using MobiFlight.SimConnectMSFS;
 using MobiFlight.xplane;
@@ -435,6 +436,220 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             // Assert
             Assert.HasCount(1, CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints));
             mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Once);
+        }
+
+        #endregion
+
+        #region Capture
+
+        /// <summary>One panel that is being captured, as the joystick manager reports it.</summary>
+        private static CpFlightCaptureState RecordingPanel(bool isActive = true)
+            => new("MCP737EL", "1", isActive, "cpflight-capture_MCP737EL_20261227_120000.log");
+
+        /// <summary>A handler whose capture side is replaced, so no joystick manager or file explorer is needed.</summary>
+        private CpFlightSettingsHandler CaptureHandler(
+            List<CpFlightCaptureUpdate> publishedCaptures,
+            List<CpFlightCaptureState> running,
+            Func<string, string, string, bool> addMark = null,
+            Action<string> openFolder = null)
+            => new(
+                () => mockExecutionManager.Object,
+                update => publishedUpdates.Add(update),
+                () => [],
+                () => { },
+                publishedCaptures.Add,
+                () => running,
+                addMark ?? ((model, name, text) => true),
+                openFolder ?? (folder => { }));
+
+        [TestMethod]
+        public void Handle_ShouldPublishTheCaptureState_WhenSettingsAreRequested()
+        {
+            // Arrange
+            var captures = new List<CpFlightCaptureUpdate>();
+            var capturingHandler = CaptureHandler(captures, [RecordingPanel()]);
+
+            // Act
+            capturingHandler.Handle(new CommandRequestCpFlightSettings());
+
+            // Assert: the dialog learns in the same go which panels record, by file name only.
+            Assert.HasCount(1, captures);
+            var status = captures[0].Captures.Single();
+            Assert.AreEqual("MCP737EL", status.Model);
+            Assert.AreEqual("1", status.Name);
+            Assert.IsTrue(status.IsActive);
+            Assert.AreEqual("cpflight-capture_MCP737EL_20261227_120000.log", status.FileName);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPublishOnlyTheCaptureState_WhenCapturesAreRequested()
+        {
+            // Arrange
+            var captures = new List<CpFlightCaptureUpdate>();
+            var capturingHandler = CaptureHandler(captures, [RecordingPanel(isActive: false)]);
+
+            // Act
+            capturingHandler.Handle(new CommandRequestCpFlightCaptures());
+
+            // Assert: no port listing and no settings message, and a stopped capture is reported as stopped.
+            Assert.IsEmpty(publishedUpdates);
+            Assert.HasCount(1, captures);
+            Assert.IsFalse(captures[0].Captures.Single().IsActive);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPublishAnEmptyList_WhenNoPanelIsCapturing()
+        {
+            // Arrange
+            var captures = new List<CpFlightCaptureUpdate>();
+            var capturingHandler = CaptureHandler(captures, []);
+
+            // Act
+            capturingHandler.Handle(new CommandRequestCpFlightCaptures());
+
+            // Assert
+            Assert.HasCount(1, captures);
+            Assert.IsEmpty(captures[0].Captures);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenTheCaptureStateCannotBeRead()
+        {
+            // Arrange
+            var captures = new List<CpFlightCaptureUpdate>();
+            var failingHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, update => publishedUpdates.Add(update), () => [], () => { },
+                captures.Add, () => throw new InvalidOperationException("manager bug"));
+
+            // Act
+            failingHandler.Handle(new CommandRequestCpFlightCaptures());
+
+            // Assert
+            Assert.IsEmpty(captures);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPassTheNoteToThePanel_WhenAMarkIsAdded()
+        {
+            // Arrange
+            var calls = new List<(string Model, string Name, string Text)>();
+            var captures = new List<CpFlightCaptureUpdate>();
+            var capturingHandler = CaptureHandler(captures, [RecordingPanel()], (model, name, text) =>
+            {
+                calls.Add((model, name, text));
+                return true;
+            });
+
+            // Act
+            capturingHandler.Handle(new CommandAddCpFlightCaptureMark
+            {
+                Model = "MCP737EL",
+                Name = "1",
+                Text = "turned the NAV1 standby knob right three clicks",
+            });
+
+            // Assert: the note goes to the right panel, and the dialog gets the capture state again.
+            Assert.HasCount(1, calls);
+            Assert.AreEqual(("MCP737EL", "1", "turned the NAV1 standby knob right three clicks"), calls[0]);
+            Assert.HasCount(1, captures);
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("")]
+        [DataRow("   ")]
+        public void Handle_ShouldIgnoreTheNote_WhenItIsEmpty(string text)
+        {
+            // Arrange
+            var calls = 0;
+            var captures = new List<CpFlightCaptureUpdate>();
+            var capturingHandler = CaptureHandler(captures, [RecordingPanel()], (model, name, note) =>
+            {
+                calls++;
+                return true;
+            });
+
+            // Act
+            capturingHandler.Handle(new CommandAddCpFlightCaptureMark { Model = "MCP737EL", Name = "1", Text = text });
+
+            // Assert
+            Assert.AreEqual(0, calls);
+            Assert.IsEmpty(captures);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenThePanelIsNotCapturing()
+        {
+            // Arrange: the panel answers false when it is not capturing (capture off, panel not running, size limit reached)
+            var captures = new List<CpFlightCaptureUpdate>();
+            var capturingHandler = CaptureHandler(captures, [], (model, name, text) => false);
+
+            // Act
+            capturingHandler.Handle(new CommandAddCpFlightCaptureMark { Model = "MCP737EL", Name = "9", Text = "note" });
+
+            // Assert: the owner still gets the current state, which shows nothing recording.
+            Assert.HasCount(1, captures);
+            Assert.IsEmpty(captures[0].Captures);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenAddingTheNoteFails()
+        {
+            // Arrange
+            var captures = new List<CpFlightCaptureUpdate>();
+            var failingHandler = CaptureHandler(captures, [RecordingPanel()],
+                (model, name, text) => throw new InvalidOperationException("disk gone"));
+
+            // Act
+            failingHandler.Handle(new CommandAddCpFlightCaptureMark { Model = "MCP737EL", Name = "1", Text = "note" });
+
+            // Assert
+            Assert.HasCount(1, captures);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldOpenTheCaptureFolder_WhenTheOwnerAsksForIt()
+        {
+            // Arrange
+            var opened = new List<string>();
+            var capturingHandler = CaptureHandler([], [], openFolder: opened.Add);
+
+            // Act
+            capturingHandler.Handle(new CommandOpenCpFlightCaptureFolder());
+
+            // Assert: the folder is the one the capture writer uses, and it exists afterwards.
+            Assert.HasCount(1, opened);
+            Assert.AreEqual("CpFlightCaptures", System.IO.Path.GetFileName(opened[0]));
+            Assert.IsTrue(System.IO.Directory.Exists(opened[0]));
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenTheCaptureFolderCannotBeOpened()
+        {
+            // Arrange
+            var failingHandler = CaptureHandler([], [], openFolder: folder => throw new InvalidOperationException("no shell"));
+
+            // Act and assert: nothing escapes
+            failingHandler.Handle(new CommandOpenCpFlightCaptureFolder());
+        }
+
+        [TestMethod]
+        public void Handle_ShouldStoreTheCaptureSwitch_WhenTheListHasCaptureOn()
+        {
+            // Arrange
+            var command = new CommandUpdateCpFlightSettings
+            {
+                Endpoints = [new CpFlightEndpoint { Name = "1", Port = "COM5", CaptureTraffic = true }],
+                AutoDetect = false,
+            };
+
+            // Act
+            handler.Handle(command);
+
+            // Assert: the switch survives the round trip through the saved settings.
+            var stored = CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints);
+            Assert.HasCount(1, stored);
+            Assert.IsTrue(stored[0].CaptureTraffic);
         }
 
         #endregion

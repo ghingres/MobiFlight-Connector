@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures"
 import { CommandUpdateCpFlightSettings } from "@/types/commands"
-import { CpFlightSettingsUpdate } from "@/types/cpflight"
+import { CpFlightEndpoint, CpFlightSettingsUpdate } from "@/types/cpflight"
 
 /** What the backend sends when the dialog opens: no panel yet, two serial ports */
 const emptySettings: CpFlightSettingsUpdate = {
@@ -53,6 +53,18 @@ const emptySettings: CpFlightSettingsUpdate = {
     { PortName: "COM1", IsCandidate: false },
   ],
   Problems: [],
+}
+
+/** A stored serial panel, with capture off */
+const elPanel: CpFlightEndpoint = {
+  Name: "1",
+  Model: "MCP737EL",
+  Type: "Serial",
+  Port: "COM5",
+  Host: "",
+  TcpPort: 4500,
+  ConnectTimeoutSeconds: 5,
+  Enabled: true,
 }
 
 test.describe("CPFlight panels dialog", () => {
@@ -362,5 +374,132 @@ test.describe("CPFlight panels dialog", () => {
     await expect(
       dialog.getByRole("button", { name: "Apply changes" }),
     ).toBeDisabled()
+  })
+
+  test("CPFlight panels - Switches capture on per panel and sends it with Apply", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandUpdateCpFlightSettings")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: { ...emptySettings, Endpoints: [elPanel] },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const capture = dialog.getByRole("checkbox", {
+      name: "Capture traffic of MCP737EL 1",
+    })
+
+    await test.step("Capture is off by default and the capture section is hidden", async () => {
+      await expect(capture).not.toBeChecked()
+      await expect(dialog.getByTestId("cpflight-capture-section")).toBeHidden()
+    })
+
+    await test.step("Switching it on makes Apply available and sends the flag", async () => {
+      await capture.click()
+      await dialog.getByRole("button", { name: "Apply changes" }).click()
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      expect(commands).toHaveLength(1)
+      const payload = (commands[0] as CommandUpdateCpFlightSettings).payload
+      expect(payload.Endpoints[0].CaptureTraffic).toBe(true)
+    })
+  })
+
+  test("CPFlight panels - Adds a note to the capture of a recording panel", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandAddCpFlightCaptureMark")
+    await mobiFlightPage.trackCommand("CommandOpenCpFlightCaptureFolder")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [{ ...elPanel, CaptureTraffic: true }],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const note = dialog.getByRole("textbox", { name: "Note for MCP737EL 1" })
+    const mark = dialog.getByRole("button", { name: "Add note for MCP737EL 1" })
+
+    await test.step("Wait for the panel while no capture is reported", async () => {
+      await expect(dialog.getByText(/Waiting for the panel/)).toBeVisible()
+      await expect(note).toBeDisabled()
+      await expect(mark).toBeDisabled()
+    })
+
+    await test.step("Show the recording indicator and enable the note box", async () => {
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightCaptureUpdate",
+        payload: {
+          Captures: [
+            {
+              Model: "MCP737EL",
+              Name: "1",
+              IsActive: true,
+              FileName: "cpflight-capture_MCP737EL_20261227_120000.log",
+            },
+          ],
+        },
+      })
+      await expect(
+        dialog.getByText(
+          "Recording to cpflight-capture_MCP737EL_20261227_120000.log",
+        ),
+      ).toBeVisible()
+      await expect(note).toBeEnabled()
+      await expect(mark).toBeDisabled()
+    })
+
+    await test.step("Send the note and clear the box", async () => {
+      await note.fill("turned the NAV1 standby knob right three clicks")
+      await mark.click()
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      expect(commands).toHaveLength(1)
+      expect(commands[0]).toMatchObject({
+        key: "CommandAddCpFlightCaptureMark",
+        payload: {
+          Model: "MCP737EL",
+          Name: "1",
+          Text: "turned the NAV1 standby knob right three clicks",
+        },
+      })
+      await expect(note).toHaveValue("")
+      await expect(dialog.getByText("Note added.")).toBeVisible()
+    })
+
+    await test.step("Tell when the capture stopped", async () => {
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightCaptureUpdate",
+        payload: {
+          Captures: [
+            {
+              Model: "MCP737EL",
+              Name: "1",
+              IsActive: false,
+              FileName: "cpflight-capture_MCP737EL_20261227_120000.log",
+            },
+          ],
+        },
+      })
+      await expect(dialog.getByText(/Recording stopped/)).toBeVisible()
+      await expect(note).toBeDisabled()
+    })
+
+    await test.step("Open the capture folder", async () => {
+      await dialog.getByRole("button", { name: "Open capture folder" }).click()
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      expect(commands.map((c) => c.key)).toContain(
+        "CommandOpenCpFlightCaptureFolder",
+      )
+    })
   })
 })

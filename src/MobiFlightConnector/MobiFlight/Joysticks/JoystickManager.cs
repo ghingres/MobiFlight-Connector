@@ -55,6 +55,30 @@ namespace MobiFlight
         /// is raised; the next value a panel sends counts as a change again.
         /// </summary>
         public void ClearCpFlightValues() => cpFlightOffsetStore.Clear();
+
+        /// <summary>
+        /// The capture state of every running CPFlight panel that is being captured. Panels that are not captured, are
+        /// disabled or are not running do not appear.
+        /// </summary>
+        public List<CpFlightCaptureState> GetCpFlightCaptures()
+            => Joysticks.Values
+                .OfType<CpFlightMcp737>()
+                .Select(panel => panel.GetCaptureState())
+                .Where(state => state is not null)
+                .ToList();
+
+        /// <summary>
+        /// Adds a note to the capture file of the CPFlight panel with this model and name.
+        /// </summary>
+        /// <returns>False when no such panel is running with a capture that is still writing.</returns>
+        public bool AddCpFlightCaptureMark(string model, string name, string text)
+        {
+            var panel = Joysticks.Values
+                .OfType<CpFlightMcp737>()
+                .FirstOrDefault(candidate => candidate.Endpoint.Model == model && candidate.Endpoint.Name == name);
+
+            return panel is not null && panel.AddCaptureMark(text);
+        }
         private IntPtr Handle;
 
         // Websocket Server on port 8320, not yet started

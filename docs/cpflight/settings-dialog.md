@@ -28,6 +28,9 @@ and the backend stores it and confirms with a state update.
 - **Clear stored values.** Some panels (radio panels) report values such as frequencies. MobiFlight keeps the last
   value of each in memory until it closes. This button forgets them at once; it needs no Apply and restarts nothing.
   The panels send a new value whenever one changes.
+- **Capture traffic.** A checkbox on every panel row. When it is stored on, the panel records its traffic in a file
+  and the dialog shows a **Capturing traffic** section with a note box, a **Mark** button and an **Open capture
+  folder** button. See [capture.md](capture.md).
 - **Apply changes.** The backend checks the whole list, stores it and restarts HID controller support, which connects
   the CPFlight panels. Cancel (or closing the dialog) with unapplied changes asks before discarding.
 
@@ -75,12 +78,18 @@ under `ControllerManagement.CpFlight.Problems` in the locale files. Adding a cod
 | `CommandRequestCpFlightSettings` | frontend to backend | The dialog opened: send the settings and a fresh list of serial ports. |
 | `CommandUpdateCpFlightSettings` | frontend to backend | Apply: the complete new list of panels and the auto-detect switch. |
 | `CommandClearCpFlightValues` | frontend to backend | The Clear stored values button: forget the values the panels reported at their offsets. |
+| `CommandAddCpFlightCaptureMark` | frontend to backend | The Mark button: a note (panel model and name, text) for the capture file. Needs no Apply. |
+| `CommandOpenCpFlightCaptureFolder` | frontend to backend | The Open capture folder button: show the folder in the file explorer. |
+| `CommandRequestCpFlightCaptures` | frontend to backend | While the dialog is open, every 3 seconds: which panels are capturing? |
+| `CpFlightCaptureUpdate` | backend to frontend | The panels that capture right now: model, name, whether the file is still being written and its file name (no folder). Also sent with the settings and after a note. |
 | `CpFlightSettingsUpdate` | backend to frontend | Stored panels, auto-detect switch, models (each with its label, its family, the connections it supports and its TCP defaults), suggested TCP port, serial ports and (when an update was refused) the problems. |
 
 The handler is `CpFlightSettingsHandler`. The request is answered off the UI thread because listing the serial ports
 asks WMI; the update runs on the UI thread because it restarts the HID controller manager, like
 `CommandUpdateControllerSettings` does. The clear command also runs off the UI thread: it only empties an in-memory
-store (`CpFlightOffsetStore`, owned by `JoystickManager`) that has its own lock.
+store (`CpFlightOffsetStore`, owned by `JoystickManager`) that has its own lock. The three capture commands run off the
+UI thread too: a note is one line written to a file with its own lock, and the other two only read state or start the
+file explorer.
 
 ## Limits
 

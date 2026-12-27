@@ -18,6 +18,11 @@ export interface CpFlightEndpoint {
   /** Tcp: seconds to wait for the connection before giving up (1 to 60) */
   ConnectTimeoutSeconds: number
   Enabled: boolean
+  /**
+   * True while MobiFlight records everything this panel sends and receives in a capture file.
+   * Absent counts as false (the backend does not store it while off).
+   */
+  CaptureTraffic?: boolean
 }
 
 /** A serial port of this PC that can be picked for a panel */
@@ -91,4 +96,19 @@ export interface CpFlightSettingsUpdate {
   Ports: CpFlightPortOption[]
   /** Why the last update was refused; empty when it was accepted */
   Problems: CpFlightBackendProblem[]
+}
+
+/** The capture of one running CPFlight panel */
+export interface CpFlightCaptureStatus {
+  Model: string
+  Name: string
+  /** True while the capture file is written; false once it stopped (size limit, disk error) */
+  IsActive: boolean
+  /** The file name without its folder */
+  FileName: string
+}
+
+/** Which CPFlight panels are capturing right now; panels that do not capture are not listed */
+export interface CpFlightCaptureUpdate {
+  Captures: CpFlightCaptureStatus[]
 }

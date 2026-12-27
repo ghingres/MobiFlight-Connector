@@ -94,6 +94,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>True when the panel is ready and accepts commands.</summary>
         public bool IsReady => session.State == CpFlightSessionState.Ready;
 
+        /// <summary>The capture file writer of this panel, or null when the panel is not being captured.</summary>
+        public CpFlightCaptureWriter Capture => (transport as ICpFlightCaptureSource)?.Capture;
+
         /// <summary>Sends one command to the panel. Returns false when it could not be sent, for example while the panel is not ready.</summary>
         public bool Send(string command) => session.Send(command);
 

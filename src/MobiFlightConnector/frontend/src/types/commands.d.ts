@@ -32,6 +32,9 @@ export type CommandMessageKey =
   | "CommandRequestCpFlightSettings"
   | "CommandUpdateCpFlightSettings"
   | "CommandClearCpFlightValues"
+  | "CommandAddCpFlightCaptureMark"
+  | "CommandOpenCpFlightCaptureFolder"
+  | "CommandRequestCpFlightCaptures"
 
 export type CommandMessage =
   | CommandConfigContextMenu
@@ -62,6 +65,9 @@ export type CommandMessage =
   | CommandRequestCpFlightSettings
   | CommandUpdateCpFlightSettings
   | CommandClearCpFlightValues
+  | CommandAddCpFlightCaptureMark
+  | CommandOpenCpFlightCaptureFolder
+  | CommandRequestCpFlightCaptures
 
 export interface CommandMessageBase {
   key: CommandMessageKey
@@ -296,6 +302,32 @@ export interface CommandRequestCpFlightSettings extends CommandMessageBase {
 // takes effect at once and needs no Apply, the panels send new values as they change
 export interface CommandClearCpFlightValues extends CommandMessageBase {
   key: "CommandClearCpFlightValues"
+  payload: Record<string, never>
+}
+
+// CommandAddCpFlightCaptureMark
+// writes a note to the capture file of one panel, e.g. "turned the NAV1 standby knob right three clicks";
+// takes effect at once and needs no Apply
+export interface CommandAddCpFlightCaptureMark extends CommandMessageBase {
+  key: "CommandAddCpFlightCaptureMark"
+  payload: {
+    Model: string
+    Name: string
+    Text: string
+  }
+}
+
+// CommandOpenCpFlightCaptureFolder
+// opens the folder with the capture files in the file explorer
+export interface CommandOpenCpFlightCaptureFolder extends CommandMessageBase {
+  key: "CommandOpenCpFlightCaptureFolder"
+  payload: Record<string, never>
+}
+
+// CommandRequestCpFlightCaptures
+// asks which panels are capturing right now; the answer is a CpFlightCaptureUpdate message
+export interface CommandRequestCpFlightCaptures extends CommandMessageBase {
+  key: "CommandRequestCpFlightCaptures"
   payload: Record<string, never>
 }
 

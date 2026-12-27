@@ -1194,5 +1194,95 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         #endregion
+
+        #region Capture
+
+        /// <summary>A panel whose fake port is wrapped by a capture writer that writes into a folder of its own.</summary>
+        private CpFlightMcp737 PanelWithCapture(string folder, out CpFlightCaptureWriter writer)
+        {
+            writer = new CpFlightCaptureWriter(folder, () => currentTime);
+            Assert.IsTrue(writer.Open(CpFlightMcp737Models.El, "serial, 38400 baud", "test"));
+            var endpoint = new CpFlightEndpoint { Name = "7", Model = CpFlightMcp737Models.El, Port = "COM5", CaptureTraffic = true };
+            return new CpFlightMcp737(
+                joystickDefinition, endpoint, CpFlightCapturingTransport.Wrap(new FakePort(), writer), () => currentTime, deviceDescription);
+        }
+
+        [TestMethod]
+        public void GetCaptureState_ShouldBeNull_WhenThePanelIsNotCaptured()
+        {
+            // Act and assert: the panel made in Setup has a plain transport.
+            Assert.IsNull(panelUnderTest.GetCaptureState());
+        }
+
+        [TestMethod]
+        public void AddCaptureMark_ShouldReturnFalse_WhenThePanelIsNotCaptured()
+        {
+            // Act and assert
+            Assert.IsFalse(panelUnderTest.AddCaptureMark("note"));
+        }
+
+        [TestMethod]
+        public void GetCaptureState_ShouldReportTheFileNameWithoutItsFolder_WhenThePanelIsCaptured()
+        {
+            // Arrange
+            var folder = Path.Combine(Path.GetTempPath(), "cpflight-capture-test-" + Guid.NewGuid().ToString("N"));
+            CpFlightCaptureWriter writer = null;
+            try
+            {
+                var capturedPanel = PanelWithCapture(folder, out writer);
+
+                // Act
+                var state = capturedPanel.GetCaptureState();
+
+                // Assert: model and name identify the panel; the file name carries no folder, which can hold a user name.
+                Assert.IsNotNull(state);
+                Assert.AreEqual(CpFlightMcp737Models.El, state.Model);
+                Assert.AreEqual("7", state.Name);
+                Assert.IsTrue(state.IsActive);
+                Assert.AreEqual(Path.GetFileName(writer.FilePath), state.FileName);
+                Assert.DoesNotContain(Path.DirectorySeparatorChar.ToString(), state.FileName);
+            }
+            finally
+            {
+                // The writer holds its file open, so it is closed before the folder goes.
+                writer?.Dispose();
+                if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public void AddCaptureMark_ShouldWriteAMarkLine_WhenThePanelIsCaptured()
+        {
+            // Arrange
+            var folder = Path.Combine(Path.GetTempPath(), "cpflight-capture-test-" + Guid.NewGuid().ToString("N"));
+            CpFlightCaptureWriter writer = null;
+            try
+            {
+                var capturedPanel = PanelWithCapture(folder, out writer);
+
+                // Act
+                var added = capturedPanel.AddCaptureMark("turned the NAV1 standby knob right three clicks");
+
+                // Assert
+                Assert.IsTrue(added);
+                // The writer still holds the file open, so it is read with sharing allowed.
+                string text;
+                using (var stream = new FileStream(writer.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                {
+                    text = reader.ReadToEnd();
+                }
+                StringAssert.Contains(text, "MARK");
+                StringAssert.Contains(text, "turned the NAV1 standby knob right three clicks");
+            }
+            finally
+            {
+                // The writer holds its file open, so it is closed before the folder goes.
+                writer?.Dispose();
+                if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        #endregion
     }
 }
