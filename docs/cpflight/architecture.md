@@ -32,6 +32,7 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
 | `CpFlightMcp737DisplayFormatter` | Turns a number from a config into the text a display window accepts (clamping, padding, the sign of V/S). |
 | `CpFlightSession` | One conversation with a panel, driven by `Poll()`. Starts with `Q001`, recovers from a stale session, tells a state dump from user actions, and raises events (`Ready`, `KeyReceived`, `ValueReceived`, `OffsetValueReceived`, `StateDump`). No threads or timers: tests give it a fake port and clock. |
 | `CpFlightCaptureWriter`, `CpFlightCapturingTransport` | The capture mode: a wrapper around the transport that copies every byte to a capture file (serial number masked, size limited). See `capture.md`. |
+| `CpFlightCaptureChecklist` | Builds the guided capture checklist (buttons, switches, window knobs) from a device description. See `capture.md`. |
 | `CpFlightSerialTransport`, `CpFlightTcpTransport` | The port or socket under the session (`ICpFlightTransport`). TCP opens in the background (`ICpFlightAsyncOpen`). |
 | `CpFlightEndpoint`, `CpFlightEndpointList` | A panel the user added (model, name, COM port or host and port) and the rules a list must follow. |
 | `CpFlightDeviceDescription` and its loader, validator and documentation generator | What a model has: keys, LEDs, display windows, values. Read from the `*.cpflight.json` files. |
@@ -51,6 +52,12 @@ a controller (listing its buttons, axes and outputs from the joystick definition
 | `CpFlightConnection` | Owns the transport and the session. Opens a TCP/IP connection in the background, retries a failed connection every 3 seconds, logs a repeating failure once, warns when the panel reports another model than the one chosen, and shuts down cleanly. The other two parts talk to the panel only through it. |
 | `CpFlightInputMapper` | Turns keys, switch positions and knob values into the button and axis events MobiFlight expects. A momentary key is a press followed by a release one update later; a switch is a press for ON and a release for OFF. |
 | `CpFlightOutputWriter` | Keeps what the config wants on the panel, remembers what was sent, and sends the difference when the panel is ready. It sends a changed LED a second time 300 ms later, holds display writes for 500 ms after a knob turn, lets a turned knob own its window, and clears the LEDs at stop. |
+
+The connection can **reset** the panel on request (`CpFlightConnection.Reset`): it ends the session with K999, closes the
+transport and waits 500 ms; the normal poll then starts a new session, which restarts the output writer and sends the
+config's states again. `CpFlightMcp737.ResetPanel`, `SetTestOutput` and `EndOutputTest` are the entry points for the
+dialog's Reset button and output test (see [capture.md](capture.md)); `SetTestOutput` answers with
+`CpFlightTestOutputResult`.
 
 Other pieces:
 

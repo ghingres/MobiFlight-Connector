@@ -43,7 +43,9 @@ In the dialog you pick a device family, then the model, then the connection. The
 
 ## Capturing traffic (for devices the developers do not own)
 - A panel entry can be set to capture its traffic: every byte in both directions goes, with timestamps, to a file in the `CpFlightCaptures` folder next to `log.txt`, together with notes about what the owner was doing. The serial number is masked, no address or user name is written, and the file is limited to 20 MiB. Nothing is uploaded.
-- In the CPFlight panels dialog, tick **Capture traffic** on a panel and Apply. A **Capturing traffic** section then shows the recording status, a note box with a **Mark** button (a note lands in the file at that moment) and an **Open capture folder** button. The guided checklist follows. See `docs/cpflight/capture.md`.
+- In the CPFlight panels dialog, tick **Capture traffic** on a panel and Apply. A **Capturing traffic** section then shows the recording status, a note box with a **Mark** button (a note lands in the file at that moment) and an **Open capture folder** button. Below the note box a guided checklist, generated from the device file, walks through every button, switch and window knob; each Done or Skip writes a `STEP` note to the file. See `docs/cpflight/capture.md`.
+
+- A **Reset** button on each panel row ends the panel's session (K999) and starts it again, which switches off every LED the firmware does not drive itself and sends the config's LED states again. It works while a config runs. On a capturing panel an **Output test** lights the plain LEDs one at a time and asks whether each one is lit; the seven-segment windows are tested with two values each (Yes or No, with a note on No). The answers go to the capture file (only while no config runs). The windows keep their last test value afterwards: press Reset panel to return the panel to its firmware defaults, or start your config. What the test shows in each window, and what a window needs switched on before and off after (the V/S window and LED), are fields of the display in the device file (`TestValues`, `StartValue`, `BeforeTest`, `AfterTest`), not code. The knob steps of the checklist switch the V/S window on by themselves, and a **Windows for input tests** block offers On and Off switches for a free capture.
 
 ## Connecting and recovery
 - If MobiFlight or the PC stopped without closing the panel, or the USB cable was replugged, the panel is still in its old session. MobiFlight detects this and recovers automatically (about 2.4 s extra). A normal connect pays no extra time.
@@ -58,7 +60,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 
 ## Documentation
 - `docs/cpflight/architecture.md`: how the code is built (connection, input mapper, output writer, session, offset store).
-- `docs/cpflight/json-files.md`: every JSON file of the project and the instructions for changing it (device files, joystick definitions, the family catalogue).
+- `docs/cpflight/json-files.md`: every JSON file of the project and the instructions for changing it (device files, joystick definitions, the family catalogue). These pages also ship with the program, in `Joysticks/cpflight/docs` next to the JSON files, with a start-here `README.md` in `Joysticks/cpflight`.
 - `docs/cpflight/adding-a-device.md`: add or change a device file.
 - `docs/cpflight/family-catalogue.md`: families and connection defaults.
 - `docs/cpflight/settings-dialog.md`: the CPFlight panels dialog, its rules and **problem codes**.

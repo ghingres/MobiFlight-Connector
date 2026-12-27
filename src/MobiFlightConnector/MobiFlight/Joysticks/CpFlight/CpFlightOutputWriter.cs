@@ -60,6 +60,32 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly Dictionary<int, double> desiredRaw = new();
         private readonly Dictionary<int, double> knobValue = new();
 
+        // A command of the output test or of a capture step (a test value for a window, or an output a window needs) that
+        // waits its turn. The panel can drop a command sent right after another, so the commands are sent one at a time,
+        // CommandSettle apart, in the order they were queued. Every command is queued twice, so the second copy covers a
+        // first one the panel missed (writing the same value again is harmless).
+        private sealed class QueuedTestCommand
+        {
+            public string Command { get; set; }
+            public DateTime Due { get; set; }
+
+            /// <summary>The window the command writes a value to, or null when it sets an output.</summary>
+            public int? DisplayIndex { get; set; }
+
+            /// <summary>The output the command sets, or null when it writes a window value.</summary>
+            public string OutputId { get; set; }
+
+            /// <summary>The state of the output once the command is sent.</summary>
+            public int OutputState { get; set; }
+        }
+
+        private readonly List<QueuedTestCommand> testCommands = new();
+
+        // When the last command went to the panel.
+        private DateTime lastSentAt = DateTime.MinValue;
+
+        private static readonly TimeSpan CommandSettle = TimeSpan.FromMilliseconds(300);
+
         private readonly HashSet<string> ledsToVerify = [];
         private DateTime ledVerifyAt = DateTime.MaxValue;
 
@@ -97,6 +123,11 @@ namespace MobiFlight.Joysticks.CpFlight
             sentLeds.Clear();
             sentDisplays.Clear();
             knobOwnedWindows.Clear();
+
+            // The panel forgot everything and is back on its firmware defaults, so a value remembered from a knob turn
+            // no longer says what a window shows. An output test command still waiting is dropped too.
+            knobValue.Clear();
+            testCommands.Clear();
             sentLeds[BatteryOutputId] = BatteryLit;
         }
 
@@ -109,6 +140,97 @@ namespace MobiFlight.Joysticks.CpFlight
 
             desiredLeds[id] = state;
             RequiresUpdate = true;
+        }
+
+        // The state the config wanted for each LED the output test touched, from before the first test change (null when
+        // the config wanted nothing). EndTest puts these back.
+        private readonly Dictionary<string, int?> testRestore = new();
+
+        /// <summary>
+        /// Switches a LED for the output test. What the config wanted for that LED is remembered the first time, so
+        /// <see cref="EndTest"/> can put it back. Sent on the next <see cref="Flush"/>.
+        /// </summary>
+        /// <param name="id">The output id from the device description.</param>
+        /// <param name="state">The normalised state: 0 off, 1 on.</param>
+        public void SetTestLed(string id, int state)
+        {
+            if (!testRestore.ContainsKey(id))
+            {
+                testRestore[id] = desiredLeds.TryGetValue(id, out int wanted) ? wanted : null;
+            }
+
+            SetLed(id, state);
+        }
+
+        /// <summary>
+        /// Shows a value in a display window for the output test or a capture step. The command is queued: it goes out
+        /// once the panel has settled from the previous command, and a second time shortly after, on the next
+        /// <see cref="Flush"/> calls. A value of the same window that has not been sent yet is dropped, so a quick
+        /// answer does not wait behind the previous value. The window keeps the value when the test ends: the panel cannot
+        /// be asked what a window showed before, so nothing is put back. The owner presses Reset panel (firmware
+        /// defaults) or starts a config, which writes every value it wants.
+        /// </summary>
+        /// <param name="displayIndex">The display window (V01, V02, and so on).</param>
+        /// <param name="command">The ready-to-send command for the value.</param>
+        public void SetTestDisplay(int displayIndex, string command)
+        {
+            testCommands.RemoveAll(queued => queued.DisplayIndex == displayIndex);
+            QueueTwice(new QueuedTestCommand { Command = command, DisplayIndex = displayIndex });
+        }
+
+        /// <summary>
+        /// Sets an output a display window needs, or leaves in a given state when the window is done (for example the
+        /// V/S window output or the V/S LED). The command is queued like a window value (see <see cref="SetTestDisplay"/>),
+        /// so several outputs of one list go out one after the other. It is not kept as something the config wants, so
+        /// a later reset does not switch it again, and the output test does not put it back.
+        /// </summary>
+        /// <param name="output">The output to set.</param>
+        /// <param name="state">The state to set: 1 on or shown, 0 off or blank.</param>
+        public void QueueTestOutput(CpFlightOutputInfo output, int state)
+        {
+            int normalizedState = output.NormalizeState(state);
+            var command = output.ToCommand(normalizedState);
+            if (command is null) return;
+
+            QueueTwice(new QueuedTestCommand { Command = command, OutputId = output.Id, OutputState = normalizedState });
+        }
+
+        // Puts a command in the queue after the ones already there, and a copy of it one settle time after that.
+        private void QueueTwice(QueuedTestCommand first)
+        {
+            var settledAfterLastSend = lastSentAt + CommandSettle;
+            var due = settledAfterLastSend > now() ? settledAfterLastSend : now();
+            if (testCommands.Count > 0 && testCommands[^1].Due + CommandSettle > due)
+            {
+                due = testCommands[^1].Due + CommandSettle;
+            }
+
+            first.Due = due;
+            testCommands.Add(first);
+            testCommands.Add(new QueuedTestCommand
+            {
+                Command = first.Command,
+                DisplayIndex = first.DisplayIndex,
+                OutputId = first.OutputId,
+                OutputState = first.OutputState,
+                Due = due + CommandSettle,
+            });
+            RequiresUpdate = true;
+        }
+
+        /// <summary>
+        /// Ends the output test: every LED it touched goes back to what the config wanted before, or off when the config
+        /// wanted nothing. Display windows are left as they are. Does nothing when no test change was made. Call
+        /// <see cref="Flush"/> afterwards.
+        /// </summary>
+        public void EndTest()
+        {
+            foreach (var (id, previous) in testRestore.ToList())
+            {
+                SetLed(id, previous ?? 0);
+            }
+
+            testRestore.Clear();
         }
 
         /// <summary>
@@ -191,6 +313,8 @@ namespace MobiFlight.Joysticks.CpFlight
                 if (!FlushLed(id)) return;
             }
 
+            if (!SendNextTestCommand()) return;
+
             foreach (var (index, command) in desiredDisplays.ToList())
             {
                 if (sentDisplays.TryGetValue(index, out string sent) && sent == command) continue;
@@ -214,14 +338,39 @@ namespace MobiFlight.Joysticks.CpFlight
                     continue;
                 }
 
-                if (!connection.Send(command)) return;
+                if (!Send(command)) return;
                 knobValue.Remove(index);
                 Log.Instance.log($"{name} ({connectionText}) sent {command}", LogSeverity.Debug);
                 sentDisplays[index] = command;
             }
 
             VerifyLeds();
-            RequiresUpdate = false;
+            RequiresUpdate = testCommands.Count > 0;
+        }
+
+        // Sends the oldest queued test command when it is due and the panel has settled from the last command, one per
+        // flush. False when the panel did not take the command (the flush stops, as for any other command).
+        private bool SendNextTestCommand()
+        {
+            if (testCommands.Count == 0) return true;
+
+            var next = testCommands[0];
+            if (now() < next.Due || now() < lastSentAt + CommandSettle) return true;
+            if (!Send(next.Command)) return false;
+
+            testCommands.RemoveAt(0);
+            if (next.OutputId is not null) sentLeds[next.OutputId] = next.OutputState;
+            Log.Instance.log($"{name} ({connectionText}) sent {next.Command} (output test)", LogSeverity.Debug);
+            return true;
+        }
+
+        // Every command goes through here so the writer knows when the panel last got one.
+        private bool Send(string command)
+        {
+            if (!connection.Send(command)) return false;
+
+            lastSentAt = now();
+            return true;
         }
 
         private void VerifyLeds()
@@ -237,7 +386,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 if (!desiredLeds.TryGetValue(id, out int desired)) continue;
 
                 var command = device.FindOutput(id)?.ToCommand(desired);
-                if (command is null || !connection.Send(command)) return;
+                if (command is null || !Send(command)) return;
                 Log.Instance.log($"{name} ({connectionText}) sent {command} (check)", LogSeverity.Debug);
             }
         }
@@ -248,7 +397,7 @@ namespace MobiFlight.Joysticks.CpFlight
             if (sentLeds.TryGetValue(id, out int sent) && sent == desired) return true;
 
             var command = device.FindOutput(id)?.ToCommand(desired);
-            if (command is not null && !connection.Send(command)) return false;
+            if (command is not null && !Send(command)) return false;
             if (command is not null) Log.Instance.log($"{name} ({connectionText}) sent {command}", LogSeverity.Debug);
 
             sentLeds[id] = desired;

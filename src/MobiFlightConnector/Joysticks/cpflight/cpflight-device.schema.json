@@ -5,8 +5,20 @@
   "type": "object",
   "additionalProperties": false,
   "required": [ "Model", "Label", "Keys", "Outputs", "Displays" ],
+  "definitions": {
+    "OutputState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "Output", "State" ],
+      "properties": {
+        "Output": { "description": "The Id of an output in this file.", "type": "string", "minLength": 1 },
+        "State": { "description": "1 for on or shown, 0 for off or blank.", "type": "integer", "minimum": 0, "maximum": 1 }
+      }
+    }
+  },
   "properties": {
     "$schema": { "type": "string" },
+    "$comment": { "description": "Free text for the people who maintain the file; the loader ignores it.", "type": "string" },
     "Model": {
       "description": "The model name the panel reports in its identification line, for example MCP737EL.",
       "type": "string",
@@ -75,7 +87,27 @@
           "Index": { "description": "The two digits after V in the panel message (1 for V01).", "type": "integer", "minimum": 1, "maximum": 99 },
           "Id": { "description": "Unique id; also the LcdDisplay address in the MobiFlight joystick definition.", "type": "string", "minLength": 1 },
           "Label": { "type": "string", "minLength": 1 },
-          "Description": { "type": "string" }
+          "Description": { "type": "string" },
+          "TestValues": {
+            "description": "The values the guided output test shows in the window, in this order. Each one must be a value the window can show; the loader checks that. Leave it out to keep the window out of the output test.",
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "StartValue": {
+            "description": "The value written to the window when its knob step of the capture checklist starts, so the window shows something to turn. Leave it out to write nothing.",
+            "type": "string",
+            "minLength": 1
+          },
+          "BeforeTest": {
+            "description": "Outputs of this file that are set, in this order, before the window is tested or its knob is captured. The EL's V/S window stays blank until its output (or the V/S LED, which controls the same window) is on.",
+            "type": "array",
+            "items": { "$ref": "#/definitions/OutputState" }
+          },
+          "AfterTest": {
+            "description": "Outputs of this file that are set, in this order, when the window's test or knob step is over, for example the V/S LED and the V/S window off so the window is blank again. Leave it out to leave the window as the test left it.",
+            "type": "array",
+            "items": { "$ref": "#/definitions/OutputState" }
+          }
         }
       }
     },

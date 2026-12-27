@@ -74,6 +74,197 @@ namespace MobiFlight.Joysticks.CpFlight
             return new CpFlightCaptureState(endpoint.Model, endpoint.Name, capture.IsActive, System.IO.Path.GetFileName(capture.FilePath));
         }
 
+        // The windows whose BeforeTest outputs were set for a test or a knob step and whose AfterTest outputs are still to
+        // be set (by display id). Only touched with the gate held.
+        private readonly HashSet<string> preparedTestWindows = [];
+
+        /// <summary>
+        /// Resets the panel: any output test is ended first (so the test LEDs do not come back), then the session is
+        /// ended with K999 and started again. The panel returns to its firmware defaults by itself, so the AfterTest
+        /// outputs of a prepared window are not sent. Safe to call from any thread.
+        /// </summary>
+        internal void ResetPanel()
+        {
+            lock (gate)
+            {
+                if (shutdown) return;
+
+                preparedTestWindows.Clear();
+                EndTestAndFlush();
+                connection.Reset();
+                RequiresOutputUpdate = outputs.RequiresUpdate;
+            }
+        }
+
+        /// <summary>
+        /// Switches one LED for the guided output test, shows a test value in a window, or switches an output a window
+        /// names in its BeforeTest or AfterTest list. Only plain LEDs of the device file are allowed for the LED test (see
+        /// <see cref="CpFlightOutputTest"/>), and a LED goes back to what the config wanted when the test ends.
+        /// </summary>
+        /// <param name="outputId">The id of the output in the device file, or of a display when <paramref name="value"/> is given.</param>
+        /// <param name="on">True to switch it on, false to switch it off. Ignored for a display.</param>
+        /// <param name="value">For a display window: the test value to show (one of the display's <c>TestValues</c>); null for an output.</param>
+        /// <param name="leaveAsIs">
+        /// True for the "Windows for input tests" switches: any output a window names in BeforeTest or AfterTest (a window
+        /// output or a LED such as V/S) is switched and stays as it is when the output test ends.
+        /// </param>
+        internal CpFlightTestOutputResult SetTestOutput(string outputId, bool on, string value = null, bool leaveAsIs = false)
+        {
+            lock (gate)
+            {
+                if (shutdown || !connection.IsReady) return CpFlightTestOutputResult.NotReady;
+
+                if (value is not null)
+                {
+                    if (!CpFlightDisplayTest.TryGetCommand(device, outputId, value, out int displayIndex, out string command))
+                        return CpFlightTestOutputResult.NotAllowed;
+
+                    // The previous window's test is over: its AfterTest outputs are set, then this window's BeforeTest
+                    // outputs (once per window, not once per value), then the value.
+                    var display = device.FindDisplayById(outputId);
+                    ClearOtherTestWindows(display.DisplayId);
+                    var setFirst = PrepareTestWindow(display, includeStartValue: false);
+
+                    outputs.SetTestDisplay(displayIndex, command);
+
+                    var after = setFirst.Count == 0 ? string.Empty : $" (after setting {string.Join(", ", setFirst)})";
+                    connection.NoteInCapture($"Output test: {outputId} shows {value}{after}.");
+                    FlushOutputs();
+                    return CpFlightTestOutputResult.Ok;
+                }
+
+                if (leaveAsIs)
+                {
+                    var switchable = CpFlightDisplayTest.IsSwitchable(device, outputId) ? device.FindOutput(outputId) : null;
+                    if (switchable is null) return CpFlightTestOutputResult.NotAllowed;
+
+                    outputs.QueueTestOutput(switchable, on ? 1 : 0);
+                    connection.NoteInCapture($"Window output: {outputId} {(on ? "on" : "off")}.");
+                    FlushOutputs();
+                    return CpFlightTestOutputResult.Ok;
+                }
+
+                if (!CpFlightOutputTest.IsTestable(device, outputId)) return CpFlightTestOutputResult.NotAllowed;
+
+                outputs.SetTestLed(outputId, on ? 1 : 0);
+                connection.NoteInCapture($"Output test: {outputId} {(on ? "on" : "off")}.");
+                FlushOutputs();
+                return CpFlightTestOutputResult.Ok;
+            }
+        }
+
+        /// <summary>
+        /// Prepares or clears one display window for a step of the capture checklist. Preparing sets the outputs of the
+        /// window's <c>BeforeTest</c> list (the V/S window and LED on) and writes its <c>StartValue</c>, so the window is
+        /// on and shows something when the owner turns the knob; the window of an earlier step is cleared first. Clearing
+        /// sets the outputs of its <c>AfterTest</c> list. A window with neither list does nothing.
+        /// </summary>
+        /// <param name="displayId">The id of the display in the device file.</param>
+        /// <param name="prepare">True to prepare the window, false to clear it.</param>
+        internal CpFlightTestOutputResult SetTestWindow(string displayId, bool prepare)
+        {
+            lock (gate)
+            {
+                if (shutdown || !connection.IsReady) return CpFlightTestOutputResult.NotReady;
+
+                var display = device.FindDisplayById(displayId);
+                if (display is null) return CpFlightTestOutputResult.NotAllowed;
+
+                if (prepare)
+                {
+                    ClearOtherTestWindows(display.DisplayId);
+                    var setFirst = PrepareTestWindow(display, includeStartValue: true);
+                    connection.NoteInCapture($"Capture step: {displayId} prepared"
+                        + (setFirst.Count == 0 ? string.Empty : $" (set {string.Join(", ", setFirst)})")
+                        + (display.StartValue.Length == 0 ? string.Empty : $", start value {display.StartValue}") + ".");
+                }
+                else if (ClearTestWindow(display))
+                {
+                    connection.NoteInCapture($"Capture step: {displayId} cleared.");
+                }
+
+                FlushOutputs();
+                return CpFlightTestOutputResult.Ok;
+            }
+        }
+
+        // Sets the BeforeTest outputs of a window, in the order of the file, the first time the window is prepared, and
+        // writes its StartValue when asked. Returns the ids of the outputs it set. Call with the gate held.
+        private List<string> PrepareTestWindow(CpFlightDisplayInfo display, bool includeStartValue)
+        {
+            var setOutputs = new List<string>();
+
+            if (preparedTestWindows.Add(display.DisplayId))
+            {
+                foreach (var requirement in display.BeforeTest)
+                {
+                    var required = device.FindOutput(requirement.OutputId);
+                    if (required is null) continue;
+
+                    outputs.QueueTestOutput(required, requirement.State);
+                    setOutputs.Add(requirement.OutputId);
+                }
+            }
+
+            if (includeStartValue && CpFlightDisplayTest.TryGetStartCommand(device, display.DisplayId, out int displayIndex, out string command))
+            {
+                outputs.SetTestDisplay(displayIndex, command);
+            }
+
+            return setOutputs;
+        }
+
+        // Sets the AfterTest outputs of a prepared window and forgets that it is prepared. False when it was not
+        // prepared. Call with the gate held.
+        private bool ClearTestWindow(CpFlightDisplayInfo display)
+        {
+            if (!preparedTestWindows.Remove(display.DisplayId)) return false;
+
+            foreach (var requirement in display.AfterTest)
+            {
+                var required = device.FindOutput(requirement.OutputId);
+                if (required is null) continue;
+
+                outputs.QueueTestOutput(required, requirement.State);
+            }
+
+            return true;
+        }
+
+        // The window of an earlier step or test value is done once another window is tested. Call with the gate held.
+        private void ClearOtherTestWindows(string keepDisplayId)
+        {
+            foreach (var displayId in preparedTestWindows.Where(id => id != keepDisplayId).ToList())
+            {
+                var display = device.FindDisplayById(displayId);
+                if (display is not null) ClearTestWindow(display);
+            }
+        }
+
+        /// <summary>
+        /// Ends the guided output test and any prepared window: every LED the test switched goes back to what the config
+        /// wanted, and the AfterTest outputs of each prepared window are set (the V/S window and LED off).
+        /// </summary>
+        internal void EndOutputTest()
+        {
+            lock (gate)
+            {
+                if (shutdown) return;
+
+                ClearOtherTestWindows(keepDisplayId: string.Empty);
+                EndTestAndFlush();
+            }
+        }
+
+        // Puts the LEDs the output test touched back and sends that at once. The display windows keep their last test
+        // value: the panel cannot be asked what they showed, so Reset panel (firmware defaults) or a config sets them.
+        // What a window's AfterTest list says (the V/S window off) is queued before this by the caller.
+        private void EndTestAndFlush()
+        {
+            outputs.EndTest();
+            FlushOutputs();
+        }
+
         /// <summary>
         /// Writes a note to the capture file of this panel. Returns false when the panel is not being captured or the
         /// capture has stopped, so the caller can tell the owner.

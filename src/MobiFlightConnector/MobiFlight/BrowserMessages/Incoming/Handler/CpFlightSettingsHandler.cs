@@ -25,6 +25,14 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         private readonly Func<List<CpFlightCaptureState>> getCaptures;
         private readonly Func<string, string, string, bool> addCaptureMark;
         private readonly Action<string> openFolder;
+        private readonly Action<CpFlightChecklistUpdate> publishChecklist;
+        private readonly Func<string, CpFlightDeviceDescription> findDevice;
+        private readonly Func<string, string, bool> resetPanel;
+        private readonly Func<string, string, string, bool, string, bool, CpFlightTestOutputResult> setTestOutput;
+        private readonly Func<string, string, string, bool, CpFlightTestOutputResult> prepareWindow;
+        private readonly Action<string, string> endOutputTest;
+        private readonly Func<bool> isConfigRunning;
+        private readonly Action<CpFlightOutputTestResult> publishTestResult;
 
         // Catalogue problems and models that no family lists are logged once, not on every request of the dialog.
         private readonly HashSet<string> reported = [];
@@ -37,6 +45,14 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         /// <param name="getCaptures">Lists the panels that are being captured. Defaults to the joystick manager; tests replace it.</param>
         /// <param name="addCaptureMark">Adds a note (model, name, text) to a panel's capture; false when it is not capturing. Defaults to the joystick manager; tests replace it.</param>
         /// <param name="openFolder">Opens a folder in the file explorer. Defaults to the shell; tests replace it.</param>
+        /// <param name="publishChecklist">Sends a capture checklist to the frontend. Defaults to the message exchange; tests replace it.</param>
+        /// <param name="findDevice">Finds the device description of a model. Defaults to the device catalogue; tests replace it.</param>
+        /// <param name="resetPanel">Resets the panel (model, name); false when it is not running. Defaults to the joystick manager; tests replace it.</param>
+        /// <param name="setTestOutput">Switches an output (model, name, output id, on, value, leave as is) for the output test. Defaults to the joystick manager; tests replace it.</param>
+        /// <param name="prepareWindow">Prepares or clears a window (model, name, display id, prepare) for a capture step. Defaults to the joystick manager; tests replace it.</param>
+        /// <param name="endOutputTest">Ends the output test of a panel (model, name). Defaults to the joystick manager; tests replace it.</param>
+        /// <param name="isConfigRunning">True while a config or the test mode runs. Defaults to the execution manager; tests replace it.</param>
+        /// <param name="publishTestResult">Sends the answer to an output test request. Defaults to the message exchange; tests replace it.</param>
         internal CpFlightSettingsHandler(
             Func<ExecutionManager> getExecutionManager,
             Action<CpFlightSettingsUpdate> publish = null,
@@ -45,7 +61,15 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             Action<CpFlightCaptureUpdate> publishCaptures = null,
             Func<List<CpFlightCaptureState>> getCaptures = null,
             Func<string, string, string, bool> addCaptureMark = null,
-            Action<string> openFolder = null)
+            Action<string> openFolder = null,
+            Action<CpFlightChecklistUpdate> publishChecklist = null,
+            Func<string, CpFlightDeviceDescription> findDevice = null,
+            Func<string, string, bool> resetPanel = null,
+            Func<string, string, string, bool, string, bool, CpFlightTestOutputResult> setTestOutput = null,
+            Func<string, string, string, bool, CpFlightTestOutputResult> prepareWindow = null,
+            Action<string, string> endOutputTest = null,
+            Func<bool> isConfigRunning = null,
+            Action<CpFlightOutputTestResult> publishTestResult = null)
         {
             ArgumentNullException.ThrowIfNull(getExecutionManager);
             this.getExecutionManager = getExecutionManager;
@@ -57,6 +81,175 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             this.addCaptureMark = addCaptureMark ?? ((model, name, text) =>
                 getExecutionManager()?.GetJoystickManager()?.AddCpFlightCaptureMark(model, name, text) ?? false);
             this.openFolder = openFolder ?? OpenInFileExplorer;
+            this.publishChecklist = publishChecklist ?? (update => MessageExchange.Instance.Publish(update));
+            this.findDevice = findDevice ?? CpFlightDeviceCatalog.Find;
+            this.resetPanel = resetPanel ?? ((model, name) => getExecutionManager()?.GetJoystickManager()?.ResetCpFlightPanel(model, name) ?? false);
+            this.setTestOutput = setTestOutput ?? ((model, name, outputId, on, value, leaveAsIs) =>
+                getExecutionManager()?.GetJoystickManager()?.SetCpFlightTestOutput(model, name, outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel);
+            this.prepareWindow = prepareWindow ?? ((model, name, displayId, prepare) =>
+                getExecutionManager()?.GetJoystickManager()?.PrepareCpFlightWindow(model, name, displayId, prepare) ?? CpFlightTestOutputResult.NoPanel);
+            this.endOutputTest = endOutputTest ?? ((model, name) => getExecutionManager()?.GetJoystickManager()?.EndCpFlightOutputTest(model, name));
+            this.isConfigRunning = isConfigRunning ?? (() =>
+                getExecutionManager() is { } manager && (manager.IsStarted() || manager.TestModeIsStarted()));
+            this.publishTestResult = publishTestResult ?? (result => MessageExchange.Instance.Publish(result));
+        }
+
+        /// <summary>
+        /// Resets one panel: its session ends with K999 and starts again, so every LED the firmware does not drive itself
+        /// goes off and the config's outputs are sent again. It is allowed while a config runs, because it is the way out
+        /// of unusual panel behaviour. A failure is logged and never thrown.
+        /// </summary>
+        public void Handle(CommandResetCpFlightPanel message)
+        {
+            if (message is null) return;
+
+            try
+            {
+                if (!resetPanel(message.Model, message.Name))
+                {
+                    Log.Instance.log($"CPFlight panel {message.Model} {message.Name} was not reset: it is not running.", LogSeverity.Warn);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight panel {message.Model} {message.Name} could not be reset: {ex.Message}", LogSeverity.Error);
+            }
+        }
+
+        /// <summary>
+        /// Switches one LED for the guided output test and answers with a <see cref="CpFlightOutputTestResult"/>. The
+        /// request is refused while a config or the test mode runs, because the config owns the LEDs then. A failure is
+        /// logged and answered as "NotReady"; nothing is thrown.
+        /// </summary>
+        public void Handle(CommandSetCpFlightTestOutput message)
+        {
+            if (message is null) return;
+
+            string result;
+            try
+            {
+                result = isConfigRunning()
+                    ? "ConfigRunning"
+                    : setTestOutput(message.Model, message.Name, message.OutputId, message.On, message.Value, message.LeaveAsIs).ToString();
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight output test for {message.Model} {message.Name} failed: {ex.Message}", LogSeverity.Error);
+                result = nameof(CpFlightTestOutputResult.NotReady);
+            }
+
+            try
+            {
+                publishTestResult(new CpFlightOutputTestResult
+                {
+                    Model = message.Model ?? string.Empty,
+                    Name = message.Name ?? string.Empty,
+                    OutputId = message.OutputId ?? string.Empty,
+                    Result = result,
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight output test result could not be sent to the dialog: {ex.Message}", LogSeverity.Error);
+            }
+        }
+
+        /// <summary>
+        /// Prepares or clears one window for a capture step and answers with a <see cref="CpFlightOutputTestResult"/>
+        /// (its output id is the display id). Refused while a config or the test mode runs. A failure is logged and
+        /// answered as "NotReady"; nothing is thrown.
+        /// </summary>
+        public void Handle(CommandPrepareCpFlightWindow message)
+        {
+            if (message is null) return;
+
+            string result;
+            try
+            {
+                result = isConfigRunning()
+                    ? "ConfigRunning"
+                    : prepareWindow(message.Model, message.Name, message.DisplayId, message.Prepare).ToString();
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight window step for {message.Model} {message.Name} failed: {ex.Message}", LogSeverity.Error);
+                result = nameof(CpFlightTestOutputResult.NotReady);
+            }
+
+            try
+            {
+                publishTestResult(new CpFlightOutputTestResult
+                {
+                    Model = message.Model ?? string.Empty,
+                    Name = message.Name ?? string.Empty,
+                    OutputId = message.DisplayId ?? string.Empty,
+                    Result = result,
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight window step result could not be sent to the dialog: {ex.Message}", LogSeverity.Error);
+            }
+        }
+
+        /// <summary>Ends the output test of one panel: the LEDs it switched go back to what the config wanted. Never throws.</summary>
+        public void Handle(CommandEndCpFlightOutputTest message)
+        {
+            if (message is null) return;
+
+            try
+            {
+                endOutputTest(message.Model, message.Name);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"CPFlight output test of {message.Model} {message.Name} could not be ended: {ex.Message}", LogSeverity.Error);
+            }
+        }
+
+        /// <summary>
+        /// Sends the dialog the guided capture checklist of a model, built from its device file. A model without a
+        /// device file gets an empty list. A failure is logged and never thrown.
+        /// </summary>
+        public void Handle(CommandRequestCpFlightChecklist message)
+        {
+            if (message is null || string.IsNullOrWhiteSpace(message.Model)) return;
+
+            try
+            {
+                var device = findDevice(message.Model);
+                var steps = CpFlightCaptureChecklist.Build(device)
+                    .Select(step => new CpFlightChecklistStepInfo
+                    {
+                        Kind = step.Kind.ToString(),
+                        Label = step.Label,
+                        DisplayId = step.DisplayId,
+                        BeforeTest = step.BeforeTest.ToList(),
+                        StartValue = step.StartValue,
+                    })
+                    .ToList();
+
+                var outputSteps = CpFlightOutputTest.Build(device)
+                    .Select(id => new CpFlightChecklistStepInfo { Kind = "Led", Label = id })
+                    .ToList();
+
+                var displaySteps = CpFlightDisplayTest.Build(device)
+                    .Select(step => new CpFlightDisplayTestStepInfo { DisplayId = step.DisplayId, Label = step.Label, Value = step.Value, Prerequisites = step.Prerequisites.ToList() })
+                    .ToList();
+
+                publishChecklist(new CpFlightChecklistUpdate
+                {
+                    Model = message.Model,
+                    Steps = steps,
+                    OutputSteps = outputSteps,
+                    DisplaySteps = displaySteps,
+                    WindowOutputs = CpFlightDisplayTest.SwitchableOutputs(device).ToList(),
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"The CPFlight capture checklist for {message.Model} could not be built: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         /// <summary>

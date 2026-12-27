@@ -72,12 +72,22 @@ namespace MobiFlightCpFlight.Protocol
             public string Description { get; set; }
         }
 
+        private sealed class RequirementEntry
+        {
+            public string Output { get; set; }
+            public int State { get; set; }
+        }
+
         private sealed class DisplayEntry
         {
             public int Index { get; set; }
             public string Id { get; set; }
             public string Label { get; set; }
             public string Description { get; set; }
+            public List<RequirementEntry> BeforeTest { get; set; } = [];
+            public List<RequirementEntry> AfterTest { get; set; } = [];
+            public List<string> TestValues { get; set; } = [];
+            public string StartValue { get; set; }
         }
 
         // A value is either one offset (Offset, Size, Encoding) or several (Parts). The schema cannot say "one or the
@@ -151,7 +161,11 @@ namespace MobiFlightCpFlight.Protocol
             var keys = file.Keys.Select(entry => new CpFlightKeyInfo(entry.Id, entry.Label, entry.Kind, entry.Description)).ToList();
             var outputs = file.Outputs.Select(entry => new CpFlightOutputInfo(entry.Id, entry.Component, entry.Kind,
                 entry.VerifyAfterSend, entry.ClearAtStop, entry.Description)).ToList();
-            var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Index, entry.Id, entry.Label, entry.Description)).ToList();
+            var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Index, entry.Id, entry.Label, entry.Description,
+                entry.BeforeTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),
+                entry.AfterTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),
+                entry.TestValues,
+                entry.StartValue)).ToList();
 
             List<string> problems = [];
             var values = BuildValues(file.Values, problems);

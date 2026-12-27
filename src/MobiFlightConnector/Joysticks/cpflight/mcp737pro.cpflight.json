@@ -1,5 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
+  "$comment": "How to maintain this file: see the docs folder next to it (docs/json-files.md and docs/adding-a-device.md).",
   "Model": "MCP737PRO",
   "Label": "CPFlight MCP737PRO mode control panel (PRO, PRO2, PRO3)",
   "Connections": [ "Serial", "Tcp" ],
@@ -58,11 +59,11 @@
     {"Id": "V/S WINDOW", "Component": 5, "Kind": "DisplayWindow", "Description": "0 blanks the vertical speed window (X1005), anything else shows it (X1105). LED 31 controls the same window; the last command wins."}
   ],
   "Displays": [
-    {"Index": 1, "Id": "LCD COURSE CAPT", "Label": "COURSE CAPT"},
-    {"Index": 2, "Id": "LCD SPEED", "Label": "IAS/MACH"},
-    {"Index": 3, "Id": "LCD HEADING", "Label": "HEADING"},
-    {"Index": 4, "Id": "LCD ALTITUDE", "Label": "ALTITUDE"},
-    {"Index": 5, "Id": "LCD VERTICAL SPEED", "Label": "VERTICAL SPEED"},
-    {"Index": 6, "Id": "LCD COURSE FO", "Label": "COURSE F/O"}
+    {"Index": 1, "Id": "LCD COURSE CAPT", "Label": "COURSE CAPT", "TestValues": ["188", "359"]},
+    {"Index": 2, "Id": "LCD SPEED", "Label": "IAS/MACH", "Description": "Shows only while the speed window is on (the SPEED WINDOW output).", "TestValues": ["188", "0.78"], "BeforeTest": [{"Output": "SPEED WINDOW", "State": 1}]},
+    {"Index": 3, "Id": "LCD HEADING", "Label": "HEADING", "TestValues": ["188", "359"]},
+    {"Index": 4, "Id": "LCD ALTITUDE", "Label": "ALTITUDE", "TestValues": ["18800", "35900"]},
+    {"Index": 5, "Id": "LCD VERTICAL SPEED", "Label": "VERTICAL SPEED", "Description": "Shows only while the V/S window is on (the V/S WINDOW output, or the V/S LED, which controls the same window).", "TestValues": ["1800", "-5800"], "StartValue": "1800", "BeforeTest": [{"Output": "V/S WINDOW", "State": 1}, {"Output": "V/S", "State": 1}], "AfterTest": [{"Output": "V/S", "State": 0}, {"Output": "V/S WINDOW", "State": 0}]},
+    {"Index": 6, "Id": "LCD COURSE FO", "Label": "COURSE F/O", "TestValues": ["188", "359"]}
   ]
 }

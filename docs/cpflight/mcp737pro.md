@@ -74,8 +74,8 @@ Numeric windows, written with a `V` command. Turning the matching knob on the pa
 | Message | Id | Label | Notes |
 |---|---|---|---|
 | V01 | LCD COURSE CAPT | COURSE CAPT |  |
-| V02 | LCD SPEED | IAS/MACH |  |
+| V02 | LCD SPEED | IAS/MACH | Shows only while the speed window is on (the SPEED WINDOW output). |
 | V03 | LCD HEADING | HEADING |  |
 | V04 | LCD ALTITUDE | ALTITUDE |  |
-| V05 | LCD VERTICAL SPEED | VERTICAL SPEED |  |
+| V05 | LCD VERTICAL SPEED | VERTICAL SPEED | Shows only while the V/S window is on (the V/S WINDOW output, or the V/S LED, which controls the same window). |
 | V06 | LCD COURSE FO | COURSE F/O |  |

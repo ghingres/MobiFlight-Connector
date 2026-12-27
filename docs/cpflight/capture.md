@@ -5,8 +5,8 @@ protocol can only be worked out from a recording made by someone who has one. A 
 the panel and MobiFlight say to each other is also written to a text file, together with notes that say what the owner was
 doing. The owner reads the file and sends it in. Nothing is uploaded by the program.
 
-Status: the recording and the dialog controls (checkbox, note box, Mark and Open capture folder buttons) are in place.
-The guided checklist, which suggests the actions to perform, comes with the next step.
+Status: the recording, the dialog controls (checkbox, note box, Mark and Open capture folder buttons) and the guided
+checklist are in place.
 
 ## How the owner uses it
 
@@ -18,6 +18,27 @@ The guided checklist, which suggests the actions to perform, comes with the next
    example `turned the NAV1 standby knob right three clicks`, and press **Mark** (or Enter). The note is written to the
    file at that moment, so the traffic just before it belongs to the action. Wait a second between actions.
 4. Press **Open capture folder** to find the file and send it to the developers. Untick the box and Apply to stop.
+
+## The guided checklist
+
+Under the note box, a panel whose model has a device file shows a **Guided checklist**: one control at a time, with an
+instruction such as "Press and release N1, then wait one second." Press **Done** after you did it, or **Skip (not on
+my panel)** if the control does not exist on your unit. **Previous** goes back a step. Each Done or Skip writes a note
+to the capture file, for example `STEP 3/28 Button C/O: done`, so the traffic just before the note belongs to that control.
+
+The steps are built from the device file (`mcp737el.cpflight.json` and its siblings), in this order:
+1. every **button** (momentary key), by key id: press and release it;
+2. every **switch** (a pair of "on" and "off" keys counts as one), by key id: flip it, wait, flip it back. The name is
+   the label of the "on" key without a trailing " ON";
+3. every **numeric window** (display), by index: turn its knob one click right, then one click left. When the window's
+   entry lists `BeforeTest` outputs or a `StartValue` (the V/S window does), MobiFlight sets them when the step comes up:
+   the V/S window and LED go on and the window shows 1800, and the step says so. You only turn the knob. **Done**,
+   **Skip** or **Previous** set the entry's `AfterTest` outputs (V/S LED and window off). Closing the dialog clears the
+   window too, and opening it again prepares the current step again. Nothing is sent while a config runs.
+
+A new device file therefore gets a checklist without any code. A model that has no device file gets only the free note
+box. The checklist text is translated; the notes in the capture file are always English, because the developers read them.
+Where a model's file lists no keys or windows, there is no checklist.
 
 The note box is enabled only while the capture is writing. If the capture stops (size limit, disk error) the section
 says **Recording stopped**. The dialog asks every 3 seconds which panels are capturing, so the display follows a panel that
@@ -51,6 +72,53 @@ panel keeps working.
 | `PANEL->HOST`, `HOST->PANEL` | One chunk of bytes in each direction: hexadecimal, then the same bytes as text (`\0` is the NUL that ends a message, other unprintable bytes are dots). A message may be split over several lines. |
 | `INFO` | What the program learned or did: the connection opened or closed, the panel's model, firmware and module list. |
 | `MARK` | A note by the owner: what was being done with the panel at that moment. |
+
+## Output test
+
+The guided output test is the output side of the checklist. It needs a capturing panel, a ready connection and no
+running config. Starting it switches the first LED of the device file on (`L0…`), the owner answers Lit, Not lit or
+Something else, the LED is switched off and the next one comes on. Every answer is a `MARK` line
+`STEP out i/N <id>: lit|not lit|other`, and every command the test sends is also noted as `Output test: <id> on|off.`
+before the bytes, so a reader can match what the panel did with what was sent.
+
+- The seven-segment windows follow the LEDs. Each window shows the values of its `TestValues` in the device file, written
+  through the normal display formatter (`CpFlightDisplayTest`). The EL's files list two per window: one with 8s, so a
+  dead segment shows, and one with other digits, so a stuck segment or swapped digits show (188 and 359 for the course
+  and heading windows, 188 and 0.78 for the speed window, 18800 and 35900 for the altitude window, 1800 and -5800 for
+  the vertical speed window). The dialog sends the display id and the value; the backend refuses any value that is not
+  one of the window's `TestValues`. The question for a window is "Does it show 188?" with **Yes** and **No**; No opens
+  an optional box for what the window showed. The answer is `STEP out i/N <window> <value>: yes` or `no` or
+  `no - <what it showed>`.
+- **Settle time and repeat.** The panel can drop a command that follows another too closely. Every command of the
+  test (a window value or an output of a `BeforeTest` or `AfterTest` list) goes out at least 300 ms after the last
+  command to the panel, one at a time in the order queued, and is sent a second time 300 ms later (the same command, so
+  harmless). A value of the same window that has not gone out yet is dropped when a newer one comes. Commands still
+  waiting when the panel is reset are dropped.
+- **Windows that need outputs.** A window's `BeforeTest` list (see [json-files.md](json-files.md)) names the outputs it
+  needs, in order. For the V/S window of the EL that is the V/S window output (`X1105`) and the V/S LED (`L0131`); the
+  speed window needs `X1102`. They are set once, before the window's first value, and noted in the capture
+  (`... shows 1800 (after setting V/S WINDOW, V/S).`). They are not kept as something the config wants, so a reset does not
+  switch them on again.
+- **After a window.** When another window is tested, when the test finishes or is stopped, and when a knob step ends, the
+  window's `AfterTest` outputs are set (V/S LED and V/S window off, so the window is blank like the firmware default).
+  A window without an `AfterTest` list is left as it is. The panel cannot be asked what a window showed, and the startup
+  dump's V message is not a window value, so a window keeps its last test value: the owner presses **Reset panel** (the
+  panel returns to its firmware defaults) or starts a config, which writes every value it wants. A reset does not send
+  the `AfterTest` outputs, because the panel returns to its defaults by itself. The simulator, not the test, is
+  responsible for the window values in normal use.
+- **Window switches for free captures.** Below the output test the capture card lists every output that a window names
+  in `BeforeTest` or `AfterTest`, each once, with an On and an Off button (V/S WINDOW, V/S and SPEED WINDOW on the EL). A
+  press sends `CommandSetCpFlightTestOutput` with `LeaveAsIs`; the panel sends the output's command and writes
+  `Window output: V/S WINDOW on.` to the capture. The output stays as it was left: the output test does not put it back,
+  and a reset does not switch it on again. Like the rest of the test it is refused while a config or the test mode runs.
+  The knob steps of the checklist do this by themselves; the switches are for a capture without the checklist.
+- Only plain LEDs are offered: `Kind` `Led` with `VerifyAfterSend` true. The backlight and lamp test do not take a repeat,
+  the battery, Mach mode, speed letter and auto-throttle outputs change how the panel behaves, and the windows are tested
+  separately, see above.
+- `CpFlightOutputWriter.SetTestLed` remembers what the config wanted for a LED the first time the test touches it;
+  `EndTest` sends those states back (off when the config wanted nothing). Windows are not touched by `EndTest`; the panel
+class sets their `AfterTest` outputs.
+- The test ends when it finishes, when Stop is pressed, when the panel is reset and when the dialog closes.
 
 ## What is never written
 

@@ -23,6 +23,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>How long to wait before a failed connection is tried again.</summary>
         private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
 
+        /// <summary>How long a reset waits before the session starts again, so the port is released first.</summary>
+        private static readonly TimeSpan ResetPause = TimeSpan.FromMilliseconds(500);
+
         private readonly string name;
         private readonly CpFlightEndpoint endpoint;
         private readonly CpFlightDeviceDescription device;
@@ -147,6 +150,40 @@ namespace MobiFlight.Joysticks.CpFlight
                 nextAttempt = now() + RetryDelay;
             }
         }
+
+        /// <summary>
+        /// Resets the panel on the owner's request: ends the session (K999, which switches off every LED the firmware does
+        /// not drive itself) and lets the normal start-up run again after a short pause. The outputs the config wants are
+        /// sent again once the panel is ready, as after any connect. Other panels and the MobiFlight session are not
+        /// touched. A failure is logged and never thrown.
+        /// </summary>
+        public void Reset()
+        {
+            Log.Instance.log($"{name}: the panel is reset on the user's request.", LogSeverity.Info);
+            CaptureInfo("Reset requested by the user.");
+
+            // A TCP/IP connect that is still running is abandoned: pick up its error so it stays out of the unobserved
+            // task exceptions, and start a new one after the pause.
+            pendingOpen?.ContinueWith(
+                finished => { _ = finished.Exception; },
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+            pendingOpen = null;
+
+            try
+            {
+                session.Stop();
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"{name}: ending the session for the reset failed ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Warn);
+            }
+
+            lastFailure = string.Empty;
+            nextAttempt = now() + ResetPause;
+        }
+
+        /// <summary>Writes a note to the capture file when this panel is being captured; does nothing otherwise.</summary>
+        public void NoteInCapture(string text) => CaptureInfo(text);
 
         /// <summary>
         /// Closes the connection. A failure while closing is logged and never thrown, so the caller can go on releasing

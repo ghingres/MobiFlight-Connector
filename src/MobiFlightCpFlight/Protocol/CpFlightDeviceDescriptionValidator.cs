@@ -50,9 +50,40 @@ namespace MobiFlightCpFlight.Protocol
                 problems.Add($"Display id '{display.DisplayId}' is also used by an output; ids must be unique across outputs and displays.");
             }
 
+            foreach (var display in displays)
+            {
+                ValidateDisplayTest(problems, display, outputIds);
+            }
+
             ValidateValues(problems, values ?? []);
 
             return problems;
+        }
+
+        // The test fields of a display: every output a list names must exist, and every value must be one the window can
+        // show, so a mistake in the file is reported when it loads and not while a panel is being tested.
+        private static void ValidateDisplayTest(List<string> problems, CpFlightDisplayInfo display, HashSet<string> outputIds)
+        {
+            var listed = display.BeforeTest.Select(requirement => ("BeforeTest", requirement))
+                .Concat(display.AfterTest.Select(requirement => ("AfterTest", requirement)));
+            foreach (var (listName, requirement) in listed)
+            {
+                if (!outputIds.Contains(requirement.OutputId))
+                {
+                    problems.Add($"Display '{display.DisplayId}' lists output '{requirement.OutputId}' in {listName}, which the file does not declare.");
+                }
+            }
+
+            var values = display.TestValues.ToList();
+            if (!string.IsNullOrEmpty(display.StartValue)) values.Add(display.StartValue);
+
+            foreach (var value in values)
+            {
+                if (!CpFlightMcp737DisplayFormatter.TryFormat(display.DisplayIndex, value, out _))
+                {
+                    problems.Add($"Display '{display.DisplayId}' has the value '{value}' in TestValues or StartValue, which the window cannot show.");
+                }
+            }
         }
 
         // Rules for the "Values" section: unique ids, unique part names, a scale exactly where the encoding needs one,

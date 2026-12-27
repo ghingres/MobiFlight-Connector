@@ -35,6 +35,11 @@ export type CommandMessageKey =
   | "CommandAddCpFlightCaptureMark"
   | "CommandOpenCpFlightCaptureFolder"
   | "CommandRequestCpFlightCaptures"
+  | "CommandRequestCpFlightChecklist"
+  | "CommandResetCpFlightPanel"
+  | "CommandSetCpFlightTestOutput"
+  | "CommandPrepareCpFlightWindow"
+  | "CommandEndCpFlightOutputTest"
 
 export type CommandMessage =
   | CommandConfigContextMenu
@@ -68,6 +73,11 @@ export type CommandMessage =
   | CommandAddCpFlightCaptureMark
   | CommandOpenCpFlightCaptureFolder
   | CommandRequestCpFlightCaptures
+  | CommandRequestCpFlightChecklist
+  | CommandResetCpFlightPanel
+  | CommandSetCpFlightTestOutput
+  | CommandPrepareCpFlightWindow
+  | CommandEndCpFlightOutputTest
 
 export interface CommandMessageBase {
   key: CommandMessageKey
@@ -322,6 +332,68 @@ export interface CommandAddCpFlightCaptureMark extends CommandMessageBase {
 export interface CommandOpenCpFlightCaptureFolder extends CommandMessageBase {
   key: "CommandOpenCpFlightCaptureFolder"
   payload: Record<string, never>
+}
+
+// CommandResetCpFlightPanel
+// ends the session of one panel (K999) and starts it again; the rest of MobiFlight keeps running
+export interface CommandResetCpFlightPanel extends CommandMessageBase {
+  key: "CommandResetCpFlightPanel"
+  payload: {
+    Model: string
+    Name: string
+  }
+}
+
+// CommandSetCpFlightTestOutput
+// switches one LED of a panel for the guided output test, shows a test value in a window, or (LeaveAsIs) switches
+// an output a window names in its BeforeTest or AfterTest list; refused while a config runs.
+// The answer is a CpFlightOutputTestResult message
+export interface CommandSetCpFlightTestOutput extends CommandMessageBase {
+  key: "CommandSetCpFlightTestOutput"
+  payload: {
+    Model: string
+    Name: string
+    /** The id of the LED output, or of the display for a window */
+    OutputId: string
+    On: boolean
+    /** Set for a seven-segment window only: the test value to show in it */
+    Value?: string
+    /** True for the window switches of an input capture: the output stays as it is when the output test ends */
+    LeaveAsIs?: boolean
+  }
+}
+
+// CommandPrepareCpFlightWindow
+// prepares (BeforeTest outputs and StartValue) or clears (AfterTest outputs) one window for a capture step;
+// refused while a config runs. The answer is a CpFlightOutputTestResult message
+export interface CommandPrepareCpFlightWindow extends CommandMessageBase {
+  key: "CommandPrepareCpFlightWindow"
+  payload: {
+    Model: string
+    Name: string
+    /** The id of the display in the device file, e.g. "LCD VERTICAL SPEED" */
+    DisplayId: string
+    Prepare: boolean
+  }
+}
+
+// CommandEndCpFlightOutputTest
+// ends the output test of a panel: the LEDs it switched go back to what the config wanted
+export interface CommandEndCpFlightOutputTest extends CommandMessageBase {
+  key: "CommandEndCpFlightOutputTest"
+  payload: {
+    Model: string
+    Name: string
+  }
+}
+
+// CommandRequestCpFlightChecklist
+// asks for the guided capture checklist of a panel model; the answer is a CpFlightChecklistUpdate message
+export interface CommandRequestCpFlightChecklist extends CommandMessageBase {
+  key: "CommandRequestCpFlightChecklist"
+  payload: {
+    Model: string
+  }
 }
 
 // CommandRequestCpFlightCaptures

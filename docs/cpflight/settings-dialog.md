@@ -31,6 +31,27 @@ and the backend stores it and confirms with a state update.
 - **Capture traffic.** A checkbox on every panel row. When it is stored on, the panel records its traffic in a file
   and the dialog shows a **Capturing traffic** section with a note box, a **Mark** button and an **Open capture
   folder** button. See [capture.md](capture.md).
+- **Reset a panel.** The **Reset** button on a panel row ends that panel's session (K999) and starts it again about half
+  a second later. K999 switches off every LED the firmware does not drive itself, and the config's LED states are sent
+  again once the panel is ready, so the panel returns to a known state without ending the MobiFlight session. It works
+  while a config runs, because it is the way out of unusual panel behaviour; it takes about 10 seconds until the panel
+  is ready again. Other panels are not touched. It needs no Apply.
+- **Windows for input tests.** Below the output test, a block lists the outputs some window names in its `BeforeTest` or
+  `AfterTest` list (V/S WINDOW, V/S, SPEED WINDOW) with an On and an Off button, for a capture without the checklist:
+  switch the window on, mark the note, turn the knob. The knob steps of the checklist do the same by themselves (the
+  V/S window and LED go on and the window shows its start value), and clear the window when the step ends. An output
+  stays as it was left.
+- **Output test.** On a capturing panel, the **Output test** block switches the panel's plain LEDs on one at a time
+  (from the device file: `Kind` `Led` with `VerifyAfterSend`; not the backlight, lamp test, battery, windows or
+  special outputs) and asks "Lit", "Not lit" or "Something else". Each answer is written to the capture file as
+  `STEP out i/N <id>: lit|not lit|other`, next to the command that was sent. After the LEDs, every seven-segment window
+  shows the values of its `TestValues` (the device file lists them; two per window on the EL) and keeps the last one when
+  the test ends: press Reset panel to return the panel to its firmware defaults, or start a config. A window is answered
+  with Yes or No (No offers a box for what the window showed); a window that needs outputs (the V/S window and LED) has
+  them switched on first, and off again when its test is over (`BeforeTest` and `AfterTest`). The test starts only with a deliberate
+  press, is refused while a config or the test mode is running (the config owns the LEDs then), and every LED it
+  touched goes back to what the config wanted when the test ends, is stopped, the panel is reset or the dialog closes (the
+  windows are not put back, see above).
 - **Apply changes.** The backend checks the whole list, stores it and restarts HID controller support, which connects
   the CPFlight panels. Cancel (or closing the dialog) with unapplied changes asks before discarding.
 
@@ -81,6 +102,14 @@ under `ControllerManagement.CpFlight.Problems` in the locale files. Adding a cod
 | `CommandAddCpFlightCaptureMark` | frontend to backend | The Mark button: a note (panel model and name, text) for the capture file. Needs no Apply. |
 | `CommandOpenCpFlightCaptureFolder` | frontend to backend | The Open capture folder button: show the folder in the file explorer. |
 | `CommandRequestCpFlightCaptures` | frontend to backend | While the dialog is open, every 3 seconds: which panels are capturing? |
+| `CommandRequestCpFlightChecklist` | frontend to backend | Once per model that has a panel set to capture: send the guided checklist built from the device file. |
+| `CpFlightChecklistUpdate` | backend to frontend | The model, its input steps (each a kind, Button, Switch or Knob, and the name of the control) and its output steps (kind Led, the label is the output id). Both lists are empty when the model has no device file. |
+| `CommandResetCpFlightPanel` | frontend to backend | The Reset button: end the session of one panel (model and name) with K999 and start it again. Allowed while a config runs. |
+| `CommandSetCpFlightTestOutput` | frontend to backend | Output test: switch one LED (model, name, output id, on or off), show a test value in a window (with `Value`), or switch an output a window names in `BeforeTest` or `AfterTest` (with `LeaveAsIs`). Refused while a config runs. |
+| `CommandPrepareCpFlightWindow` | frontend to backend | Checklist knob step: prepare a window (its `BeforeTest` outputs and `StartValue`) or clear it (`AfterTest`). Answered with a `CpFlightOutputTestResult` whose output id is the display id. Refused while a config runs. |
+| `CommandEndCpFlightOutputTest` | frontend to backend | Output test over: the LEDs it switched go back to what the config wanted. |
+| `CommandSetCpFlightTestOutput` (window) | frontend to backend | For a window the same command carries the display id as the output id and a `Value`, one of the test values from `CpFlightChecklistUpdate.DisplaySteps`. |
+| `CpFlightOutputTestResult` | backend to frontend | The answer to a switch request: `Ok`, or the reason it was refused: `ConfigRunning`, `NoPanel`, `NotReady` or `NotAllowed`. |
 | `CpFlightCaptureUpdate` | backend to frontend | The panels that capture right now: model, name, whether the file is still being written and its file name (no folder). Also sent with the settings and after a note. |
 | `CpFlightSettingsUpdate` | backend to frontend | Stored panels, auto-detect switch, models (each with its label, its family, the connections it supports and its TCP defaults), suggested TCP port, serial ports and (when an update was refused) the problems. |
 
@@ -88,7 +117,7 @@ The handler is `CpFlightSettingsHandler`. The request is answered off the UI thr
 asks WMI; the update runs on the UI thread because it restarts the HID controller manager, like
 `CommandUpdateControllerSettings` does. The clear command also runs off the UI thread: it only empties an in-memory
 store (`CpFlightOffsetStore`, owned by `JoystickManager`) that has its own lock. The three capture commands run off the
-UI thread too: a note is one line written to a file with its own lock, and the other two only read state or start the
+UI thread too, and so do reset and the output test (each reaches one panel, under that panel's lock): a note is one line written to a file with its own lock, and the other two only read state or start the
 file explorer.
 
 ## Limits

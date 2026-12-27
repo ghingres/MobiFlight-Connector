@@ -27,12 +27,15 @@ import messageExchange from "@/lib/messageExchange"
 import {
   CpFlightCaptureStatus,
   CpFlightCaptureUpdate,
+  CpFlightChecklistStep,
+  CpFlightChecklistUpdate,
   CpFlightConnectionType,
   CpFlightEndpoint,
+  CpFlightOutputTestResult,
   CpFlightSettingsUpdate,
 } from "@/types/cpflight"
 import { IconTrash } from "@tabler/icons-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 /** What the user edits in the dialog; Apply sends it to the backend as a whole */
@@ -47,6 +50,408 @@ const captureRefreshMs = 3000
 /** The key of one panel in the note boxes and the capture list */
 const panelKey = (panel: { Model: string; Name: string }) =>
   `${panel.Model}-${panel.Name}`
+
+/** Where one panel is in the guided output test */
+type OutputTestState = {
+  active: boolean
+  /** The LED that is switched on now */
+  index: number
+  finished: boolean
+  /** Why the backend refused to switch a LED: "ConfigRunning", "NoPanel", "NotReady" or "NotAllowed" */
+  refusal?: string
+}
+
+const idleOutputTest: OutputTestState = {
+  active: false,
+  index: 0,
+  finished: false,
+}
+
+/** One step of the output test: a LED to switch on, or a value to show in a seven-segment window */
+type OutputTestStep =
+  | { kind: "Led"; id: string; label: string }
+  | {
+      kind: "Display"
+      id: string
+      label: string
+      value: string
+      /** Outputs the test sets first so the window can show the value */
+      prerequisites: string[]
+    }
+
+/** How a step is named in the capture file: the LED id, or the window and its value */
+const outputStepText = (step: OutputTestStep) =>
+  step.kind === "Display" ? `${step.label} ${step.value}` : step.label
+
+type CaptureWindowSwitchesProps = {
+  panelName: string
+  outputs: string[]
+  /** False while the capture is not writing: the switches would leave no note */
+  enabled: boolean
+  /** Why the backend refused the last request, if it did */
+  refusal?: string
+  onSwitch: (outputId: string, on: boolean) => void
+}
+
+/**
+ * Switches for the windows that only report a knob turn while they are on (for example the V/S window). The owner
+ * switches the window on here, then turns the knob and marks it in the note box. Each press is written to the capture
+ * file by the backend.
+ */
+const CaptureWindowSwitches = ({
+  panelName,
+  outputs,
+  enabled,
+  refusal,
+  onSwitch,
+}: CaptureWindowSwitchesProps) => {
+  const { t } = useTranslation("controller-management")
+  const base = "ControllerManagement.CpFlight.Capture.Windows"
+
+  return (
+    <div
+      className="border-border flex flex-col gap-2 rounded-md border p-2"
+      data-testid="cpflight-capture-windows"
+    >
+      <span className="text-sm font-semibold">{t(`${base}.Title`)}</span>
+      <span className="text-muted-foreground text-sm">{t(`${base}.Hint`)}</span>
+      {refusal && (
+        <span role="alert" className="text-destructive text-sm">
+          {t(
+            `ControllerManagement.CpFlight.Capture.OutputTest.Refused.${refusal}`,
+          )}
+        </span>
+      )}
+      {outputs.map((output) => (
+        <div key={output} className="flex flex-row items-center gap-2">
+          <span className="min-w-28 text-sm">{output}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!enabled}
+            aria-label={t(`${base}.OnFor`, { output, name: panelName })}
+            onClick={() => onSwitch(output, true)}
+          >
+            {t(`${base}.On`)}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!enabled}
+            aria-label={t(`${base}.OffFor`, { output, name: panelName })}
+            onClick={() => onSwitch(output, false)}
+          >
+            {t(`${base}.Off`)}
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+type CaptureOutputTestProps = {
+  panelName: string
+  steps: OutputTestStep[]
+  test: OutputTestState
+  /** False while the capture is not writing: the answers would add no note */
+  enabled: boolean
+  onStart: () => void
+  onAnswer: (
+    index: number,
+    outcome: "lit" | "not lit" | "other" | "yes" | "no",
+    note?: string,
+  ) => void
+  onStop: () => void
+}
+
+/**
+ * The guided output test of a capturing panel: switches one LED of the device file on at a time and asks whether it
+ * lights. Each answer is written to the capture file next to the command that was sent. Starting needs a deliberate
+ * press, because the commands go to the real panel.
+ */
+const CaptureOutputTest = ({
+  panelName,
+  steps,
+  test,
+  enabled,
+  onStart,
+  onAnswer,
+  onStop,
+}: CaptureOutputTestProps) => {
+  const { t } = useTranslation("controller-management")
+  const base = "ControllerManagement.CpFlight.Capture.OutputTest"
+  const step = test.active ? steps[test.index] : undefined
+  // The step whose "No" is waiting for the owner's note about what the window showed
+  const [noteFor, setNoteFor] = useState<number | null>(null)
+  const [note, setNote] = useState("")
+  const isNoting = step?.kind === "Display" && noteFor === test.index
+  const submitNote = () => {
+    onAnswer(test.index, "no", note.trim())
+    setNoteFor(null)
+    setNote("")
+  }
+
+  return (
+    <div
+      className="border-border flex flex-col gap-2 rounded-md border p-2"
+      data-testid="cpflight-capture-output-test"
+    >
+      <span className="text-sm font-semibold">{t(`${base}.Title`)}</span>
+      {step === undefined ? (
+        <>
+          <span className="text-muted-foreground text-sm">
+            {t(`${base}.Warning`)}
+          </span>
+          {test.refusal && (
+            <span role="alert" className="text-destructive text-sm">
+              {t(`${base}.Refused.${test.refusal}`)}
+            </span>
+          )}
+          {test.finished && (
+            <span role="status" className="text-sm">
+              {t(`${base}.Finished`)}
+            </span>
+          )}
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!enabled}
+              aria-label={t(`${base}.StartFor`, { name: panelName })}
+              onClick={onStart}
+            >
+              {t(`${base}.Start`)}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <span className="text-muted-foreground text-sm">
+            {t(`${base}.Progress`, {
+              current: test.index + 1,
+              total: steps.length,
+            })}
+          </span>
+          <span className="text-sm">
+            {step.kind === "Display"
+              ? t(`${base}.InstructionDisplay`, {
+                  label: step.label,
+                  value: step.value,
+                })
+              : t(`${base}.Instruction`, { label: step.label })}
+          </span>
+          {step.kind === "Display" && (
+            <span className="text-muted-foreground text-sm">
+              {t(`${base}.DisplayHint`)}
+              {step.prerequisites.length > 0 &&
+                ` ${t(`${base}.Prerequisites`, { outputs: step.prerequisites.join(", ") })}`}
+            </span>
+          )}
+          {isNoting && (
+            <div className="flex flex-row items-center gap-2">
+              <Input
+                autoFocus
+                value={note}
+                placeholder={t(`${base}.NotePlaceholder`)}
+                aria-label={t(`${base}.NoteLabel`, { name: panelName })}
+                onChange={(event) => setNote(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") submitNote()
+                }}
+              />
+              <Button
+                size="sm"
+                disabled={!enabled}
+                aria-label={t(`${base}.NoteSaveFor`, { name: panelName })}
+                onClick={submitNote}
+              >
+                {t(`${base}.NoteSave`)}
+              </Button>
+            </div>
+          )}
+          <div className="flex flex-row gap-2">
+            {step.kind === "Led" && (
+              <>
+                <Button
+                  size="sm"
+                  disabled={!enabled}
+                  aria-label={t(`${base}.LitFor`, { name: panelName })}
+                  onClick={() => onAnswer(test.index, "lit")}
+                >
+                  {t(`${base}.Lit`)}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!enabled}
+                  aria-label={t(`${base}.NotLitFor`, { name: panelName })}
+                  onClick={() => onAnswer(test.index, "not lit")}
+                >
+                  {t(`${base}.NotLit`)}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!enabled}
+                  aria-label={t(`${base}.OtherFor`, { name: panelName })}
+                  onClick={() => onAnswer(test.index, "other")}
+                >
+                  {t(`${base}.Other`)}
+                </Button>
+              </>
+            )}
+            {step.kind === "Display" && !isNoting && (
+              <>
+                <Button
+                  size="sm"
+                  disabled={!enabled}
+                  aria-label={t(`${base}.YesFor`, { name: panelName })}
+                  onClick={() => onAnswer(test.index, "yes")}
+                >
+                  {t(`${base}.Yes`)}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!enabled}
+                  aria-label={t(`${base}.NoFor`, { name: panelName })}
+                  onClick={() => setNoteFor(test.index)}
+                >
+                  {t(`${base}.No`)}
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t(`${base}.StopFor`, { name: panelName })}
+              onClick={() => {
+                setNoteFor(null)
+                setNote("")
+                onStop()
+              }}
+            >
+              {t(`${base}.Stop`)}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+type CaptureChecklistProps = {
+  panelName: string
+  steps: CpFlightChecklistStep[]
+  /** The step shown now; the number of steps or more means the list is finished */
+  index: number
+  /** False while the capture is not writing: the buttons would add no note */
+  enabled: boolean
+  onDone: (index: number) => void
+  onSkip: (index: number) => void
+  onGoTo: (index: number) => void
+}
+
+/**
+ * The guided checklist of a capturing panel: one control at a time. Done and Skip each write a note to the capture
+ * file ("STEP 3/41 Button N1: done"), so the traffic before the note belongs to that control.
+ */
+const CaptureChecklist = ({
+  panelName,
+  steps,
+  index,
+  enabled,
+  onDone,
+  onSkip,
+  onGoTo,
+}: CaptureChecklistProps) => {
+  const { t } = useTranslation("controller-management")
+  const finished = index >= steps.length
+  const step = finished ? null : steps[index]
+
+  return (
+    <div
+      className="border-border flex flex-col gap-2 rounded-md border p-2"
+      data-testid="cpflight-capture-checklist"
+    >
+      <span className="text-sm font-semibold">
+        {t("ControllerManagement.CpFlight.Capture.Checklist.Title")}
+      </span>
+      {step === null ? (
+        <span role="status" className="text-sm">
+          {t("ControllerManagement.CpFlight.Capture.Checklist.Finished")}
+        </span>
+      ) : (
+        <>
+          <span className="text-muted-foreground text-sm">
+            {t("ControllerManagement.CpFlight.Capture.Checklist.Progress", {
+              current: index + 1,
+              total: steps.length,
+            })}
+          </span>
+          <span className="text-sm">
+            {t(
+              `ControllerManagement.CpFlight.Capture.Checklist.Instruction.${step.Kind}`,
+              { label: step.Label },
+            )}
+          </span>
+          {step.Kind === "Knob" &&
+            ((step.BeforeTest?.length ?? 0) > 0 || !!step.StartValue) && (
+              <span
+                className="text-muted-foreground text-sm"
+                data-testid="cpflight-capture-prepared"
+              >
+                {(step.BeforeTest?.length ?? 0) > 0 &&
+                  `${t("ControllerManagement.CpFlight.Capture.Checklist.Prepared", { outputs: (step.BeforeTest ?? []).join(", ") })} `}
+                {!!step.StartValue &&
+                  t(
+                    "ControllerManagement.CpFlight.Capture.Checklist.PreparedValue",
+                    { value: step.StartValue },
+                  )}
+              </span>
+            )}
+        </>
+      )}
+      <div className="flex flex-row gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={index <= 0}
+          aria-label={t(
+            "ControllerManagement.CpFlight.Capture.Checklist.PreviousFor",
+            { name: panelName },
+          )}
+          onClick={() => onGoTo(index - 1)}
+        >
+          {t("ControllerManagement.CpFlight.Capture.Checklist.Previous")}
+        </Button>
+        <Button
+          size="sm"
+          disabled={!enabled || finished}
+          aria-label={t(
+            "ControllerManagement.CpFlight.Capture.Checklist.DoneFor",
+            { name: panelName },
+          )}
+          onClick={() => onDone(index)}
+        >
+          {t("ControllerManagement.CpFlight.Capture.Checklist.Done")}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!enabled || finished}
+          aria-label={t(
+            "ControllerManagement.CpFlight.Capture.Checklist.SkipFor",
+            { name: panelName },
+          )}
+          onClick={() => onSkip(index)}
+        >
+          {t("ControllerManagement.CpFlight.Capture.Checklist.Skip")}
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 // Same look as the text inputs, for the drop-downs the UI kit has no component for
 const selectClassName =
@@ -77,6 +482,27 @@ const CpFlightSettingsDialog = () => {
   const [notes, setNotes] = useState<Record<string, string>>({})
   // The panel whose note was just added, for the confirmation next to its button
   const [lastMarkedPanel, setLastMarkedPanel] = useState<string | null>(null)
+
+  // The guided checklist of each model (asked once per model), and the step each panel is at
+  const [checklists, setChecklists] = useState<
+    Record<string, CpFlightChecklistStep[]>
+  >({})
+  const [stepIndexes, setStepIndexes] = useState<Record<string, number>>({})
+  const requestedChecklists = useRef<Set<string>>(new Set())
+
+  // The LEDs the output test may switch, per model, and the test of each panel
+  const [outputSteps, setOutputSteps] = useState<
+    Record<string, OutputTestStep[]>
+  >({})
+  // The outputs the capture card may switch for an input capture, per model (from the device file)
+  const [windowOutputs, setWindowOutputs] = useState<Record<string, string[]>>(
+    {},
+  )
+  const [outputTests, setOutputTests] = useState<
+    Record<string, OutputTestState>
+  >({})
+  // The panel whose Reset button was pressed last, for the confirmation in its row
+  const [lastResetPanel, setLastResetPanel] = useState<string | null>(null)
 
   // Inputs of the "add a panel" form
   const [newType, setNewType] = useState<CpFlightConnectionType>("Serial")
@@ -146,6 +572,71 @@ const CpFlightSettingsDialog = () => {
     setCaptures(update.Captures ?? [])
   })
 
+  useAppMessage("CpFlightChecklistUpdate", (message: { payload: unknown }) => {
+    const update = message.payload as CpFlightChecklistUpdate
+    setChecklists((current) => ({
+      ...current,
+      [update.Model]: update.Steps ?? [],
+    }))
+    setWindowOutputs((current) => ({
+      ...current,
+      [update.Model]: update.WindowOutputs ?? [],
+    }))
+    setOutputSteps((current) => ({
+      ...current,
+      [update.Model]: [
+        ...(update.OutputSteps ?? []).map(
+          (step): OutputTestStep => ({
+            kind: "Led",
+            id: step.Label,
+            label: step.Label,
+          }),
+        ),
+        ...(update.DisplaySteps ?? []).map(
+          (step): OutputTestStep => ({
+            kind: "Display",
+            id: step.DisplayId,
+            label: step.Label,
+            value: step.Value,
+            prerequisites: step.Prerequisites ?? [],
+          }),
+        ),
+      ],
+    }))
+  })
+
+  // The backend refuses a LED while a config runs or the panel is not ready: the test stops and says why
+  useAppMessage("CpFlightOutputTestResult", (message: { payload: unknown }) => {
+    const result = message.payload as CpFlightOutputTestResult
+    if (result.Result === "Ok") return
+    setOutputTests((current) => ({
+      ...current,
+      [panelKey(result)]: {
+        active: false,
+        index: 0,
+        finished: false,
+        refusal: result.Result,
+      },
+    }))
+  })
+
+  // Ask for the checklist of a model once, when a panel of that model is stored as capturing
+  const capturingModels = (stored?.Endpoints ?? [])
+    .filter((endpoint) => endpoint.CaptureTraffic)
+    .map((endpoint) => endpoint.Model)
+    .join(",")
+  useEffect(() => {
+    if (!isOpen || capturingModels === "") return
+    capturingModels.split(",").forEach((model) => {
+      if (requestedChecklists.current.has(model)) return
+      requestedChecklists.current.add(model)
+      messageExchange.publish({
+        key: "CommandRequestCpFlightChecklist",
+        payload: { Model: model },
+      })
+    })
+  }, [isOpen, capturingModels])
+
   // While the dialog is open, ask now and then which panels capture
   useEffect(() => {
     if (!isOpen) return
@@ -158,6 +649,37 @@ const CpFlightSettingsDialog = () => {
     return () => window.clearInterval(timer)
   }, [isOpen])
 
+  /** The capture steps that switch a window on for the owner: knob steps whose window has outputs or a start value */
+  const preparesWindow = (step: CpFlightChecklistStep | undefined) =>
+    step?.Kind === "Knob" &&
+    !!step.DisplayId &&
+    ((step.BeforeTest?.length ?? 0) > 0 || !!step.StartValue)
+
+  /** Asks the backend to prepare or clear the window of a knob step; nothing is sent for a step that prepares nothing */
+  const prepareStepWindow = (
+    endpoint: CpFlightEndpoint,
+    step: CpFlightChecklistStep | undefined,
+    prepare: boolean,
+  ) => {
+    if (!step || !preparesWindow(step)) return
+    messageExchange.publish({
+      key: "CommandPrepareCpFlightWindow",
+      payload: {
+        Model: endpoint.Model,
+        Name: endpoint.Name,
+        DisplayId: step.DisplayId ?? "",
+        Prepare: prepare,
+      },
+    })
+  }
+
+  /** The step the owner is on now in the checklist of a panel, when it is a knob step that prepares its window */
+  const currentWindowStep = (endpoint: CpFlightEndpoint) => {
+    const step =
+      checklists[endpoint.Model]?.[stepIndexes[panelKey(endpoint)] ?? 0]
+    return preparesWindow(step) ? step : undefined
+  }
+
   const openDialog = () => {
     setIsOpen(true)
     // The backend answers with the settings and a fresh list of serial ports
@@ -165,9 +687,29 @@ const CpFlightSettingsDialog = () => {
       key: "CommandRequestCpFlightSettings",
       payload: {},
     })
+    // The checklist stays where it was, so a knob step that was cleared when the dialog closed is prepared again
+    ;(stored?.Endpoints ?? [])
+      .filter((endpoint) => endpoint.CaptureTraffic)
+      .forEach((endpoint) =>
+        prepareStepWindow(endpoint, currentWindowStep(endpoint), true),
+      )
+  }
+
+  /** Tells the backend to put the LEDs of every running output test back, and to clear the window of a knob step */
+  const endAllOutputTests = () => {
+    ;(stored?.Endpoints ?? []).forEach((endpoint) => {
+      const isTesting = outputTests[panelKey(endpoint)]?.active === true
+      if (!isTesting && !currentWindowStep(endpoint)) return
+      messageExchange.publish({
+        key: "CommandEndCpFlightOutputTest",
+        payload: { Model: endpoint.Model, Name: endpoint.Name },
+      })
+    })
+    setOutputTests({})
   }
 
   const closeDialog = () => {
+    endAllOutputTests()
     setIsOpen(false)
     setAreValuesCleared(false)
     setIsDiscardConfirmationOpen(false)
@@ -198,6 +740,141 @@ const CpFlightSettingsDialog = () => {
     })
     setNotes({ ...notes, [key]: "" })
     setLastMarkedPanel(key)
+  }
+
+  /** Writes the checklist step as a note (in English: the file is read by the developers) and moves on */
+  const finishStep = (
+    endpoint: CpFlightEndpoint,
+    steps: CpFlightChecklistStep[],
+    index: number,
+    outcome: "done" | "skipped",
+  ) => {
+    const step = steps[index]
+    messageExchange.publish({
+      key: "CommandAddCpFlightCaptureMark",
+      payload: {
+        Model: endpoint.Model,
+        Name: endpoint.Name,
+        Text: `STEP ${index + 1}/${steps.length} ${step.Kind} ${step.Label}: ${outcome}`,
+      },
+    })
+    goToStep(endpoint, steps, index, index + 1)
+  }
+
+  /** Moves the checklist of a panel to another step: the window of the step left is cleared, the next one is prepared */
+  const goToStep = (
+    endpoint: CpFlightEndpoint,
+    steps: CpFlightChecklistStep[],
+    from: number,
+    to: number,
+  ) => {
+    prepareStepWindow(endpoint, steps[from], false)
+    prepareStepWindow(endpoint, steps[to], true)
+    setStepIndexes({ ...stepIndexes, [panelKey(endpoint)]: to })
+  }
+
+  const resetPanel = (endpoint: CpFlightEndpoint) => {
+    messageExchange.publish({
+      key: "CommandResetCpFlightPanel",
+      payload: { Model: endpoint.Model, Name: endpoint.Name },
+    })
+    // A reset ends the output test in the backend too
+    setOutputTests({ ...outputTests, [panelKey(endpoint)]: idleOutputTest })
+    setLastResetPanel(panelKey(endpoint))
+  }
+
+  /** Switches a LED, or shows the test value in a window. A window is put back when the test ends, not here */
+  const showTestStep = (
+    endpoint: CpFlightEndpoint,
+    step: OutputTestStep,
+    on: boolean,
+  ) => {
+    if (step.kind === "Display" && !on) return
+    messageExchange.publish({
+      key: "CommandSetCpFlightTestOutput",
+      payload: {
+        Model: endpoint.Model,
+        Name: endpoint.Name,
+        OutputId: step.id,
+        On: on,
+        ...(step.kind === "Display" ? { Value: step.value } : {}),
+      },
+    })
+  }
+
+  /** Switches a window output on or off for an input test. It stays as it is until the owner changes it again */
+  const switchWindowOutput = (
+    endpoint: CpFlightEndpoint,
+    outputId: string,
+    on: boolean,
+  ) => {
+    const key = panelKey(endpoint)
+    // A refusal shown for an earlier press is out of date now
+    if (outputTests[key]?.refusal) {
+      setOutputTests({ ...outputTests, [key]: idleOutputTest })
+    }
+    messageExchange.publish({
+      key: "CommandSetCpFlightTestOutput",
+      payload: {
+        Model: endpoint.Model,
+        Name: endpoint.Name,
+        OutputId: outputId,
+        On: on,
+        LeaveAsIs: true,
+      },
+    })
+  }
+
+  const startOutputTest = (
+    endpoint: CpFlightEndpoint,
+    steps: OutputTestStep[],
+  ) => {
+    setOutputTests({
+      ...outputTests,
+      [panelKey(endpoint)]: { ...idleOutputTest, active: true },
+    })
+    showTestStep(endpoint, steps[0], true)
+  }
+
+  /** Writes the owner's answer as a note, switches the LED off and moves to the next one (or ends the test) */
+  const answerOutput = (
+    endpoint: CpFlightEndpoint,
+    steps: OutputTestStep[],
+    index: number,
+    outcome: "lit" | "not lit" | "other" | "yes" | "no",
+    note?: string,
+  ) => {
+    const key = panelKey(endpoint)
+    messageExchange.publish({
+      key: "CommandAddCpFlightCaptureMark",
+      payload: {
+        Model: endpoint.Model,
+        Name: endpoint.Name,
+        Text: `STEP out ${index + 1}/${steps.length} ${outputStepText(steps[index])}: ${outcome}${note ? ` - ${note}` : ""}`,
+      },
+    })
+    showTestStep(endpoint, steps[index], false)
+
+    if (index + 1 < steps.length) {
+      showTestStep(endpoint, steps[index + 1], true)
+      setOutputTests({
+        ...outputTests,
+        [key]: { ...idleOutputTest, active: true, index: index + 1 },
+      })
+    } else {
+      stopOutputTest(endpoint, true)
+    }
+  }
+
+  const stopOutputTest = (endpoint: CpFlightEndpoint, finished = false) => {
+    messageExchange.publish({
+      key: "CommandEndCpFlightOutputTest",
+      payload: { Model: endpoint.Model, Name: endpoint.Name },
+    })
+    setOutputTests((current) => ({
+      ...current,
+      [panelKey(endpoint)]: { ...idleOutputTest, finished },
+    }))
   }
 
   const openCaptureFolder = () => {
@@ -378,6 +1055,18 @@ const CpFlightSettingsDialog = () => {
                             }
                           />
                           <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!endpoint.Enabled}
+                            aria-label={t(
+                              "ControllerManagement.CpFlight.Row.Reset",
+                              { name: panelName },
+                            )}
+                            onClick={() => resetPanel(endpoint)}
+                          >
+                            {t("ControllerManagement.CpFlight.Row.ResetButton")}
+                          </Button>
+                          <Button
                             variant="ghost"
                             size="icon"
                             aria-label={t(
@@ -410,6 +1099,11 @@ const CpFlightSettingsDialog = () => {
                             {t("ControllerManagement.CpFlight.Capture.Row")}
                           </Label>
                         </div>
+                        {lastResetPanel === panelKey(endpoint) && (
+                          <span role="status" className="text-sm">
+                            {t("ControllerManagement.CpFlight.Row.ResetSent")}
+                          </span>
+                        )}
                         {panelProblems.map((problem) => (
                           <p
                             key={problem.code}
@@ -699,6 +1393,73 @@ const CpFlightSettingsDialog = () => {
                                 "ControllerManagement.CpFlight.Capture.Marked",
                               )}
                             </span>
+                          )}
+                          {(checklists[endpoint.Model]?.length ?? 0) > 0 && (
+                            <CaptureChecklist
+                              panelName={panelName}
+                              steps={checklists[endpoint.Model]}
+                              index={stepIndexes[key] ?? 0}
+                              enabled={canMark}
+                              onDone={(index) =>
+                                finishStep(
+                                  endpoint,
+                                  checklists[endpoint.Model],
+                                  index,
+                                  "done",
+                                )
+                              }
+                              onSkip={(index) =>
+                                finishStep(
+                                  endpoint,
+                                  checklists[endpoint.Model],
+                                  index,
+                                  "skipped",
+                                )
+                              }
+                              onGoTo={(index) =>
+                                goToStep(
+                                  endpoint,
+                                  checklists[endpoint.Model],
+                                  stepIndexes[key] ?? 0,
+                                  index,
+                                )
+                              }
+                            />
+                          )}
+                          {(outputSteps[endpoint.Model]?.length ?? 0) > 0 && (
+                            <CaptureOutputTest
+                              panelName={panelName}
+                              steps={outputSteps[endpoint.Model]}
+                              test={outputTests[key] ?? idleOutputTest}
+                              enabled={canMark}
+                              onStart={() =>
+                                startOutputTest(
+                                  endpoint,
+                                  outputSteps[endpoint.Model],
+                                )
+                              }
+                              onAnswer={(index, outcome, note) =>
+                                answerOutput(
+                                  endpoint,
+                                  outputSteps[endpoint.Model],
+                                  index,
+                                  outcome,
+                                  note,
+                                )
+                              }
+                              onStop={() => stopOutputTest(endpoint)}
+                            />
+                          )}
+                          {(windowOutputs[endpoint.Model]?.length ?? 0) > 0 && (
+                            <CaptureWindowSwitches
+                              panelName={panelName}
+                              outputs={windowOutputs[endpoint.Model]}
+                              enabled={canMark}
+                              refusal={outputTests[key]?.refusal}
+                              onSwitch={(outputId, on) =>
+                                switchWindowOutput(endpoint, outputId, on)
+                              }
+                            />
                           )}
                         </div>
                       )

@@ -1208,6 +1208,24 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
+        public void Checklist_ShouldCoverEveryControlOfTheShippedElFile_WhenBuilt()
+        {
+            // Arrange
+            // Act
+            var steps = CpFlightCaptureChecklist.Build(deviceDescription);
+
+            // Assert: 18 momentary keys, 4 switches (two keys each) and 6 windows, in that order.
+            Assert.HasCount(28, steps);
+            Assert.AreEqual(18, steps.Count(step => step.Kind == CpFlightChecklistStepKind.Button));
+            Assert.AreEqual(4, steps.Count(step => step.Kind == CpFlightChecklistStepKind.Switch));
+            Assert.AreEqual(6, steps.Count(step => step.Kind == CpFlightChecklistStepKind.Knob));
+            Assert.AreEqual("SPD INTV", steps[0].Label);
+            CollectionAssert.AreEqual(
+                new[] { "FD F/O", "A/T ARM", "FD CAPT", "A/P DISENGAGE (pulled)" },
+                steps.Where(step => step.Kind == CpFlightChecklistStepKind.Switch).Select(step => step.Label).ToArray());
+        }
+
+        [TestMethod]
         public void GetCaptureState_ShouldBeNull_WhenThePanelIsNotCaptured()
         {
             // Act and assert: the panel made in Setup has a plain transport.
@@ -1281,6 +1299,708 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
                 writer?.Dispose();
                 if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
             }
+        }
+
+        #endregion
+
+        #region Reset panel and output test
+
+        [TestMethod]
+        public void ResetPanel_ShouldSendK999AndCloseThePort_WhenThePanelIsReady()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+
+            // Act
+            panelUnderTest.ResetPanel();
+
+            // Assert
+            Assert.AreEqual("K999\\0", fakePort.Written[^1]);
+            Assert.IsFalse(fakePort.IsOpen);
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldStartTheSessionAgainAfterAShortPause_WhenThePanelWasReady()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            panelUnderTest.ResetPanel();
+            int opensBefore = fakePort.OpenCount;
+
+            // Act
+            Step(100);
+            int opensAfterShortWait = fakePort.OpenCount;
+            Step(600);
+
+            // Assert: not at once, so the port is released first, then a normal start with Q001.
+            Assert.AreEqual(opensBefore, opensAfterShortWait);
+            Assert.AreEqual(opensBefore + 1, fakePort.OpenCount);
+            Assert.IsTrue(fakePort.IsOpen);
+            Assert.AreEqual("Q001\\0", fakePort.Written[^1]);
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldSendTheLedsTheConfigWantsAgain_WhenThePanelIsReadyAgain()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            panelUnderTest.SetOutputDeviceState("N1", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
+            int sentBefore = fakePort.Written.Count(w => w == "L0121");
+            panelUnderTest.ResetPanel();
+            Step(600);
+
+            // Act: the panel answers the new session the way it did the first time.
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+            Step(50, "MOD485");
+            Step(1960, "K038", "K041");
+            Step(32, "K020", "K017", "V06 359");
+            Step(600);
+
+            // Assert: after the K999 the config's LED state is sent again (once, plus the usual 300 ms verify resend).
+            Assert.AreEqual(1, sentBefore);
+            int resetIndex = fakePort.Written.IndexOf("K999\\0");
+            Assert.IsGreaterThan(-1, resetIndex, string.Join(",", fakePort.Written));
+            Assert.IsTrue(
+                fakePort.Written.Skip(resetIndex).Contains("L0121"),
+                string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldNotThrow_WhenThePanelNeverStarted()
+        {
+            // Arrange
+            // Act
+            panelUnderTest.ResetPanel();
+
+            // Assert
+            Assert.IsEmpty(fakePort.Written);
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldSendTheLedAtOnce_WhenThePanelIsReady()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+
+            // Act
+            var result = panelUnderTest.SetTestOutput("N1", true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, result);
+            CollectionAssert.Contains(fakePort.Written, "L0121");
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldReturnNotReady_WhenThePanelHasNotFinishedStarting()
+        {
+            // Arrange
+            panelUnderTest.Connect(IntPtr.Zero);
+
+            // Act
+            var result = panelUnderTest.SetTestOutput("N1", true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotReady, result);
+            CollectionAssert.DoesNotContain(fakePort.Written, "L0121");
+        }
+
+        [TestMethod]
+        [DataRow("LAMP TEST")]
+        [DataRow("BACKLIGHT")]
+        [DataRow("BATTERY")]
+        [DataRow("SPEED WINDOW")]
+        [DataRow("NO SUCH OUTPUT")]
+        public void SetTestOutput_ShouldReturnNotAllowedAndSendNothing_WhenTheOutputIsNotAPlainLed(string outputId)
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            int writtenBefore = fakePort.Written.Count;
+
+            // Act
+            var result = panelUnderTest.SetTestOutput(outputId, true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotAllowed, result);
+            Assert.AreEqual(writtenBefore, fakePort.Written.Count);
+        }
+
+        [TestMethod]
+        public void EndOutputTest_ShouldSwitchTheTestLedOff_WhenTheConfigWantedNothing()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            panelUnderTest.SetTestOutput("N1", true);
+
+            // Act
+            panelUnderTest.EndOutputTest();
+
+            // Assert
+            CollectionAssert.Contains(fakePort.Written, "L1121");
+        }
+
+        [TestMethod]
+        public void EndOutputTest_ShouldPutBackWhatTheConfigWanted_WhenTheTestSwitchedThatLedOff()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            panelUnderTest.SetOutputDeviceState("N1", 1);
+            panelUnderTest.UpdateOutputDeviceStates();
+            panelUnderTest.SetTestOutput("N1", false);
+            int onBefore = fakePort.Written.Count(w => w == "L0121");
+
+            // Act
+            panelUnderTest.EndOutputTest();
+
+            // Assert: the config's lit LED is lit again.
+            Assert.AreEqual(onBefore + 1, fakePort.Written.Count(w => w == "L0121"), string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void EndOutputTest_ShouldSendNothing_WhenNoTestWasStarted()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            int writtenBefore = fakePort.Written.Count;
+
+            // Act
+            panelUnderTest.EndOutputTest();
+
+            // Assert
+            Assert.AreEqual(writtenBefore, fakePort.Written.Count);
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldForgetTheTest_WhenTheTestLedWasOn()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            panelUnderTest.SetTestOutput("N1", true);
+            panelUnderTest.ResetPanel();
+            Step(600);
+
+            // Act
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+            Step(50, "MOD485");
+            Step(1960, "K038", "K041");
+            Step(32, "K020", "K017", "V06 359");
+            Step(600);
+
+            // Assert: the test LED stays off after the reset; only the first (test) command was ever sent.
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "L0121"), string.Join(",", fakePort.Written));
+        }
+
+        #endregion
+
+        #region Output test: display windows
+
+        // The writes to one window in the order they were sent, with a repeat of the same command counted once
+        // (the output test sends every window write twice, 300 ms apart).
+        private List<string> WindowWrites(string prefix)
+        {
+            var writes = new List<string>();
+            foreach (var written in fakePort.Written.Where(w => w.StartsWith(prefix)))
+            {
+                if (writes.Count == 0 || writes[^1] != written) writes.Add(written);
+            }
+
+            return writes;
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldShowTheValueAtOnce_WhenAWindowTestValueIsGiven()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+
+            // Act
+            var result = panelUnderTest.SetTestOutput("LCD HEADING", true, "188");
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, result);
+            CollectionAssert.Contains(fakePort.Written, "V03 188");
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldSendTheValueAgainAfterAShortWhile_WhenAWindowTestValueIsGiven()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("LCD HEADING", true, "188");
+
+            // Act
+            Step(100);
+            int afterTheFirst = fakePort.Written.Count(w => w == "V03 188");
+            Step(300);
+
+            // Assert: the panel can miss a command, so the value is written a second time, and no more than twice.
+            Assert.AreEqual(1, afterTheFirst);
+            Assert.AreEqual(2, fakePort.Written.Count(w => w == "V03 188"));
+            Step(1000);
+            Assert.AreEqual(2, fakePort.Written.Count(w => w == "V03 188"));
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldWaitForThePanelToSettle_WhenALedWasSentJustBefore()
+        {
+            // Arrange: a LED command goes out, then the first window value is asked for at once.
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("MA FD CAPT", true);
+
+            // Act
+            panelUnderTest.SetTestOutput("LCD HEADING", true, "188");
+            int rightAfter = fakePort.Written.Count(w => w == "V03 188");
+            Step(350);
+
+            // Assert: the value follows the LED command by about 300 ms, not in the same instant.
+            Assert.AreEqual(0, rightAfter);
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "V03 188"));
+        }
+
+        [TestMethod]
+        [DataRow("LCD HEADING", "200")]
+        [DataRow("LCD NOT THERE", "188")]
+        public void SetTestOutput_ShouldReturnNotAllowedAndSendNothing_WhenTheWindowValueIsNotATestValue(string displayId, string value)
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            int writtenBefore = fakePort.Written.Count;
+
+            // Act
+            var result = panelUnderTest.SetTestOutput(displayId, true, value);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotAllowed, result);
+            Assert.AreEqual(writtenBefore, fakePort.Written.Count);
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldReturnNotReady_WhenAWindowValueIsGivenBeforeTheStartIsDone()
+        {
+            // Arrange
+            panelUnderTest.Connect(IntPtr.Zero);
+
+            // Act
+            var result = panelUnderTest.SetTestOutput("LCD HEADING", true, "188");
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotReady, result);
+        }
+
+        // Lets the fake clock run in steps of 300 ms, which is how far apart the queued test commands go out (one per
+        // update).
+        private void StepThroughTheQueue(int steps)
+        {
+            for (int step = 0; step < steps; step++)
+            {
+                Step(300);
+            }
+        }
+
+        // The commands of a list, in the order they were sent, taken out of everything else that was written.
+        private List<string> WrittenOf(params string[] commands) => fakePort.Written.Where(written => commands.Contains(written)).ToList();
+
+        [TestMethod]
+        public void SetTestOutput_ShouldSetTheBeforeTestOutputsInTheOrderOfTheFileAndThenWriteTheValue_WhenTheWindowNeedsThem()
+        {
+            // Arrange: the V/S window stays blank until its output is on; the file also lights the V/S LED.
+            StartUntilDumpComplete();
+            Step(400);
+
+            // Act
+            panelUnderTest.SetTestOutput("LCD VERTICAL SPEED", true, "1800");
+            var rightAfter = fakePort.Written.ToList();
+            StepThroughTheQueue(5);
+
+            // Assert: window on, LED on, then the value; each one twice, 300 ms apart (the panel can miss one).
+            CollectionAssert.Contains(rightAfter, "X1105");
+            CollectionAssert.DoesNotContain(rightAfter, "V05+1800");
+            CollectionAssert.AreEqual(
+                new[] { "X1105", "X1105", "L0131", "L0131", "V05+1800", "V05+1800" },
+                WrittenOf("X1105", "L0131", "V05+1800"));
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldSetTheBeforeTestOutputsOnlyOnce_WhenTheWindowShowsTwoValues()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("LCD VERTICAL SPEED", true, "1800");
+            StepThroughTheQueue(5);
+
+            // Act
+            panelUnderTest.SetTestOutput("LCD VERTICAL SPEED", true, "-5800");
+            StepThroughTheQueue(3);
+
+            // Assert: the window is already on, so only the second value is written (twice).
+            Assert.AreEqual(2, fakePort.Written.Count(w => w == "X1105"));
+            Assert.AreEqual(2, fakePort.Written.Count(w => w == "L0131"));
+            CollectionAssert.AreEqual(new[] { "V05+1800", "V05-5800" }, WindowWrites("V05"));
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldSetTheAfterTestOutputsOfTheLastWindow_WhenAnotherWindowIsTested()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("LCD VERTICAL SPEED", true, "-5800");
+            StepThroughTheQueue(5);
+
+            // Act
+            panelUnderTest.SetTestOutput("LCD COURSE FO", true, "188");
+            StepThroughTheQueue(5);
+
+            // Assert: the V/S LED and the V/S window go off, in the order of the file, before the next window's value.
+            CollectionAssert.AreEqual(new[] { "L1131", "L1131", "X1005", "X1005" }, WrittenOf("L1131", "X1005"));
+            Assert.IsLessThan(fakePort.Written.IndexOf("V06 188"), fakePort.Written.LastIndexOf("X1005"));
+        }
+
+        [TestMethod]
+        public void EndOutputTest_ShouldSetTheAfterTestOutputsOfTheWindowThatWasTested_WhenTheTestShowedAWindowValue()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("LCD VERTICAL SPEED", true, "1800");
+            StepThroughTheQueue(6);
+
+            // Act
+            panelUnderTest.EndOutputTest();
+            StepThroughTheQueue(4);
+
+            // Assert: the window and its LED go off again, and the value is not written to the window a second time.
+            CollectionAssert.AreEqual(new[] { "L1131", "L1131", "X1005", "X1005" }, WrittenOf("L1131", "X1005"));
+            CollectionAssert.AreEqual(new[] { "V05+1800" }, WindowWrites("V05"));
+        }
+
+        [TestMethod]
+        public void EndOutputTest_ShouldLeaveAWindowWithoutAnAfterTestListAsItIs_WhenTheTestShowedAValueInIt()
+        {
+            // Arrange: the speed window has a BeforeTest output and no AfterTest list.
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("LCD SPEED", true, "188");
+            StepThroughTheQueue(5);
+            int writtenBefore = fakePort.Written.Count;
+
+            // Act
+            panelUnderTest.EndOutputTest();
+            StepThroughTheQueue(3);
+
+            // Assert: nothing is sent, in particular no blank for the speed window.
+            Assert.AreEqual(writtenBefore, fakePort.Written.Count, string.Join(",", fakePort.Written));
+            CollectionAssert.DoesNotContain(fakePort.Written, "X1002");
+        }
+
+        [TestMethod]
+        [DataRow("V/S WINDOW", true, "X1105")]
+        [DataRow("V/S WINDOW", false, "X1005")]
+        [DataRow("SPEED WINDOW", true, "X1102")]
+        [DataRow("SPEED WINDOW", false, "X1002")]
+        [DataRow("V/S", true, "L0131")]
+        [DataRow("V/S", false, "L1131")]
+        public void SetTestOutput_ShouldSendTheOutputAtOnce_WhenAWindowNamesItAndItIsLeftAsIs(string outputId, bool on, string expectedCommand)
+        {
+            // Arrange: a capture turns the window on before the owner turns its knob.
+            StartUntilDumpComplete();
+            Step(400);
+
+            // Act
+            var result = panelUnderTest.SetTestOutput(outputId, on, leaveAsIs: true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, result);
+            CollectionAssert.Contains(fakePort.Written, expectedCommand);
+        }
+
+        [TestMethod]
+        [DataRow("N1")]
+        [DataRow("LAMP TEST")]
+        [DataRow("BATTERY")]
+        [DataRow("LCD HEADING")]
+        [DataRow("NO SUCH OUTPUT")]
+        public void SetTestOutput_ShouldReturnNotAllowedAndSendNothing_WhenNoWindowNamesTheOutputAndItIsLeftAsIs(string outputId)
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            int writtenBefore = fakePort.Written.Count;
+
+            // Act
+            var result = panelUnderTest.SetTestOutput(outputId, true, leaveAsIs: true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotAllowed, result);
+            Assert.AreEqual(writtenBefore, fakePort.Written.Count);
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldNotSwitchTheOutputBackOn_WhenThePanelIsResetAfterwards()
+        {
+            // Arrange: the output is not something the config wants, so a new session does not send it again.
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("V/S WINDOW", true, leaveAsIs: true);
+            StepThroughTheQueue(2);
+            int sentBefore = fakePort.Written.Count(w => w == "X1105");
+            panelUnderTest.ResetPanel();
+            Step(600);
+
+            // Act
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+            Step(50, "MOD485");
+            Step(1960, "K038", "K041");
+            Step(32, "K020", "K017", "V06 359");
+            Step(600);
+
+            // Assert
+            Assert.AreEqual(sentBefore, fakePort.Written.Count(w => w == "X1105"), string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void EndOutputTest_ShouldLeaveTheOutputAsItIs_WhenACaptureSwitchedItOn()
+        {
+            // Arrange: only the switches of the capture card were used, no window was prepared.
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("V/S WINDOW", true, leaveAsIs: true);
+            StepThroughTheQueue(2);
+            int sentBefore = fakePort.Written.Count;
+
+            // Act
+            panelUnderTest.EndOutputTest();
+            StepThroughTheQueue(3);
+
+            // Assert: nothing is sent, in particular no X1005 that would blank the window.
+            Assert.AreEqual(sentBefore, fakePort.Written.Count, string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void SetTestOutput_ShouldReturnNotReady_WhenAnOutputIsSwitchedBeforeTheStartIsDone()
+        {
+            // Arrange: the panel has not answered yet.
+            panelUnderTest.Connect(IntPtr.Zero);
+
+            // Act
+            var result = panelUnderTest.SetTestOutput("V/S WINDOW", true, leaveAsIs: true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotReady, result);
+            CollectionAssert.DoesNotContain(fakePort.Written, "X1105");
+        }
+
+        #region Capture step: prepare and clear a window
+
+        [TestMethod]
+        public void SetTestWindow_ShouldSetTheBeforeTestOutputsAndWriteTheStartValue_WhenAKnobStepStarts()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+
+            // Act
+            var result = panelUnderTest.SetTestWindow("LCD VERTICAL SPEED", prepare: true);
+            StepThroughTheQueue(5);
+
+            // Assert: window on, LED on, start value, each twice.
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, result);
+            CollectionAssert.AreEqual(
+                new[] { "X1105", "X1105", "L0131", "L0131", "V05+1800", "V05+1800" },
+                WrittenOf("X1105", "L0131", "V05+1800"));
+        }
+
+        [TestMethod]
+        public void SetTestWindow_ShouldSetTheAfterTestOutputs_WhenTheKnobStepEnds()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestWindow("LCD VERTICAL SPEED", prepare: true);
+            StepThroughTheQueue(6);
+
+            // Act
+            var result = panelUnderTest.SetTestWindow("LCD VERTICAL SPEED", prepare: false);
+            StepThroughTheQueue(4);
+
+            // Assert: LED off, then the window off, each twice.
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, result);
+            CollectionAssert.AreEqual(new[] { "L1131", "L1131", "X1005", "X1005" }, WrittenOf("L1131", "X1005"));
+        }
+
+        [TestMethod]
+        public void SetTestWindow_ShouldSetTheAfterTestOutputsOfTheEarlierWindow_WhenTheNextKnobStepStarts()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestWindow("LCD VERTICAL SPEED", prepare: true);
+            StepThroughTheQueue(6);
+
+            // Act
+            panelUnderTest.SetTestWindow("LCD SPEED", prepare: true);
+            StepThroughTheQueue(6);
+
+            // Assert: the V/S window is cleared before the speed window is switched on.
+            Assert.IsLessThan(fakePort.Written.IndexOf("X1102"), fakePort.Written.LastIndexOf("X1005"));
+        }
+
+        [TestMethod]
+        public void SetTestWindow_ShouldSendNothing_WhenTheWindowWasNeverPrepared()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            int writtenBefore = fakePort.Written.Count;
+
+            // Act
+            var result = panelUnderTest.SetTestWindow("LCD VERTICAL SPEED", prepare: false);
+            StepThroughTheQueue(3);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, result);
+            Assert.AreEqual(writtenBefore, fakePort.Written.Count);
+        }
+
+        [TestMethod]
+        public void SetTestWindow_ShouldSendNothing_WhenTheWindowHasNoBeforeTestAndNoStartValue()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            int writtenBefore = fakePort.Written.Count;
+
+            // Act
+            var result = panelUnderTest.SetTestWindow("LCD HEADING", prepare: true);
+            StepThroughTheQueue(3);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, result);
+            Assert.AreEqual(writtenBefore, fakePort.Written.Count);
+        }
+
+        [TestMethod]
+        public void SetTestWindow_ShouldReturnNotAllowed_WhenTheDisplayIsUnknown()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+
+            // Act
+            var result = panelUnderTest.SetTestWindow("LCD NOT THERE", prepare: true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotAllowed, result);
+        }
+
+        [TestMethod]
+        public void SetTestWindow_ShouldReturnNotReady_WhenThePanelHasNotFinishedStarting()
+        {
+            // Arrange
+            panelUnderTest.Connect(IntPtr.Zero);
+
+            // Act
+            var result = panelUnderTest.SetTestWindow("LCD VERTICAL SPEED", prepare: true);
+
+            // Assert
+            Assert.AreEqual(CpFlightTestOutputResult.NotReady, result);
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldNotSetTheAfterTestOutputs_WhenAWindowIsPrepared()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestWindow("LCD VERTICAL SPEED", prepare: true);
+            StepThroughTheQueue(6);
+
+            // Act
+            panelUnderTest.ResetPanel();
+            Step(600);
+
+            // Assert: the panel returns to its firmware defaults on the reset, so nothing is sent to blank the window.
+            CollectionAssert.DoesNotContain(fakePort.Written, "X1005");
+            CollectionAssert.DoesNotContain(fakePort.Written, "L1131");
+        }
+
+        #endregion
+
+        [TestMethod]
+        public void ResetPanel_ShouldEndTheSessionWithoutWritingToTheWindow_WhenAWindowTestIsRunning()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            Step(10, "V06 359");
+            Step(400);
+            panelUnderTest.SetTestOutput("LCD COURSE FO", true, "188");
+
+            // Act
+            panelUnderTest.ResetPanel();
+
+            // Assert: the panel returns to its firmware defaults on the reset; nothing is put back before it.
+            Assert.AreEqual("K999\\0", fakePort.Written[^1]);
+            CollectionAssert.AreEqual(new[] { "V06 188" }, WindowWrites("V06"));
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldNotSendTheTestValueAgain_WhenTheRepeatWasStillWaiting()
+        {
+            // Arrange: the value was sent once and its repeat is still queued when the reset comes.
+            StartUntilDumpComplete();
+            Step(400);
+            panelUnderTest.SetTestOutput("LCD HEADING", true, "188");
+            panelUnderTest.ResetPanel();
+            Step(600);
+
+            // Act: the new session starts and the panel is ready again.
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+            Step(50, "MOD485");
+            Step(1960, "K038", "K041");
+            Step(32, "K020", "K017", "V06 359");
+            Step(600);
+
+            // Assert
+            Assert.AreEqual(1, fakePort.Written.Count(w => w == "V03 188"));
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldWriteTheConfigValueAgain_WhenAKnobHadBeenTurnedToTheSameValue()
+        {
+            // Arrange: the config wants 090 and the knob was turned to 090, so the window is not written again. A reset
+            // puts the panel back on its firmware default, which no longer shows 090.
+            StartUntilDumpComplete();
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+            panelUnderTest.UpdateOutputDeviceStates();
+            Step(500, "V03 090");
+            Step(600);
+            int writesBeforeTheReset = fakePort.Written.Count(w => w == "V03 090");
+            panelUnderTest.ResetPanel();
+            Step(600);
+
+            // Act
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL116");
+            Step(5500, "CHIAVE0000000");
+            Step(50, "MOD485");
+            Step(1960, "K038", "K041");
+            Step(32, "K020", "K017", "V06 359");
+            Step(600);
+
+            // Assert: the value is written again on the new session.
+            Assert.AreEqual(writesBeforeTheReset + 1, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
         }
 
         #endregion

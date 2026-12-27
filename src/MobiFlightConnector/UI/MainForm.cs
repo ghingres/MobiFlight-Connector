@@ -377,6 +377,28 @@ namespace MobiFlight.UI
             {
                 cpFlightSettingsHandler.Handle(message);
             });
+            // Not on the UI thread: the ones below only reach one panel, under that panel's own lock.
+            MessageExchange.Instance.Subscribe<CommandResetCpFlightPanel>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+            MessageExchange.Instance.Subscribe<CommandSetCpFlightTestOutput>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+            MessageExchange.Instance.Subscribe<CommandPrepareCpFlightWindow>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+            MessageExchange.Instance.Subscribe<CommandEndCpFlightOutputTest>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
+            // Not on the UI thread: it only reads a device description.
+            MessageExchange.Instance.Subscribe<CommandRequestCpFlightChecklist>((message) =>
+            {
+                cpFlightSettingsHandler.Handle(message);
+            });
             // Not on the UI thread: it only starts the file explorer.
             MessageExchange.Instance.Subscribe<CommandOpenCpFlightCaptureFolder>((message) =>
             {

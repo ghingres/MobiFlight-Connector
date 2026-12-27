@@ -13,12 +13,26 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Connections` (optional, top level) | way the model can be connected | `Serial` (USB or RS232 COM port) and/or `Tcp` (Ethernet). Missing means `Serial` only. The dialog and the backend refuse any other combination. |
 | `Keys` | `K<id>` message the panel can send | `Id`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), optional `Description` |
 | `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `VerifyAfterSend`, `ClearAtStop`, `Description` |
-| `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, optional `Description` |
+| `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, optional `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
 | `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
 
 Output `Kind` values: `Led` (0 = off, anything else = on), `MachMode`, `SpeedLetter`, `AutoThrottleDisengage`,
 `Battery` and `DisplayWindow` (an `X` command that blanks or shows the speed or V/S window). The last five are special cases that are implemented in code; a new kind of behaviour needs a code change,
 a new LED does not.
+
+## What a window needs for the test
+
+The output test and the checklist read what to show and what to switch from the device file, so a new model needs no
+code for them. For each display, optionally:
+
+- `TestValues`: what the output test shows in the window (for example `["188", "359"]`: eights show a dead segment,
+  other digits show a stuck one). Without it the window is not tested.
+- `StartValue`: what the checklist writes when the window's knob step starts.
+- `BeforeTest` and `AfterTest`: outputs of the same file to set before and after, in order. The V/S window of the EL
+  needs `V/S WINDOW` on to show anything, and the file also lights the V/S LED, so the owner sees the window is active.
+
+Every value goes through the display formatter, so a value the window cannot show is reported when the file loads. The
+full field table is in [json-files.md](json-files.md).
 
 ## Values
 

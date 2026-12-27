@@ -77,7 +77,10 @@
         "Serial": "Serial port {{port}}",
         "Tcp": "TCP/IP {{host}}:{{port}}, timeout {{seconds}} s",
         "Enable": "Enable {{name}}",
-        "Remove": "Remove {{name}}"
+        "Remove": "Remove {{name}}",
+        "Reset": "Reset panel {{name}}",
+        "ResetButton": "Reset",
+        "ResetSent": "Reset sent. The panel ends its session and reconnects, which takes about 10 seconds."
       },
       "Add": {
         "Title": "Add a panel",
@@ -121,7 +124,67 @@
         "Mark": "Add note for {{name}}",
         "MarkButton": "Mark",
         "Marked": "Note added.",
-        "OpenFolder": "Open capture folder"
+        "OpenFolder": "Open capture folder",
+        "Checklist": {
+          "Title": "Guided checklist",
+          "Progress": "Step {{current}} of {{total}}",
+          "Instruction": {
+            "Button": "Press and release {{label}}, then wait one second.",
+            "Switch": "Flip {{label}} to its other position, wait one second, then flip it back.",
+            "Knob": "Turn the knob of the {{label}} window one click to the right, wait one second, then one click to the left."
+          },
+          "Done": "Done",
+          "Skip": "Skip (not on my panel)",
+          "Previous": "Previous",
+          "DoneFor": "Step done for {{name}}",
+          "SkipFor": "Skip step for {{name}}",
+          "PreviousFor": "Previous step for {{name}}",
+          "Finished": "All steps are done. Open the capture folder and send the file to the developers.",
+          "Prepared": "MobiFlight has switched on {{outputs}} for this step.",
+          "PreparedValue": "The window shows {{value}}. Just turn the knob."
+        },
+        "OutputTest": {
+          "Title": "Output test",
+          "Warning": "This switches the panel's LEDs on one at a time and shows test numbers in its windows, so you can say whether each one works. It sends commands to the panel and only works while no config is running. The LEDs go back as they were; the windows keep their last test value until you press Reset panel (firmware defaults) or start your config.",
+          "Start": "Start output test",
+          "StartFor": "Start output test for {{name}}",
+          "Progress": "LED {{current}} of {{total}}",
+          "Instruction": "{{label}} is switched on now. Is it lit on the panel?",
+          "InstructionDisplay": "The {{label}} window should show {{value}}. Does it?",
+          "DisplayHint": "Check every digit and segment.",
+          "Prerequisites": "{{outputs}} is switched on first so the window can show it.",
+          "Yes": "Yes",
+          "YesFor": "{{name}}: window shows it",
+          "No": "No",
+          "NoFor": "{{name}}: window does not show it",
+          "NoteLabel": "What did the window show? ({{name}})",
+          "NotePlaceholder": "What did the window show? (optional)",
+          "NoteSave": "Save and continue",
+          "NoteSaveFor": "{{name}}: save the note and continue",
+          "Lit": "Lit",
+          "LitFor": "{{name}}: LED is lit",
+          "NotLit": "Not lit",
+          "NotLitFor": "{{name}}: LED is not lit",
+          "Other": "Something else",
+          "OtherFor": "{{name}}: something else happened",
+          "Stop": "Stop test",
+          "StopFor": "Stop the output test for {{name}}",
+          "Finished": "Output test finished. The LEDs are back as they were. The windows keep their last test value: press Reset panel to return the panel to its firmware defaults, or start your config. Use the note box above (\"What are you doing right now?\") and Mark to describe anything unusual.",
+          "Refused": {
+            "ConfigRunning": "The test is not possible while a config or the test mode is running. Stop it and try again.",
+            "NoPanel": "The panel is not running.",
+            "NotReady": "The panel is not ready yet. Wait until it has connected.",
+            "NotAllowed": "This output cannot be tested."
+          }
+        },
+        "Windows": {
+          "Title": "Windows for input tests",
+          "Hint": "Switches for the outputs a window needs (the V/S window and LED, for example). The knob steps of the checklist switch them for you; use these for a free capture: switch the window on, turn its knob and describe it in the note box above with Mark. An output stays as you leave it. This only works while no config is running.",
+          "On": "On",
+          "Off": "Off",
+          "OnFor": "{{output}} on for {{name}}",
+          "OffFor": "{{output}} off for {{name}}"
+        }
       },
       "TcpExperimental": "TCP/IP panels are experimental. CPFlight has not published the TCP/IP protocol, so MobiFlight assumes it matches USB. If a panel does not connect, the log says at which step it failed.",
       "Problems": {

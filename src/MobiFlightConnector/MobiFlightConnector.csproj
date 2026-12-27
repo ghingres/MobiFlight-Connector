@@ -113,6 +113,11 @@
 		<None Update="Joysticks\**">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
+		<!-- The CPFlight maintenance docs ship next to the device files (Joysticks\cpflight\docs), so anyone who has the
+		     files can learn how to maintain them. The docs folder of the repository stays the one source. -->
+		<None Include="..\..\docs\cpflight\*.md" Link="Joysticks\cpflight\docs\%(Filename)%(Extension)">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
 		<None Update="MidiBoards\**">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>

@@ -67,6 +67,35 @@ namespace MobiFlight
                 .Where(state => state is not null)
                 .ToList();
 
+        private CpFlightMcp737 FindCpFlightPanel(string model, string name)
+            => Joysticks.Values
+                .OfType<CpFlightMcp737>()
+                .FirstOrDefault(candidate => candidate.Endpoint.Model == model && candidate.Endpoint.Name == name);
+
+        /// <summary>
+        /// Resets the CPFlight panel with this model and name: its session is ended (K999) and started again.
+        /// </summary>
+        /// <returns>False when no such panel is running.</returns>
+        public bool ResetCpFlightPanel(string model, string name)
+        {
+            var panel = FindCpFlightPanel(model, name);
+            if (panel is null) return false;
+
+            panel.ResetPanel();
+            return true;
+        }
+
+        /// <summary>Switches one LED of a CPFlight panel for the guided output test.</summary>
+        public CpFlightTestOutputResult SetCpFlightTestOutput(string model, string name, string outputId, bool on, string value = null, bool leaveAsIs = false)
+            => FindCpFlightPanel(model, name)?.SetTestOutput(outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel;
+
+        /// <summary>Prepares (BeforeTest and StartValue) or clears (AfterTest) one display window of a CPFlight panel for a capture step.</summary>
+        public CpFlightTestOutputResult PrepareCpFlightWindow(string model, string name, string displayId, bool prepare)
+            => FindCpFlightPanel(model, name)?.SetTestWindow(displayId, prepare) ?? CpFlightTestOutputResult.NoPanel;
+
+        /// <summary>Ends the guided output test of a CPFlight panel; the LEDs it switched go back to what the config wanted.</summary>
+        public void EndCpFlightOutputTest(string model, string name) => FindCpFlightPanel(model, name)?.EndOutputTest();
+
         /// <summary>
         /// Adds a note to the capture file of the CPFlight panel with this model and name.
         /// </summary>

@@ -25,6 +25,145 @@ namespace MobiFlightCpFlight.Protocol.Tests
             => Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
                 () => CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json"));
 
+        #region Display test fields
+
+        private const string WindowOutputs = "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\"},{\"Id\":\"WIN\",\"Component\":5,\"Kind\":\"DisplayWindow\"}]";
+
+        [TestMethod]
+        public void Parse_ShouldReadTheTestFieldsOfADisplay_WhenTheFileGivesThem()
+        {
+            // Arrange
+            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\","
+                + "\"TestValues\":[\"1800\",\"-5800\"],\"StartValue\":\"1800\","
+                + "\"BeforeTest\":[{\"Output\":\"WIN\",\"State\":1},{\"Output\":\"N1\",\"State\":1}],"
+                + "\"AfterTest\":[{\"Output\":\"N1\",\"State\":0},{\"Output\":\"WIN\",\"State\":0}]}]";
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: WindowOutputs, displays: displays), LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert: the order of the lists is the order they are applied in.
+            var display = device.FindDisplay(5);
+            CollectionAssert.AreEqual(new[] { "1800", "-5800" }, display.TestValues.ToArray());
+            Assert.AreEqual("1800", display.StartValue);
+            CollectionAssert.AreEqual(new[] { "WIN", "N1" }, display.BeforeTest.Select(requirement => requirement.OutputId).ToArray());
+            CollectionAssert.AreEqual(new[] { "N1", "WIN" }, display.AfterTest.Select(requirement => requirement.OutputId).ToArray());
+            Assert.AreEqual(0, display.AfterTest[0].State);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldGiveEmptyTestFields_WhenTheFileLeavesThemOut()
+        {
+            // Arrange
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(), LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert
+            var display = device.FindDisplay(1);
+            Assert.IsEmpty(display.TestValues);
+            Assert.IsEmpty(display.BeforeTest);
+            Assert.IsEmpty(display.AfterTest);
+            Assert.AreEqual(string.Empty, display.StartValue);
+        }
+
+        [TestMethod]
+        [DataRow("BeforeTest")]
+        [DataRow("AfterTest")]
+        public void Parse_ShouldNameTheDisplayAndTheOutput_WhenAListPointsAtAnUnknownOutput(string listName)
+        {
+            // Arrange
+            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"" + listName + "\":[{\"Output\":\"NO SUCH\",\"State\":1}]}]";
+
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "LCD FIVE");
+            StringAssert.Contains(exception.Message, "NO SUCH");
+            StringAssert.Contains(exception.Message, listName);
+        }
+
+        [TestMethod]
+        [DataRow("TestValues", "[\"abc\"]")]
+        [DataRow("StartValue", "\"abc\"")]
+        public void Parse_ShouldNameTheDisplayAndTheValue_WhenTheWindowCannotShowIt(string field, string json)
+        {
+            // Arrange
+            string displays = "[{\"Index\":3,\"Id\":\"LCD THREE\",\"Label\":\"THREE\",\"" + field + "\":" + json + "}]";
+
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "LCD THREE");
+        }
+
+        [TestMethod]
+        public void Parse_ShouldRefuseAStateOtherThanZeroOrOne_WhenAListEntryHasOne()
+        {
+            // Arrange
+            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"BeforeTest\":[{\"Output\":\"N1\",\"State\":2}]}]";
+
+            // Act
+            // Assert
+            ParseExpectingFailure(DescriptionJson(displays: displays));
+        }
+
+        [TestMethod]
+        public void Parse_ShouldIgnoreAComment_WhenTheFileCarriesOne()
+        {
+            // Arrange
+            string json = DescriptionJson().Replace("{\"Model\"", "{\"$comment\":\"How to maintain this file\",\"Model\"");
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
+
+            // Assert
+            Assert.AreEqual("TEST1", device.Model);
+        }
+
+        [TestMethod]
+        public void ShippedEl_ShouldListWhatEachWindowNeeds_WhenTheSpeedAndVerticalSpeedWindowsAreRead()
+        {
+            // Arrange
+            var el = TestDevices.Mcp737el();
+
+            // Act
+            var speed = el.FindDisplayById("LCD SPEED");
+            var verticalSpeed = el.FindDisplayById("LCD VERTICAL SPEED");
+            var heading = el.FindDisplayById("LCD HEADING");
+
+            // Assert: the V/S window and its LED go on in this order and off again in the reverse order.
+            CollectionAssert.AreEqual(new[] { "SPEED WINDOW" }, speed.BeforeTest.Select(requirement => requirement.OutputId).ToArray());
+            Assert.IsEmpty(speed.AfterTest);
+            CollectionAssert.AreEqual(new[] { "V/S WINDOW", "V/S" }, verticalSpeed.BeforeTest.Select(requirement => requirement.OutputId).ToArray());
+            CollectionAssert.AreEqual(new[] { "V/S", "V/S WINDOW" }, verticalSpeed.AfterTest.Select(requirement => requirement.OutputId).ToArray());
+            Assert.IsTrue(verticalSpeed.AfterTest.All(requirement => requirement.State == 0));
+            Assert.AreEqual("1800", verticalSpeed.StartValue);
+            Assert.IsEmpty(heading.BeforeTest);
+            Assert.IsEmpty(heading.AfterTest);
+        }
+
+        [TestMethod]
+        [DataRow("mcp737el.cpflight.json")]
+        [DataRow("mcp737ng.cpflight.json")]
+        [DataRow("mcp737pro.cpflight.json")]
+        public void ShippedFiles_ShouldGiveEveryWindowTwoTestValues_WhenTheFolderIsRead(string fileName)
+        {
+            // Arrange
+            var device = CpFlightDeviceDescriptionLoader.Parse(
+                File.ReadAllText(Path.Combine(TestDevices.DeviceFolder, fileName)), LoadShippedSchema(), fileName);
+
+            // Act
+            // Assert
+            Assert.HasCount(6, device.Displays);
+            foreach (var display in device.Displays)
+            {
+                Assert.HasCount(2, display.TestValues, display.DisplayId);
+            }
+        }
+
+        #endregion
+
         #region Shipped device files
 
         [TestMethod]

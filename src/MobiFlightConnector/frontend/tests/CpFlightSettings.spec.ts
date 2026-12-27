@@ -502,4 +502,611 @@ test.describe("CPFlight panels dialog", () => {
       )
     })
   })
+
+  test("CPFlight panels - Reset panel sends the reset command for that panel", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandResetCpFlightPanel")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: { ...emptySettings, Endpoints: [elPanel] },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+
+    await dialog.getByRole("button", { name: "Reset panel MCP737EL 1" }).click()
+
+    await expect(dialog.getByText(/Reset sent/)).toBeVisible()
+    const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+    const resets = commands.filter((c) => c.key === "CommandResetCpFlightPanel")
+    expect(resets).toHaveLength(1)
+    expect(resets[0]).toMatchObject({
+      payload: { Model: "MCP737EL", Name: "1" },
+    })
+  })
+
+  test("CPFlight panels - Output test lights one LED at a time, notes each answer and ends the test", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandSetCpFlightTestOutput")
+    await mobiFlightPage.trackCommand("CommandEndCpFlightOutputTest")
+    await mobiFlightPage.trackCommand("CommandAddCpFlightCaptureMark")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [{ ...elPanel, CaptureTraffic: true }],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightChecklistUpdate",
+      payload: {
+        Model: "MCP737EL",
+        Steps: [],
+        OutputSteps: [
+          { Kind: "Led", Label: "N1" },
+          { Kind: "Led", Label: "SPEED" },
+        ],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightCaptureUpdate",
+      payload: {
+        Captures: [
+          {
+            Model: "MCP737EL",
+            Name: "1",
+            IsActive: true,
+            FileName: "cpflight-capture_MCP737EL-1_20261227_120000.log",
+          },
+        ],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const outputTest = dialog.getByTestId("cpflight-capture-output-test")
+    const setCommands = async () =>
+      ((await mobiFlightPage.getTrackedCommands()) ?? [])
+        .filter((c) => c.key === "CommandSetCpFlightTestOutput")
+        .map(
+          (c) => (c as { payload: { OutputId: string; On: boolean } }).payload,
+        )
+
+    await test.step("Nothing is switched until the owner starts the test", async () => {
+      await expect(
+        outputTest.getByText(/switches the panel's LEDs/),
+      ).toBeVisible()
+      expect(await setCommands()).toHaveLength(0)
+    })
+
+    await test.step("Start switches the first LED on", async () => {
+      await outputTest
+        .getByRole("button", { name: "Start output test for MCP737EL 1" })
+        .click()
+      await expect(outputTest.getByText("LED 1 of 2")).toBeVisible()
+      await expect(outputTest.getByText(/N1 is switched on now/)).toBeVisible()
+      expect(await setCommands()).toMatchObject([{ OutputId: "N1", On: true }])
+    })
+
+    await test.step("An answer writes a note, switches that LED off and the next one on", async () => {
+      await outputTest
+        .getByRole("button", { name: "MCP737EL 1: LED is lit" })
+        .click()
+      await expect(outputTest.getByText("LED 2 of 2")).toBeVisible()
+      expect(await setCommands()).toMatchObject([
+        { OutputId: "N1", On: true },
+        { OutputId: "N1", On: false },
+        { OutputId: "SPEED", On: true },
+      ])
+    })
+
+    await test.step("The last answer ends the test", async () => {
+      await outputTest
+        .getByRole("button", { name: "MCP737EL 1: LED is not lit" })
+        .click()
+      await expect(outputTest.getByText(/Output test finished/)).toBeVisible()
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      expect(commands.map((c) => c.key)).toContain(
+        "CommandEndCpFlightOutputTest",
+      )
+      const notes = commands
+        .filter((c) => c.key === "CommandAddCpFlightCaptureMark")
+        .map((c) => (c as { payload: { Text: string } }).payload.Text)
+      expect(notes).toEqual([
+        "STEP out 1/2 N1: lit",
+        "STEP out 2/2 SPEED: not lit",
+      ])
+    })
+
+    await test.step("A refusal stops the test and says why", async () => {
+      await outputTest
+        .getByRole("button", { name: "Start output test for MCP737EL 1" })
+        .click()
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightOutputTestResult",
+        payload: {
+          Model: "MCP737EL",
+          Name: "1",
+          OutputId: "N1",
+          Result: "ConfigRunning",
+        },
+      })
+      await expect(
+        outputTest.getByText(/not possible while a config/),
+      ).toBeVisible()
+      await expect(outputTest.getByText("LED 1 of 2")).toBeHidden()
+    })
+  })
+
+  test("CPFlight panels - Output test shows a value in a window and asks about it", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandSetCpFlightTestOutput")
+    await mobiFlightPage.trackCommand("CommandEndCpFlightOutputTest")
+    await mobiFlightPage.trackCommand("CommandAddCpFlightCaptureMark")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [{ ...elPanel, CaptureTraffic: true }],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightChecklistUpdate",
+      payload: {
+        Model: "MCP737EL",
+        Steps: [],
+        OutputSteps: [{ Kind: "Led", Label: "N1" }],
+        DisplaySteps: [
+          {
+            DisplayId: "LCD HEADING",
+            Label: "HEADING",
+            Value: "188",
+            Prerequisites: [],
+          },
+          {
+            DisplayId: "LCD HEADING",
+            Label: "HEADING",
+            Value: "359",
+            Prerequisites: ["SPEED WINDOW"],
+          },
+        ],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightCaptureUpdate",
+      payload: {
+        Captures: [
+          {
+            Model: "MCP737EL",
+            Name: "1",
+            IsActive: true,
+            FileName: "cpflight-capture_MCP737EL-1_20261227_120000.log",
+          },
+        ],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const outputTest = dialog.getByTestId("cpflight-capture-output-test")
+    const setCommands = async () =>
+      ((await mobiFlightPage.getTrackedCommands()) ?? [])
+        .filter((c) => c.key === "CommandSetCpFlightTestOutput")
+        .map(
+          (c) =>
+            (
+              c as {
+                payload: { OutputId: string; On: boolean; Value?: string }
+              }
+            ).payload,
+        )
+
+    await test.step("The LED comes first, then the window values", async () => {
+      await outputTest
+        .getByRole("button", { name: "Start output test for MCP737EL 1" })
+        .click()
+      await expect(outputTest.getByText("LED 1 of 3")).toBeVisible()
+      await outputTest
+        .getByRole("button", { name: "MCP737EL 1: LED is lit" })
+        .click()
+      await expect(outputTest.getByText("LED 2 of 3")).toBeVisible()
+      await expect(
+        outputTest.getByText(/HEADING window should show 188/),
+      ).toBeVisible()
+    })
+
+    await test.step("A window value is sent with its display id and value", async () => {
+      const sent = await setCommands()
+      expect(sent.at(-1)).toMatchObject({
+        OutputId: "LCD HEADING",
+        On: true,
+        Value: "188",
+      })
+    })
+
+    await test.step("A window is answered with Yes or No, not Lit", async () => {
+      await expect(
+        outputTest.getByRole("button", { name: "MCP737EL 1: LED is lit" }),
+      ).toBeHidden()
+      await outputTest
+        .getByRole("button", { name: "MCP737EL 1: window shows it" })
+        .click()
+      await expect(
+        outputTest.getByText(/HEADING window should show 359/),
+      ).toBeVisible()
+      await expect(
+        outputTest.getByText(/SPEED WINDOW is switched on first/),
+      ).toBeVisible()
+    })
+
+    await test.step("No asks what the window showed and writes it in the note", async () => {
+      await outputTest
+        .getByRole("button", { name: "MCP737EL 1: window does not show it" })
+        .click()
+      await outputTest
+        .getByRole("textbox", { name: /What did the window show/ })
+        .fill("showed 358")
+      await outputTest
+        .getByRole("button", { name: "MCP737EL 1: save the note and continue" })
+        .click()
+      await expect(outputTest.getByText(/Output test finished/)).toBeVisible()
+
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      const notes = commands
+        .filter((c) => c.key === "CommandAddCpFlightCaptureMark")
+        .map((c) => (c as { payload: { Text: string } }).payload.Text)
+      expect(notes).toEqual([
+        "STEP out 1/3 N1: lit",
+        "STEP out 2/3 HEADING 188: yes",
+        "STEP out 3/3 HEADING 359: no - showed 358",
+      ])
+      // No command turns a window "off": the windows keep their last test value
+      const windowCommands = (await setCommands()).filter(
+        (c) => c.Value !== undefined,
+      )
+      expect(windowCommands.every((c) => c.On)).toBe(true)
+      expect(commands.map((c) => c.key)).toContain(
+        "CommandEndCpFlightOutputTest",
+      )
+    })
+  })
+
+  test("CPFlight panels - Window switches turn a window output on or off for an input test", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandSetCpFlightTestOutput")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [{ ...elPanel, CaptureTraffic: true }],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightChecklistUpdate",
+      payload: {
+        Model: "MCP737EL",
+        Steps: [],
+        OutputSteps: [{ Kind: "Led", Label: "N1" }],
+        DisplaySteps: [],
+        WindowOutputs: ["V/S WINDOW", "V/S"],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightCaptureUpdate",
+      payload: {
+        Captures: [
+          {
+            Model: "MCP737EL",
+            Name: "1",
+            IsActive: true,
+            FileName: "cpflight-capture_MCP737EL-1_20261227_120000.log",
+          },
+        ],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const windows = dialog.getByTestId("cpflight-capture-windows")
+    const setCommands = async () =>
+      ((await mobiFlightPage.getTrackedCommands()) ?? [])
+        .filter((c) => c.key === "CommandSetCpFlightTestOutput")
+        .map(
+          (c) =>
+            (
+              c as {
+                payload: {
+                  OutputId: string
+                  On: boolean
+                  Value?: string
+                  LeaveAsIs?: boolean
+                }
+              }
+            ).payload,
+        )
+
+    await test.step("Every output the device file names is offered once", async () => {
+      await expect(windows).toBeVisible()
+      await expect(
+        windows.getByRole("button", { name: "V/S WINDOW on for MCP737EL 1" }),
+      ).toHaveCount(1)
+      await expect(
+        windows.getByRole("button", { name: "V/S on for MCP737EL 1" }),
+      ).toHaveCount(1)
+    })
+
+    await test.step("On and Off send the output without a value and leave it as it is", async () => {
+      await windows
+        .getByRole("button", { name: "V/S WINDOW on for MCP737EL 1" })
+        .click()
+      await windows
+        .getByRole("button", { name: "V/S off for MCP737EL 1" })
+        .click()
+      await expect.poll(async () => (await setCommands()).length).toBe(2)
+      const commands = await setCommands()
+      expect(commands[0]).toMatchObject({
+        OutputId: "V/S WINDOW",
+        On: true,
+        LeaveAsIs: true,
+      })
+      expect(commands[1]).toMatchObject({
+        OutputId: "V/S",
+        On: false,
+        LeaveAsIs: true,
+      })
+      expect(commands.every((c) => c.Value === undefined)).toBe(true)
+    })
+
+    await test.step("A refusal is shown next to the switches", async () => {
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightOutputTestResult",
+        payload: {
+          Model: "MCP737EL",
+          Name: "1",
+          OutputId: "V/S WINDOW",
+          Result: "ConfigRunning",
+        },
+      })
+      await expect(windows.getByRole("alert")).toContainText(
+        "not possible while a config",
+      )
+    })
+  })
+
+  test("CPFlight panels - A knob step switches its window on by itself and clears it afterwards", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandPrepareCpFlightWindow")
+    await mobiFlightPage.trackCommand("CommandAddCpFlightCaptureMark")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [{ ...elPanel, CaptureTraffic: true }],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightChecklistUpdate",
+      payload: {
+        Model: "MCP737EL",
+        Steps: [
+          { Kind: "Button", Label: "HDG SEL" },
+          {
+            Kind: "Knob",
+            Label: "VERTICAL SPEED",
+            DisplayId: "LCD VERTICAL SPEED",
+            BeforeTest: ["V/S WINDOW", "V/S"],
+            StartValue: "1800",
+          },
+          { Kind: "Knob", Label: "HEADING", DisplayId: "LCD HEADING" },
+        ],
+        OutputSteps: [],
+        DisplaySteps: [],
+        WindowOutputs: ["V/S WINDOW", "V/S"],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightCaptureUpdate",
+      payload: {
+        Captures: [
+          {
+            Model: "MCP737EL",
+            Name: "1",
+            IsActive: true,
+            FileName: "cpflight-capture_MCP737EL-1_20261227_120000.log",
+          },
+        ],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const checklist = dialog.getByTestId("cpflight-capture-checklist")
+    const prepareCommands = async () =>
+      ((await mobiFlightPage.getTrackedCommands()) ?? [])
+        .filter((c) => c.key === "CommandPrepareCpFlightWindow")
+        .map(
+          (c) =>
+            (c as { payload: { DisplayId: string; Prepare: boolean } }).payload,
+        )
+    const done = checklist.getByRole("button", {
+      name: "Step done for MCP737EL 1",
+    })
+
+    await test.step("A button step prepares nothing", async () => {
+      await done.click()
+      await expect(checklist.getByText("Step 2 of 3")).toBeVisible()
+    })
+
+    await test.step("The V/S knob step is prepared when it comes up, and says so", async () => {
+      await expect.poll(async () => (await prepareCommands()).length).toBe(1)
+      expect((await prepareCommands())[0]).toEqual({
+        DisplayId: "LCD VERTICAL SPEED",
+        Prepare: true,
+        Model: "MCP737EL",
+        Name: "1",
+      })
+      await expect(
+        checklist.getByTestId("cpflight-capture-prepared"),
+      ).toContainText("V/S WINDOW, V/S")
+      await expect(
+        checklist.getByTestId("cpflight-capture-prepared"),
+      ).toContainText("1800")
+    })
+
+    await test.step("Done clears the window; a window without preparation sends nothing", async () => {
+      await done.click()
+      await expect(checklist.getByText("Step 3 of 3")).toBeVisible()
+      await expect.poll(async () => (await prepareCommands()).length).toBe(2)
+      expect((await prepareCommands())[1]).toMatchObject({
+        DisplayId: "LCD VERTICAL SPEED",
+        Prepare: false,
+      })
+      await expect(
+        checklist.getByTestId("cpflight-capture-prepared"),
+      ).toHaveCount(0)
+    })
+
+    await test.step("Previous prepares the V/S window again", async () => {
+      await checklist
+        .getByRole("button", { name: "Previous step for MCP737EL 1" })
+        .click()
+      await expect.poll(async () => (await prepareCommands()).length).toBe(3)
+      expect((await prepareCommands())[2]).toMatchObject({
+        DisplayId: "LCD VERTICAL SPEED",
+        Prepare: true,
+      })
+    })
+  })
+
+  test("CPFlight panels - Walks through the guided checklist and writes a note per step", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandRequestCpFlightChecklist")
+    await mobiFlightPage.trackCommand("CommandAddCpFlightCaptureMark")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [{ ...elPanel, CaptureTraffic: true }],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const checklist = dialog.getByTestId("cpflight-capture-checklist")
+    const done = dialog.getByRole("button", {
+      name: "Step done for MCP737EL 1",
+    })
+    const skip = dialog.getByRole("button", {
+      name: "Skip step for MCP737EL 1",
+    })
+
+    await test.step("Ask once for the checklist of the capturing model", async () => {
+      await expect(checklist).toBeHidden()
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      const requests = commands.filter(
+        (c) => c.key === "CommandRequestCpFlightChecklist",
+      )
+      expect(requests).toHaveLength(1)
+      expect(requests[0]).toMatchObject({ payload: { Model: "MCP737EL" } })
+    })
+
+    await test.step("Show the first step once the checklist and the recording arrive", async () => {
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightChecklistUpdate",
+        payload: {
+          Model: "MCP737EL",
+          Steps: [
+            { Kind: "Button", Label: "N1" },
+            { Kind: "Switch", Label: "FD F/O" },
+            { Kind: "Knob", Label: "HEADING" },
+          ],
+        },
+      })
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightCaptureUpdate",
+        payload: {
+          Captures: [
+            {
+              Model: "MCP737EL",
+              Name: "1",
+              IsActive: true,
+              FileName: "cpflight-capture_MCP737EL-1_20261227_120000.log",
+            },
+          ],
+        },
+      })
+      await expect(checklist.getByText("Step 1 of 3")).toBeVisible()
+      await expect(
+        checklist.getByText("Press and release N1, then wait one second."),
+      ).toBeVisible()
+      await expect(
+        dialog.getByRole("button", { name: "Previous step for MCP737EL 1" }),
+      ).toBeDisabled()
+    })
+
+    await test.step("Done writes a note and moves to the next step", async () => {
+      await done.click()
+      await expect(checklist.getByText("Step 2 of 3")).toBeVisible()
+      await expect(
+        checklist.getByText(/Flip FD F\/O to its other position/),
+      ).toBeVisible()
+    })
+
+    await test.step("Skip writes a note and moves on, and Previous goes back", async () => {
+      await skip.click()
+      await expect(checklist.getByText("Step 3 of 3")).toBeVisible()
+      await expect(
+        checklist.getByText(/Turn the knob of the HEADING window/),
+      ).toBeVisible()
+      await dialog
+        .getByRole("button", { name: "Previous step for MCP737EL 1" })
+        .click()
+      await expect(checklist.getByText("Step 2 of 3")).toBeVisible()
+    })
+
+    await test.step("Finish the list", async () => {
+      await skip.click()
+      await done.click()
+      await expect(checklist.getByText(/All steps are done/)).toBeVisible()
+      await expect(done).toBeDisabled()
+    })
+
+    await test.step("The notes name the step, the control and the outcome", async () => {
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      const texts = commands
+        .filter((c) => c.key === "CommandAddCpFlightCaptureMark")
+        .map((c) => (c as { payload: { Text: string } }).payload.Text)
+      expect(texts).toEqual([
+        "STEP 1/3 Button N1: done",
+        "STEP 2/3 Switch FD F/O: skipped",
+        // Previous went back to step 2, which was skipped again
+        "STEP 2/3 Switch FD F/O: skipped",
+        "STEP 3/3 Knob HEADING: done",
+      ])
+    })
+  })
 })

@@ -634,6 +634,483 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
         }
 
         [TestMethod]
+        public void Handle_ShouldPublishTheChecklistOfTheModel_WhenItIsRequested()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var device = new CpFlightDeviceDescription(
+                "MCP737EL", "MCP737EL panel",
+                [
+                    new CpFlightKeyInfo(21, "N1", CpFlightKeyKind.Momentary),
+                    new CpFlightKeyInfo(17, "FD F/O ON", CpFlightKeyKind.SwitchOn),
+                    new CpFlightKeyInfo(18, "FD F/O OFF", CpFlightKeyKind.SwitchOff),
+                ],
+                [],
+                [new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING")]);
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add,
+                findDevice: model => model == "MCP737EL" ? device : null);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = "MCP737EL" });
+
+            // Assert: kind names are what the dialog words its instruction from.
+            Assert.HasCount(1, published);
+            Assert.AreEqual("MCP737EL", published[0].Model);
+            CollectionAssert.AreEqual(
+                new[] { "Button N1", "Switch FD F/O", "Knob HEADING" },
+                published[0].Steps.Select(step => $"{step.Kind} {step.Label}").ToArray());
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPublishAnEmptyChecklist_WhenTheModelHasNoDeviceFile()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => null);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = "HOMEMADE" });
+
+            // Assert: the dialog then offers only the free note box.
+            Assert.HasCount(1, published);
+            Assert.AreEqual("HOMEMADE", published[0].Model);
+            Assert.IsEmpty(published[0].Steps);
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("")]
+        [DataRow("  ")]
+        public void Handle_ShouldPublishNothing_WhenTheChecklistModelIsMissing(string model)
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: m => null);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = model });
+
+            // Assert
+            Assert.IsEmpty(published);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenTheChecklistCannotBeBuilt()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var failingHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add,
+                findDevice: model => throw new InvalidOperationException("catalogue bug"));
+
+            // Act
+            failingHandler.Handle(new CommandRequestCpFlightChecklist { Model = "MCP737EL" });
+
+            // Assert
+            Assert.IsEmpty(published);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldListThePlainLedsAsOutputSteps_WhenTheChecklistIsRequested()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var device = new CpFlightDeviceDescription(
+                "MCP737EL", "MCP737EL panel",
+                [],
+                [
+                    new CpFlightOutputInfo("N1", 21, CpFlightOutputKind.Led),
+                    new CpFlightOutputInfo("BATTERY", 95, CpFlightOutputKind.Battery),
+                    new CpFlightOutputInfo("SPEED", 22, CpFlightOutputKind.Led),
+                ],
+                []);
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = "MCP737EL" });
+
+            // Assert
+            Assert.HasCount(1, published);
+            CollectionAssert.AreEqual(
+                new[] { "Led N1", "Led SPEED" },
+                published[0].OutputSteps.Select(step => $"{step.Kind} {step.Label}").ToArray());
+        }
+
+        [TestMethod]
+        public void Handle_ShouldListTheWindowTestValuesAsDisplaySteps_WhenTheChecklistIsRequested()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var device = new CpFlightDeviceDescription(
+                "MCP737EL", "MCP737EL panel",
+                [],
+                [],
+                [
+                    new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING", testValues: ["188", "359"]),
+                    new CpFlightDisplayInfo(9, "LCD UNKNOWN", "UNKNOWN", testValues: ["188", "359"]),
+                ]);
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = "MCP737EL" });
+
+            // Assert: two values for the window the test knows, none for the one it has no rule for.
+            Assert.HasCount(1, published);
+            CollectionAssert.AreEqual(
+                new[] { "LCD HEADING|HEADING|188", "LCD HEADING|HEADING|359" },
+                published[0].DisplaySteps.Select(step => $"{step.DisplayId}|{step.Label}|{step.Value}").ToArray());
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNameTheOutputsAWindowSetsFirst_WhenTheChecklistIsRequested()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var device = new CpFlightDeviceDescription(
+                "MCP737EL", "MCP737EL panel",
+                [],
+                [new CpFlightOutputInfo("V/S WINDOW", 5, CpFlightOutputKind.DisplayWindow)],
+                [new CpFlightDisplayInfo(5, "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
+                    beforeTest: [new CpFlightOutputRequirement("V/S WINDOW", 1)], testValues: ["1800", "-5800"], startValue: "1800")]);
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = "MCP737EL" });
+
+            // Assert
+            Assert.HasCount(2, published[0].DisplaySteps);
+            Assert.IsTrue(published[0].DisplaySteps.All(step => step.Prerequisites.SequenceEqual(new[] { "V/S WINDOW" })));
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPassTheWindowValueOn_WhenAWindowTestValueIsRequested()
+        {
+            // Arrange
+            var requests = new List<string>();
+            var testHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                setTestOutput: (model, name, outputId, on, value, leaveAsIs) =>
+                {
+                    requests.Add($"{outputId}|{value}");
+                    return CpFlightTestOutputResult.Ok;
+                },
+                isConfigRunning: () => false,
+                publishTestResult: _ => { });
+
+            // Act
+            testHandler.Handle(new CommandSetCpFlightTestOutput
+            {
+                Model = "MCP737EL", Name = "1", OutputId = "LCD HEADING", On = true, Value = "188",
+            });
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "LCD HEADING|188" }, requests);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldResetThePanelWithThatModelAndName_WhenResetIsRequested()
+        {
+            // Arrange
+            var resets = new List<string>();
+            var resetHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                resetPanel: (model, name) => { resets.Add($"{model}|{name}"); return true; });
+
+            // Act
+            resetHandler.Handle(new CommandResetCpFlightPanel { Model = "MCP737EL", Name = "1" });
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "MCP737EL|1" }, resets);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldResetWhileAConfigIsRunning_WhenResetIsRequested()
+        {
+            // Arrange: reset is the way out of odd panel behaviour, so a running config does not block it.
+            var resets = new List<string>();
+            var resetHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                resetPanel: (model, name) => { resets.Add(name); return true; },
+                isConfigRunning: () => true);
+
+            // Act
+            resetHandler.Handle(new CommandResetCpFlightPanel { Model = "MCP737EL", Name = "1" });
+
+            // Assert
+            Assert.HasCount(1, resets);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenTheResetFails()
+        {
+            // Arrange
+            var failingHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                resetPanel: (model, name) => throw new InvalidOperationException("port gone"));
+
+            // Act
+            failingHandler.Handle(new CommandResetCpFlightPanel { Model = "MCP737EL", Name = "1" });
+
+            // Assert: reaching this line without an exception is the check.
+            Assert.IsNotNull(failingHandler);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldSwitchTheOutputAndAnswerOk_WhenNoConfigIsRunning()
+        {
+            // Arrange
+            var switched = new List<string>();
+            var answers = new List<CpFlightOutputTestResult>();
+            var testHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                setTestOutput: (model, name, outputId, on, value, leaveAsIs) =>
+                {
+                    switched.Add($"{model}|{name}|{outputId}|{on}");
+                    return CpFlightTestOutputResult.Ok;
+                },
+                isConfigRunning: () => false,
+                publishTestResult: answers.Add);
+
+            // Act
+            testHandler.Handle(new CommandSetCpFlightTestOutput { Model = "MCP737EL", Name = "1", OutputId = "N1", On = true });
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "MCP737EL|1|N1|True" }, switched);
+            Assert.HasCount(1, answers);
+            Assert.AreEqual("Ok", answers[0].Result);
+            Assert.AreEqual("N1", answers[0].OutputId);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldRefuseTheOutputTestAndSendNothing_WhenAConfigIsRunning()
+        {
+            // Arrange
+            var switched = new List<string>();
+            var answers = new List<CpFlightOutputTestResult>();
+            var testHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                setTestOutput: (model, name, outputId, on, value, leaveAsIs) => { switched.Add(outputId); return CpFlightTestOutputResult.Ok; },
+                isConfigRunning: () => true,
+                publishTestResult: answers.Add);
+
+            // Act
+            testHandler.Handle(new CommandSetCpFlightTestOutput { Model = "MCP737EL", Name = "1", OutputId = "N1", On = true });
+
+            // Assert
+            Assert.IsEmpty(switched);
+            Assert.HasCount(1, answers);
+            Assert.AreEqual("ConfigRunning", answers[0].Result);
+        }
+
+        [TestMethod]
+        [DataRow(CpFlightTestOutputResult.NoPanel, "NoPanel")]
+        [DataRow(CpFlightTestOutputResult.NotReady, "NotReady")]
+        [DataRow(CpFlightTestOutputResult.NotAllowed, "NotAllowed")]
+        public void Handle_ShouldPassOnWhyThePanelRefused_WhenTheOutputCannotBeSwitched(CpFlightTestOutputResult panelAnswer, string expected)
+        {
+            // Arrange
+            var answers = new List<CpFlightOutputTestResult>();
+            var testHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                setTestOutput: (model, name, outputId, on, value, leaveAsIs) => panelAnswer,
+                isConfigRunning: () => false,
+                publishTestResult: answers.Add);
+
+            // Act
+            testHandler.Handle(new CommandSetCpFlightTestOutput { Model = "MCP737EL", Name = "1", OutputId = "BATTERY", On = true });
+
+            // Assert
+            Assert.HasCount(1, answers);
+            Assert.AreEqual(expected, answers[0].Result);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldAnswerNotReadyAndNotThrow_WhenSwitchingTheOutputFails()
+        {
+            // Arrange
+            var answers = new List<CpFlightOutputTestResult>();
+            var testHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                setTestOutput: (model, name, outputId, on, value, leaveAsIs) => throw new InvalidOperationException("port gone"),
+                isConfigRunning: () => false,
+                publishTestResult: answers.Add);
+
+            // Act
+            testHandler.Handle(new CommandSetCpFlightTestOutput { Model = "MCP737EL", Name = "1", OutputId = "N1", On = true });
+
+            // Assert
+            Assert.HasCount(1, answers);
+            Assert.AreEqual("NotReady", answers[0].Result);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPassLeaveAsIsOn_WhenAWindowSwitchIsRequested()
+        {
+            // Arrange
+            var requests = new List<string>();
+            var testHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                setTestOutput: (model, name, outputId, on, value, leaveAsIs) =>
+                {
+                    requests.Add($"{outputId}|{on}|{leaveAsIs}");
+                    return CpFlightTestOutputResult.Ok;
+                },
+                isConfigRunning: () => false,
+                publishTestResult: _ => { });
+
+            // Act
+            testHandler.Handle(new CommandSetCpFlightTestOutput
+            {
+                Model = "MCP737EL", Name = "1", OutputId = "V/S WINDOW", On = true, LeaveAsIs = true,
+            });
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "V/S WINDOW|True|True" }, requests);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPrepareTheWindowOfThatPanel_WhenAKnobStepStarts()
+        {
+            // Arrange
+            var requests = new List<string>();
+            var answers = new List<CpFlightOutputTestResult>();
+            var windowHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                prepareWindow: (model, name, displayId, prepare) =>
+                {
+                    requests.Add($"{model}|{name}|{displayId}|{prepare}");
+                    return CpFlightTestOutputResult.Ok;
+                },
+                isConfigRunning: () => false,
+                publishTestResult: answers.Add);
+
+            // Act
+            windowHandler.Handle(new CommandPrepareCpFlightWindow
+            {
+                Model = "MCP737EL", Name = "1", DisplayId = "LCD VERTICAL SPEED", Prepare = true,
+            });
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "MCP737EL|1|LCD VERTICAL SPEED|True" }, requests);
+            Assert.HasCount(1, answers);
+            Assert.AreEqual("Ok", answers[0].Result);
+            Assert.AreEqual("LCD VERTICAL SPEED", answers[0].OutputId);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldRefuseToPrepareTheWindow_WhenAConfigIsRunning()
+        {
+            // Arrange
+            var requests = new List<string>();
+            var answers = new List<CpFlightOutputTestResult>();
+            var windowHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                prepareWindow: (model, name, displayId, prepare) =>
+                {
+                    requests.Add(displayId);
+                    return CpFlightTestOutputResult.Ok;
+                },
+                isConfigRunning: () => true,
+                publishTestResult: answers.Add);
+
+            // Act
+            windowHandler.Handle(new CommandPrepareCpFlightWindow { Model = "MCP737EL", Name = "1", DisplayId = "LCD VERTICAL SPEED", Prepare = true });
+
+            // Assert
+            Assert.IsEmpty(requests);
+            Assert.AreEqual("ConfigRunning", answers[0].Result);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldAnswerNotReadyAndNotThrow_WhenPreparingTheWindowFails()
+        {
+            // Arrange
+            var answers = new List<CpFlightOutputTestResult>();
+            var windowHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                prepareWindow: (model, name, displayId, prepare) => throw new InvalidOperationException("port gone"),
+                isConfigRunning: () => false,
+                publishTestResult: answers.Add);
+
+            // Act
+            windowHandler.Handle(new CommandPrepareCpFlightWindow { Model = "MCP737EL", Name = "1", DisplayId = "LCD VERTICAL SPEED", Prepare = false });
+
+            // Assert
+            Assert.AreEqual("NotReady", answers[0].Result);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldGiveEachKnobStepItsWindowAndWhatIsSwitchedOnForIt_WhenTheChecklistIsRequested()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var device = new CpFlightDeviceDescription(
+                "MCP737EL", "MCP737EL panel",
+                [],
+                [
+                    new CpFlightOutputInfo("V/S WINDOW", 5, CpFlightOutputKind.DisplayWindow),
+                    new CpFlightOutputInfo("V/S", 31, CpFlightOutputKind.Led),
+                ],
+                [
+                    new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING"),
+                    new CpFlightDisplayInfo(5, "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
+                        beforeTest: [new CpFlightOutputRequirement("V/S WINDOW", 1), new CpFlightOutputRequirement("V/S", 1)],
+                        afterTest: [new CpFlightOutputRequirement("V/S", 0), new CpFlightOutputRequirement("V/S WINDOW", 0)],
+                        startValue: "1800"),
+                ]);
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = "MCP737EL" });
+
+            // Assert: only the V/S knob step carries a window preparation; the capture card gets each switch once.
+            var knobs = published[0].Steps.Where(step => step.Kind == "Knob").ToList();
+            Assert.HasCount(2, knobs);
+            Assert.IsEmpty(knobs[0].BeforeTest);
+            Assert.AreEqual("LCD VERTICAL SPEED", knobs[1].DisplayId);
+            CollectionAssert.AreEqual(new[] { "V/S WINDOW", "V/S" }, knobs[1].BeforeTest);
+            Assert.AreEqual("1800", knobs[1].StartValue);
+            CollectionAssert.AreEqual(new[] { "V/S WINDOW", "V/S" }, published[0].WindowOutputs);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldEndTheOutputTestOfThatPanel_WhenEndIsRequested()
+        {
+            // Arrange
+            var ended = new List<string>();
+            var endHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, endOutputTest: (model, name) => ended.Add($"{model}|{name}"));
+
+            // Act
+            endHandler.Handle(new CommandEndCpFlightOutputTest { Model = "MCP737EL", Name = "1" });
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "MCP737EL|1" }, ended);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldNotThrow_WhenEndingTheOutputTestFails()
+        {
+            // Arrange
+            var failingHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                endOutputTest: (model, name) => throw new InvalidOperationException("port gone"));
+
+            // Act
+            failingHandler.Handle(new CommandEndCpFlightOutputTest { Model = "MCP737EL", Name = "1" });
+
+            // Assert: reaching this line without an exception is the check.
+            Assert.IsNotNull(failingHandler);
+        }
+
+        [TestMethod]
         public void Handle_ShouldStoreTheCaptureSwitch_WhenTheListHasCaptureOn()
         {
             // Arrange

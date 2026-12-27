@@ -1,0 +1,29 @@
+# CPFlight device files
+
+This folder holds the files that describe the CPFlight panels MobiFlight supports. They are plain JSON files, so a
+panel can be changed or added without changing the program.
+
+| File | What it is |
+|---|---|
+| `mcp737el.cpflight.json`, `mcp737ng.cpflight.json`, `mcp737pro.cpflight.json` | The **device files**: the keys, LEDs and display windows of one model, plus what the guided test needs (test values, what to switch on before a window is tested and off after it). |
+| `cpflight_mcp737el.joystick.json` and the other `*.joystick.json` files | The **joystick definitions** MobiFlight reads to offer the panel's inputs and outputs in a config. |
+| `cpflight-device.schema.json` | The rules a device file must follow. An editor such as Visual Studio uses it (through the `$schema` line) to check the file and to show what each field means. |
+| `cpflight-families.json` and `cpflight-families.schema.json` | The **family catalogue**: which models belong together and the connection defaults the dialog suggests. |
+
+## Where the instructions are
+
+The maintenance instructions are in the `docs` folder next to this file:
+
+- `docs/json-files.md`: every JSON file, field by field, and which file to change for what.
+- `docs/adding-a-device.md`: step by step, how to add or change a device.
+- `docs/mcp737el.md`, `docs/mcp737ng.md`, `docs/mcp737pro.md`: a reference page per model, generated from its device file.
+- `docs/capture.md`: the traffic capture, the guided checklist and the output test that these files drive.
+
+The same pages are in the project repository under `docs/cpflight`.
+
+## The two rules
+
+1. After you change a device file, check it loads: start MobiFlight and look in the log for a CPFlight problem line. A file
+   with a mistake is skipped, and the log names the file, the entry and the reason.
+2. The reference pages in the repository (`docs/cpflight/mcp737*.md`) are generated from the device files and a test fails
+   when a page is out of date, so a change to a device file in the repository needs its page regenerated.

@@ -108,6 +108,53 @@ export interface CpFlightCaptureStatus {
   FileName: string
 }
 
+/** One step of the guided capture checklist */
+export interface CpFlightChecklistStep {
+  /** What the control is; the dialog words the instruction from it */
+  Kind: "Button" | "Switch" | "Knob" | "Led"
+  /** The name of the control, e.g. "HDG SEL" */
+  Label: string
+  /** Knob steps: the id of the window in the device file, sent back to prepare it */
+  DisplayId?: string
+  /** Knob steps: the outputs MobiFlight switches on when the step starts, e.g. the V/S window and LED */
+  BeforeTest?: string[]
+  /** Knob steps: the value MobiFlight writes to the window when the step starts */
+  StartValue?: string
+}
+
+/** The guided capture checklist of one model; empty when the model has no device file */
+export interface CpFlightChecklistUpdate {
+  Model: string
+  Steps: CpFlightChecklistStep[]
+  /** The plain LEDs the guided output test may switch, in file order (Kind "Led", Label is the output id) */
+  OutputSteps: CpFlightChecklistStep[]
+  /** The values the output test shows in the seven-segment windows, in file order */
+  DisplaySteps: CpFlightDisplayTestStep[]
+  /** The outputs the capture card may switch on or off for an input capture, each once */
+  WindowOutputs?: string[]
+}
+
+/** One value the output test shows in one seven-segment window */
+export interface CpFlightDisplayTestStep {
+  /** The id of the display in the device file, for example "LCD HEADING" */
+  DisplayId: string
+  /** The label of the window, for example "HEADING" */
+  Label: string
+  /** The value shown, for example "188". Sent back unchanged to show it */
+  Value: string
+  /** The ids of the outputs the test sets first so the window can show the value, for example "V/S WINDOW" */
+  Prerequisites: string[]
+}
+
+/** The answer to a request to switch an output for the guided output test */
+export interface CpFlightOutputTestResult {
+  Model: string
+  Name: string
+  OutputId: string
+  /** "Ok", or why it was refused: "ConfigRunning", "NoPanel", "NotReady" or "NotAllowed" */
+  Result: string
+}
+
 /** Which CPFlight panels are capturing right now; panels that do not capture are not listed */
 export interface CpFlightCaptureUpdate {
   Captures: CpFlightCaptureStatus[]

@@ -39,6 +39,22 @@ namespace MobiFlightCpFlight.Protocol
         }
     }
 
+    /// <summary>An output of the device file with the state a display window's test needs it in (before the test) or leaves it in (after the test).</summary>
+    public sealed class CpFlightOutputRequirement
+    {
+        /// <summary>The id of the output in the same device file, for example "V/S WINDOW".</summary>
+        public string OutputId { get; }
+
+        /// <summary>The state to set: 1 for on or shown, 0 for off or blank.</summary>
+        public int State { get; }
+
+        public CpFlightOutputRequirement(string outputId, int state)
+        {
+            OutputId = outputId;
+            State = state;
+        }
+    }
+
     /// <summary>A numeric window (V01 to V06 on the MCP737EL) as MobiFlight sees it: an LcdDisplay output and an analog input.</summary>
     public sealed class CpFlightDisplayInfo
     {
@@ -53,12 +69,43 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
         public string Description { get; }
 
-        public CpFlightDisplayInfo(int displayIndex, string displayId, string label, string description = "")
+        /// <summary>
+        /// Outputs set before the window is tested or its knob is captured, in this order, for example the V/S window
+        /// output and the V/S LED, because the V/S window stays blank until one of them is on. Empty when the window
+        /// shows values on its own.
+        /// </summary>
+        public IReadOnlyList<CpFlightOutputRequirement> BeforeTest { get; }
+
+        /// <summary>
+        /// Outputs set when the window's test or knob step is over, in this order, for example the V/S LED and the V/S
+        /// window output off so the window is blank again. Empty when the window is left as the test left it.
+        /// </summary>
+        public IReadOnlyList<CpFlightOutputRequirement> AfterTest { get; }
+
+        /// <summary>
+        /// The values the guided output test shows in the window, in this order. Each one must be a value the window can
+        /// show (see <see cref="CpFlightMcp737DisplayFormatter"/>). Empty when the window is not part of the output test.
+        /// </summary>
+        public IReadOnlyList<string> TestValues { get; }
+
+        /// <summary>
+        /// The value written to the window when its knob step of the capture checklist starts, so the window shows
+        /// something to turn. Empty when nothing is written.
+        /// </summary>
+        public string StartValue { get; }
+
+        public CpFlightDisplayInfo(int displayIndex, string displayId, string label, string description = "",
+            IEnumerable<CpFlightOutputRequirement> beforeTest = null, IEnumerable<CpFlightOutputRequirement> afterTest = null,
+            IEnumerable<string> testValues = null, string startValue = null)
         {
             DisplayIndex = displayIndex;
             DisplayId = displayId;
             Label = label;
             Description = description ?? string.Empty;
+            BeforeTest = (beforeTest ?? []).ToList();
+            AfterTest = (afterTest ?? []).ToList();
+            TestValues = (testValues ?? []).ToList();
+            StartValue = startValue ?? string.Empty;
         }
     }
 

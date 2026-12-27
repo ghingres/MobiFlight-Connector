@@ -4,6 +4,9 @@ Everything that differs between CPFlight models is data, not code. Four kinds of
 `src/MobiFlightConnector/Joysticks/cpflight` (installed in the `Joysticks` folder next to the program). This page says
 what each is for and which instructions to follow when you change it.
 
+These pages ship with the program: the build copies them to `Joysticks/cpflight/docs`, next to the files they describe,
+and `Joysticks/cpflight/README.md` says where to start. The pages in the repository (`docs/cpflight`) are the one source.
+
 | File | One per | Read by | Instructions |
 |---|---|---|---|
 | `<model>.cpflight.json` (for example `mcp737el.cpflight.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
@@ -24,6 +27,28 @@ the file is wrong or when two files that belong together disagree, so run the CP
 optionally, named values at offsets. It is the one place to describe the hardware. A page for each model
 ([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md)) is generated from it, and a test
 fails when the page is out of date. Follow [adding-a-device.md](adding-a-device.md).
+
+### What a window needs for the guided test
+
+A display entry can carry four optional fields. They are data for the guided output test and the capture checklist
+(see [capture.md](capture.md)); a config does not use them.
+
+| Field | Meaning |
+|---|---|
+| `TestValues` | The values the output test shows in the window, in this order, for example `["1800", "-5800"]`. Each must be a value the window can show (the loader checks it). A window without `TestValues` is not part of the output test. |
+| `StartValue` | The value written to the window when its knob step of the checklist starts, so the window shows something to turn. |
+| `BeforeTest` | Outputs of the same file, set in this order before the window is tested or its knob is captured: `[{"Output": "V/S WINDOW", "State": 1}, {"Output": "V/S", "State": 1}]`. State 1 is on or shown, 0 is off or blank. |
+| `AfterTest` | Outputs set in this order when the window's test or knob step is over: `[{"Output": "V/S", "State": 0}, {"Output": "V/S WINDOW", "State": 0}]`. Leave it out to leave the window as the test left it. |
+
+The EL's V/S window stays blank until its window output (`V/S WINDOW`, the `X1105` command) is on; the V/S LED controls
+the same window, and the last command wins. So the V/S entry switches both on before the test and both off after it,
+which also leaves the window blank, as the firmware has it after a reset. The speed window needs its output on and has
+no `AfterTest`, because it is on by default. The panel can drop a command that follows another too closely, so every
+output of these lists is sent twice, 300 ms apart, and one list entry follows the next after that time. The loader
+reports an output a list names that the file does not declare, a value the window cannot show, and a state other than 0 or 1.
+Describe the dependency in the entry's `Description` too, because the generated page shows that text.
+
+The device file may also carry a `$comment` line (the shipped files point to the docs there); the loader ignores it.
 
 ## The MobiFlight joystick definition
 
@@ -72,4 +97,5 @@ model. See [family-catalogue.md](family-catalogue.md).
 | Support a new model | a device file, a joystick definition, a page, the catalogue entry, and the model name in the `DataRow` lists of the tests |
 | Change the address or port the dialog suggests | the catalogue |
 | Change the baud rate of a model | the catalogue |
+| Change a value the output test shows, or what a window needs switched on or off | `TestValues`, `StartValue`, `BeforeTest` and `AfterTest` of its display in the device file (no code) |
 | Make a value from a radio panel available | the `Values` section of the device file |
