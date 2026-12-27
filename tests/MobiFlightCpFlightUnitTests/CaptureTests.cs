@@ -71,7 +71,8 @@ namespace MobiFlightCpFlight.Session.Tests
             StringAssert.Contains(text, "# CPFlight capture, written by MobiFlight 1.2.3");
             StringAssert.Contains(text, "# Model: MCP737EL   Connection: serial, 38400 baud   Started: 2026-10-25 12:00:00Z");
             Assert.HasCount(1, reports);
-            StringAssert.Contains(reports[0], writer.FilePath);
+            StringAssert.Contains(reports[0], Path.GetFileName(writer.FilePath));
+            Assert.DoesNotContain(folder, reports[0]);
         }
 
         [TestMethod]
@@ -83,6 +84,70 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.AreEqual("cpflight-capture_MCP737EL_20261025_120000.log", Path.GetFileName(writer.FilePath));
+        }
+
+        /// <summary>A writer in the test folder that is opened for a panel with a name (the OpenWriter helper has none).</summary>
+        private CpFlightCaptureWriter OpenNamedWriter(string model, string connection, string panelName)
+        {
+            var writer = new CpFlightCaptureWriter(folder, clock.Read, reports.Add);
+            toDispose.Add(writer);
+            Assert.IsTrue(writer.Open(model, connection, "1.0", panelName));
+            return writer;
+        }
+
+        [TestMethod]
+        public void Open_ShouldReportOnlyTheFileName_WhenTheCaptureStarts()
+        {
+            // Arrange
+            // Act
+            var writer = OpenWriter();
+
+            // Assert: the program log must not show the folder, which can hold the user's Windows name.
+            var started = reports.Single(report => report.Contains("capture started"));
+            StringAssert.Contains(started, Path.GetFileName(writer.FilePath));
+            Assert.DoesNotContain(folder, started);
+        }
+
+        [TestMethod]
+        public void Open_ShouldPutThePanelNameInTheFileNameAndHeader_WhenANameIsGiven()
+        {
+            // Arrange
+            // Act
+            var writer = OpenNamedWriter("CDU737PRO", "TCP/IP", "CAPT");
+
+            // Assert: two CDUs on TCP/IP differ only by the name the owner gave them.
+            Assert.AreEqual("cpflight-capture_CDU737PRO-CAPT_20261025_120000.log", Path.GetFileName(writer.FilePath));
+            var text = ReadFile(writer);
+            StringAssert.Contains(text, "# Model: CDU737PRO   Connection: TCP/IP");
+            StringAssert.Contains(text, "# Panel: CDU737PRO CAPT");
+        }
+
+        [TestMethod]
+        public void Open_ShouldKeepTwoPanelsOfOneModelApart_WhenTheyStartInTheSameSecond()
+        {
+            // Arrange
+            // Act
+            var first = OpenNamedWriter("CDU737PRO", "TCP/IP", "CAPT");
+            var second = OpenNamedWriter("CDU737PRO", "TCP/IP", "FO");
+
+            // Assert: each file carries its own panel name and neither gets a "_2" suffix.
+            Assert.AreEqual("cpflight-capture_CDU737PRO-CAPT_20261025_120000.log", Path.GetFileName(first.FilePath));
+            Assert.AreEqual("cpflight-capture_CDU737PRO-FO_20261025_120000.log", Path.GetFileName(second.FilePath));
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("")]
+        [DataRow("  ")]
+        public void Open_ShouldLeaveTheNameOut_WhenNoPanelNameIsGiven(string panelName)
+        {
+            // Arrange
+            // Act
+            var writer = OpenNamedWriter("MCP737EL", "serial, 38400 baud", panelName);
+
+            // Assert
+            Assert.AreEqual("cpflight-capture_MCP737EL_20261025_120000.log", Path.GetFileName(writer.FilePath));
+            Assert.DoesNotContain("# Panel:", ReadFile(writer));
         }
 
         [TestMethod]

@@ -26,7 +26,9 @@ connects late; the question is cheap and does not list the serial ports.
 ## What is written
 
 The files are written to the `CpFlightCaptures` folder, next to MobiFlight's own `log.txt`, one file per start of
-MobiFlight, named `cpflight-capture_<model>_<date>_<time>.log` (UTC). Capturing is off unless the panel's `CaptureTraffic`
+MobiFlight, named `cpflight-capture_<model>-<panel name>_<date>_<time>.log` (UTC). The panel name is the one chosen when the panel was added
+(for example `CAPT` and `FO` for two CDUs on TCP/IP): the file holds no address, so the name is what tells two panels of
+one model apart. Name them clearly before you send captures in. Capturing is off unless the panel's `CaptureTraffic`
 setting is on, and the size of a file is limited to 20 MiB: the capture then stops with a last line that says so, and the
 panel keeps working.
 
@@ -35,6 +37,7 @@ panel keeps working.
 # Times are UTC (HH:mm:ss.fff). PANEL->HOST: bytes the panel sent. HOST->PANEL: bytes MobiFlight sent. NUL is shown as \0.
 # ...
 # Model: MCP737PRO   Connection: serial, 38400 baud   Started: 2026-12-27 12:00:00Z
+# Panel: MCP737PRO 1
 12:00:00.012 INFO Connection opened.
 12:00:00.020 HOST->PANEL 51-30-30-31-00 |Q001\0|
 12:00:00.055 PANEL->HOST 4B-43-50-46-00 |KCPF\0|

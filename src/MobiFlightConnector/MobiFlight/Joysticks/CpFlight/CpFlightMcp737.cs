@@ -137,7 +137,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 var connection = endpoint.Type == CpFlightEndpointType.Serial ? $"serial, {baudRate} baud" : "TCP/IP";
                 var version = typeof(CpFlightMcp737).Assembly.GetName().Version?.ToString() ?? "unknown version";
 
-                if (!capture.Open(endpoint.Model, connection, version)) return transport;
+                if (!capture.Open(endpoint.Model, connection, version, endpoint.Name)) return transport;
 
                 return CpFlightCapturingTransport.Wrap(transport, capture);
             }

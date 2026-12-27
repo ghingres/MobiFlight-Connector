@@ -1,5 +1,6 @@
 using System;
 using System.IO.Ports;
+using System.Threading;
 using MobiFlightCpFlight.Protocol;
 
 namespace MobiFlightCpFlight.Session
@@ -21,9 +22,62 @@ namespace MobiFlightCpFlight.Session
             this.baudRate = baudRate;
         }
 
+        /// <summary>How often <see cref="Open"/> tries a port that Windows reports as busy, the first try included.</summary>
+        public const int OpenAttempts = 3;
+
+        /// <summary>How long <see cref="Open"/> waits before it tries a busy port again.</summary>
+        public static readonly TimeSpan OpenRetryDelay = TimeSpan.FromMilliseconds(200);
+
         public bool IsOpen => port is not null && port.IsOpen;
 
-        public void Open()
+        /// <summary>
+        /// Opens the port. A port that Windows reports as busy is tried again a few times, because the previous owner
+        /// (often this program, a moment ago, when the controllers were restarted) may still be releasing it: closing a
+        /// serial port returns before Windows has let go of it. A port that stays busy (another program really holds it)
+        /// fails with the same exception as before, after <see cref="OpenAttempts"/> tries.
+        /// </summary>
+        public void Open() => OpenWithRetry(OpenOnce, OpenAttempts, OpenRetryDelay, Thread.Sleep, diagnostic);
+
+        /// <summary>
+        /// Calls <paramref name="openOnce"/> and, while it throws <see cref="UnauthorizedAccessException"/> (the
+        /// exception a busy port gives), calls it again after <paramref name="delay"/>, up to <paramref name="attempts"/>
+        /// times in all. The last exception is passed on unchanged. Any other exception is passed on at once.
+        /// </summary>
+        /// <param name="openOnce">One try to open the port.</param>
+        /// <param name="attempts">How many tries in all, the first included. Values below 1 count as 1.</param>
+        /// <param name="delay">The wait between two tries.</param>
+        /// <param name="sleep">Does the waiting. Tests pass a fake, so they need no real delay.</param>
+        /// <param name="report">Receives a note before each new try. Optional; a subscriber that throws is ignored.</param>
+        public static void OpenWithRetry(Action openOnce, int attempts, TimeSpan delay, Action<TimeSpan> sleep, Action<string> report = null)
+        {
+            ArgumentNullException.ThrowIfNull(openOnce);
+            ArgumentNullException.ThrowIfNull(sleep);
+
+            var tries = Math.Max(1, attempts);
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    openOnce();
+                    return;
+                }
+                catch (UnauthorizedAccessException) when (attempt < tries)
+                {
+                    try
+                    {
+                        report?.Invoke($"The port is busy; trying again in {delay.TotalMilliseconds:0} ms (try {attempt + 1} of {tries}).");
+                    }
+                    catch (Exception)
+                    {
+                        // A broken note must not stop the retry.
+                    }
+
+                    sleep(delay);
+                }
+            }
+        }
+
+        private void OpenOnce()
         {
             // A port left over from an unplugged device cannot be reopened.
             port?.Dispose();

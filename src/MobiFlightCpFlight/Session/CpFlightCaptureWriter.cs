@@ -94,8 +94,13 @@ namespace MobiFlightCpFlight.Session
         /// <param name="model">The panel model the owner picked, for example "MCP737PRO". Used in the file name and the header.</param>
         /// <param name="connection">How the panel is connected, for example "serial, 38400 baud" or "TCP/IP". No address.</param>
         /// <param name="appVersion">The MobiFlight version, for the header.</param>
+        /// <param name="panelName">
+        /// The name the owner gave the panel, for example "CAPT" or "FO". It is added to the file name and the header, so
+        /// two panels of one model (two CDUs on TCP/IP, say) can be told apart. The connection text never holds an address,
+        /// so the name is the only difference between them. Empty or null leaves it out.
+        /// </param>
         /// <returns>False when the file could not be created (reported); the capture is then off.</returns>
-        public bool Open(string model, string connection, string appVersion)
+        public bool Open(string model, string connection, string appVersion, string panelName = null)
         {
             lock (gate)
             {
@@ -105,7 +110,7 @@ namespace MobiFlightCpFlight.Session
                 {
                     Directory.CreateDirectory(folder);
                     var started = clock();
-                    var stream = CreateUniqueFile(model, started, out var path);
+                    var stream = CreateUniqueFile(model, panelName, started, out var path);
                     writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
                     FilePath = Path.GetFullPath(path);
 
@@ -114,8 +119,10 @@ namespace MobiFlightCpFlight.Session
                     WriteRaw("# The serial number (the text after CHIAVE) is replaced by zeroes. No host name, IP address, user name or folder is recorded.");
                     WriteRaw("# MARK lines are notes by the owner: they say what was being done with the panel at that moment.");
                     WriteRaw($"# Model: {Clean(model)}   Connection: {Clean(connection)}   Started: {started:yyyy-MM-dd HH:mm:ss}Z");
+                    if (!string.IsNullOrWhiteSpace(panelName)) WriteRaw($"# Panel: {Clean(model)} {Clean(panelName)}");
 
-                    Notify($"CPFlight capture started: {FilePath}");
+                    // Only the file name goes to the program log: the folder path can contain the user's Windows name.
+                    Notify($"CPFlight capture started: {Path.GetFileName(FilePath)}");
                     return true;
                 }
                 catch (Exception ex)
@@ -242,9 +249,10 @@ namespace MobiFlightCpFlight.Session
         private string Timestamp() => clock().ToString("HH:mm:ss.fff");
 
         // Creates the file without overwriting an earlier capture: a second file in the same second gets "_2", "_3", ...
-        private FileStream CreateUniqueFile(string model, DateTime started, out string path)
+        private FileStream CreateUniqueFile(string model, string panelName, DateTime started, out string path)
         {
-            var baseName = $"cpflight-capture_{SafeFileText(model)}_{started:yyyyMMdd_HHmmss}";
+            var panelPart = string.IsNullOrWhiteSpace(panelName) ? string.Empty : "-" + SafeFileText(panelName);
+            var baseName = $"cpflight-capture_{SafeFileText(model)}{panelPart}_{started:yyyyMMdd_HHmmss}";
 
             for (var attempt = 1; attempt <= 99; attempt++)
             {
