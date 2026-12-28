@@ -23,9 +23,6 @@ namespace MobiFlight.Joysticks.CpFlight
     /// </summary>
     internal class CpFlightMcp737 : Joystick
     {
-        /// <summary>The name of the MobiFlight joystick definition of the MCP737EL.</summary>
-        public const string DefinitionName = "CPFlight MCP737EL";
-
         /// <summary>Every MobiFlight joystick definition made for a CPFlight panel starts with this ("CPFlight MCP737PRO").</summary>
         public const string DefinitionPrefix = CpFlightJoystickInfo.InstanceNamePrefix;
 
@@ -50,7 +47,7 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly HashSet<string> warned = new();
         private bool shutdown;
 
-        public override string Name => Definition?.InstanceName ?? DefinitionName;
+        public override string Name => Definition?.InstanceName ?? DefinitionNameFor(endpoint?.Model);
 
         public override string Serial => this.endpoint.ControllerSerial;
 
@@ -294,13 +291,13 @@ namespace MobiFlight.Joysticks.CpFlight
             ICpFlightTransport transport = endpoint.Type == CpFlightEndpointType.Serial
                 ? new CpFlightSerialTransport(
                     endpoint.Port,
-                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Debug),
+                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)} ({endpoint.ConnectionText}): {text}", LogSeverity.Debug),
                     baudRate)
                 : new CpFlightTcpTransport(
                     endpoint.Host,
                     endpoint.TcpPort,
                     TimeSpan.FromSeconds(endpoint.ConnectTimeoutSeconds),
-                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText}): {text}", LogSeverity.Info));
+                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)} ({endpoint.ConnectionText}): {text}", LogSeverity.Info));
 
             return endpoint.CaptureTraffic ? WrapForCapture(definition, endpoint, transport, baudRate) : transport;
         }
@@ -313,7 +310,7 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             try
             {
-                var logName = $"{definition?.InstanceName ?? DefinitionName} ({endpoint.ConnectionText})";
+                var logName = $"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)} ({endpoint.ConnectionText})";
                 var capture = new CpFlightCaptureWriter(
                     CpFlightCaptureWriter.DefaultFolder,
                     () => DateTime.UtcNow,
@@ -329,7 +326,7 @@ namespace MobiFlight.Joysticks.CpFlight
             }
             catch (Exception ex)
             {
-                Log.Instance.log($"{definition?.InstanceName ?? DefinitionName}: the capture of {endpoint.ConnectionText} could not be set up and is off ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Warn);
+                Log.Instance.log($"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)}: the capture of {endpoint.ConnectionText} could not be set up and is off ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Warn);
                 return transport;
             }
         }

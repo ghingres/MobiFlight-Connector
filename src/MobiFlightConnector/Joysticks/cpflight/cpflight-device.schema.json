@@ -51,6 +51,16 @@
         }
       }
     },
+    "Timing": {
+      "description": "How long the program waits around the commands it sends, in milliseconds. Optional; a missing field gets its default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "KnobHoldMs": { "description": "How long a window is left alone after its knob was turned, so the config can catch up. Default: 500.", "type": "integer", "minimum": 0, "maximum": 10000 },
+        "LedVerifyMs": { "description": "How long after the last LED change the changed LEDs are sent once more. Default: 300.", "type": "integer", "minimum": 0, "maximum": 10000 },
+        "CommandSettleMs": { "description": "The time between two commands of the output test. The MCP737 drops commands that come closer together than 300 ms, so that is the minimum. Default: 300.", "type": "integer", "minimum": 300, "maximum": 10000 }
+      }
+    },
     "Keys": {
       "description": "Every key (button or switch position) the panel can report as K<id>.",
       "type": "array",

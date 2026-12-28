@@ -164,6 +164,53 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
+        #region Timing
+
+        [TestMethod]
+        [DataRow("", 500, 300, 300)]
+        [DataRow("\"Timing\":{\"KnobHoldMs\":700},", 700, 300, 300)]
+        [DataRow("\"Timing\":{\"KnobHoldMs\":0,\"LedVerifyMs\":250,\"CommandSettleMs\":400},", 0, 250, 400)]
+        public void Parse_ShouldReadTheTimings_WhenTheFileGivesSomeOrNone(string timing, int knobHoldMs, int ledVerifyMs, int commandSettleMs)
+        {
+            // Arrange
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(WithEntries(timing, DescriptionJson()), LoadShippedSchema(), "device.test.json");
+
+            // Assert
+            Assert.AreEqual(knobHoldMs, device.Timing.KnobHold.TotalMilliseconds);
+            Assert.AreEqual(ledVerifyMs, device.Timing.LedVerify.TotalMilliseconds);
+            Assert.AreEqual(commandSettleMs, device.Timing.CommandSettle.TotalMilliseconds);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenTheCommandsWouldComeTooFastForThePanel()
+        {
+            // Arrange
+            // Act
+            var exception = ParseExpectingFailure(WithEntries("\"Timing\":{\"CommandSettleMs\":299},", DescriptionJson()));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "CommandSettleMs");
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        [DataRow("MCP737PRO")]
+        public void ShippedFiles_ShouldKeepTheTimingsThatWereInCode_WhenLoaded(string model)
+        {
+            // Arrange
+            // Act
+            var timing = TestDevices.Load(model).Timing;
+
+            // Assert
+            Assert.AreEqual(500, timing.KnobHold.TotalMilliseconds);
+            Assert.AreEqual(300, timing.LedVerify.TotalMilliseconds);
+            Assert.AreEqual(300, timing.CommandSettle.TotalMilliseconds);
+        }
+
+        #endregion
+
         #region StateAfterStart and SendFirst
 
         [TestMethod]

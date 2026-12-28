@@ -17,15 +17,6 @@ namespace MobiFlight.Joysticks.CpFlight
     /// </summary>
     internal sealed class CpFlightOutputWriter
     {
-        // After a knob turn the config gets this long to catch up (knob -> input config -> variable -> display config)
-        // before the value it holds is written to the window again.
-        private static readonly TimeSpan KnobHold = TimeSpan.FromMilliseconds(500);
-
-        // The panel can miss a LED command when several arrive together, and the adapter would never know. A short
-        // while after the last LED change the LEDs that were changed are sent once more, which is harmless when
-        // the panel did get them and puts right the ones it missed.
-        private static readonly TimeSpan LedVerifyDelay = TimeSpan.FromMilliseconds(300);
-
         private readonly string name;
         private readonly string connectionText;
         private readonly CpFlightDeviceDescription device;
@@ -54,7 +45,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
         // A command of the output test or of a capture step (a test value for a window, or an output a window needs) that
         // waits its turn. The panel can drop a command sent right after another, so the commands are sent one at a time,
-        // CommandSettle apart, in the order they were queued. Every command is queued twice, so the second copy covers a
+        // Timing.CommandSettle apart, in the order they were queued. Every command is queued twice, so the second copy covers a
         // first one the panel missed (writing the same value again is harmless).
         private sealed class QueuedTestCommand
         {
@@ -76,8 +67,9 @@ namespace MobiFlight.Joysticks.CpFlight
         // When the last command went to the panel.
         private DateTime lastSentAt = DateTime.MinValue;
 
-        private static readonly TimeSpan CommandSettle = TimeSpan.FromMilliseconds(300);
-
+        // The panel can miss a LED command when several arrive together, and the adapter would never know. A short while
+        // (Timing.LedVerify) after the last LED change the LEDs that were changed are sent once more, which is harmless
+        // when the panel did get them and puts right the ones it missed.
         private readonly HashSet<string> ledsToVerify = [];
         private DateTime ledVerifyAt = DateTime.MaxValue;
 
@@ -193,11 +185,11 @@ namespace MobiFlight.Joysticks.CpFlight
         // Puts a command in the queue after the ones already there, and a copy of it one settle time after that.
         private void QueueTwice(QueuedTestCommand first)
         {
-            var settledAfterLastSend = lastSentAt + CommandSettle;
+            var settledAfterLastSend = lastSentAt + device.Timing.CommandSettle;
             var due = settledAfterLastSend > now() ? settledAfterLastSend : now();
-            if (testCommands.Count > 0 && testCommands[^1].Due + CommandSettle > due)
+            if (testCommands.Count > 0 && testCommands[^1].Due + device.Timing.CommandSettle > due)
             {
-                due = testCommands[^1].Due + CommandSettle;
+                due = testCommands[^1].Due + device.Timing.CommandSettle;
             }
 
             first.Due = due;
@@ -208,7 +200,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 DisplayIndex = first.DisplayIndex,
                 OutputId = first.OutputId,
                 OutputState = first.OutputState,
-                Due = due + CommandSettle,
+                Due = due + device.Timing.CommandSettle,
             });
             RequiresUpdate = true;
         }
@@ -262,7 +254,8 @@ namespace MobiFlight.Joysticks.CpFlight
         public void NoteKnobTurn(int displayIndex, double value)
         {
             sentDisplays.Remove(displayIndex);
-            knobHold[displayIndex] = now() + KnobHold;
+            // The config gets this long to catch up (knob -> input config -> variable -> display config).
+            knobHold[displayIndex] = now() + device.Timing.KnobHold;
             knobValue[displayIndex] = value;
             knobOwnedWindows[displayIndex] = desiredDisplays.GetValueOrDefault(displayIndex);
         }
@@ -353,7 +346,7 @@ namespace MobiFlight.Joysticks.CpFlight
             if (testCommands.Count == 0) return true;
 
             var next = testCommands[0];
-            if (now() < next.Due || now() < lastSentAt + CommandSettle) return true;
+            if (now() < next.Due || now() < lastSentAt + device.Timing.CommandSettle) return true;
             if (!Send(next.Command)) return false;
 
             testCommands.RemoveAt(0);
@@ -416,7 +409,7 @@ namespace MobiFlight.Joysticks.CpFlight
             if (device.FindOutput(id)?.VerifyAfterSend == true)
             {
                 ledsToVerify.Add(id);
-                ledVerifyAt = now() + LedVerifyDelay;
+                ledVerifyAt = now() + device.Timing.LedVerify;
             }
 
             return true;

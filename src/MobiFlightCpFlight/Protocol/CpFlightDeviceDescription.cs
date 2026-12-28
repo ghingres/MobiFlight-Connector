@@ -164,6 +164,9 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The head of the MobiFlight joystick definition of this model, or null when it is not offered as a joystick.</summary>
         public CpFlightJoystickInfo Joystick { get; }
 
+        /// <summary>How long the program waits around the commands it sends; the defaults when the file does not say. Never null.</summary>
+        public CpFlightTimingInfo Timing { get; }
+
         /// <summary>
         /// The named values the module exchanges with the host at FSUIPC style offsets (frequencies, for example).
         /// Empty for a model whose file has no "Values" section, such as the MCP737 files.
@@ -185,10 +188,12 @@ namespace MobiFlightCpFlight.Protocol
         /// <param name="values">The named values of the model; null means none.</param>
         /// <param name="inputAxes">The reported values without a window; null means none.</param>
         /// <param name="joystick">The head of the joystick definition; null means the model is not offered as a joystick.</param>
+        /// <param name="timing">The waiting times; null means the defaults.</param>
         public CpFlightDeviceDescription(string model, string label, IEnumerable<CpFlightKeyInfo> keys,
             IEnumerable<CpFlightOutputInfo> outputs, IEnumerable<CpFlightDisplayInfo> displays, string sourceName = "",
             IEnumerable<CpFlightEndpointType> connections = null, IEnumerable<CpFlightValueInfo> values = null,
-            IEnumerable<CpFlightInputAxisInfo> inputAxes = null, CpFlightJoystickInfo joystick = null)
+            IEnumerable<CpFlightInputAxisInfo> inputAxes = null, CpFlightJoystickInfo joystick = null,
+            CpFlightTimingInfo timing = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             Label = label ?? model;
@@ -200,6 +205,7 @@ namespace MobiFlightCpFlight.Protocol
             Displays = displays.ToList();
             InputAxes = (inputAxes ?? []).ToList();
             Joystick = joystick;
+            Timing = timing ?? new CpFlightTimingInfo();
             Values = (values ?? Enumerable.Empty<CpFlightValueInfo>()).ToList();
 
             keysById = Keys.ToDictionary(key => key.KeyId);

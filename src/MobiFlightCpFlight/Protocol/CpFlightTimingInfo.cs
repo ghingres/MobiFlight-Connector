@@ -1,0 +1,36 @@
+using System;
+
+namespace MobiFlightCpFlight.Protocol
+{
+    /// <summary>
+    /// The <c>Timing</c> block of a device file: how long the program waits around the commands it sends to the panel.
+    /// A file without the block, or without one of its fields, gets the default of that field.
+    /// </summary>
+    public sealed class CpFlightTimingInfo
+    {
+        /// <summary>The default of <see cref="KnobHold"/> in milliseconds.</summary>
+        public const int DefaultKnobHoldMs = 500;
+
+        /// <summary>The default of <see cref="LedVerify"/> in milliseconds.</summary>
+        public const int DefaultLedVerifyMs = 300;
+
+        /// <summary>The default of <see cref="CommandSettle"/> in milliseconds.</summary>
+        public const int DefaultCommandSettleMs = 300;
+
+        /// <summary>How long a window is left alone after its knob was turned, so the config can catch up with the turn.</summary>
+        public TimeSpan KnobHold { get; }
+
+        /// <summary>How long after the last LED change the changed LEDs are sent once more, to cover a missed command.</summary>
+        public TimeSpan LedVerify { get; }
+
+        /// <summary>The time between two commands of the output test; the panel can drop a command sent right after another.</summary>
+        public TimeSpan CommandSettle { get; }
+
+        public CpFlightTimingInfo(int knobHoldMs = DefaultKnobHoldMs, int ledVerifyMs = DefaultLedVerifyMs, int commandSettleMs = DefaultCommandSettleMs)
+        {
+            KnobHold = TimeSpan.FromMilliseconds(knobHoldMs);
+            LedVerify = TimeSpan.FromMilliseconds(ledVerifyMs);
+            CommandSettle = TimeSpan.FromMilliseconds(commandSettleMs);
+        }
+    }
+}

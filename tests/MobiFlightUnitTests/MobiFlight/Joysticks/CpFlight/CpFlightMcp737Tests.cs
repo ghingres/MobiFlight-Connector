@@ -580,6 +580,40 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Assert.AreEqual(25, receivedEvents[0].Value, 0.0001);
         }
 
+        [TestMethod]
+        [DataRow(200, 400, 1)]
+        [DataRow(1000, 400, 0)]
+        public void Display_ShouldBeHeldForTheTimeOfTheDeviceFile_WhenAKnobWasTurned(int knobHoldMs, int waitMs, int expectedWrites)
+        {
+            // Arrange
+            var device = new CpFlightDeviceDescription(deviceDescription.Model, deviceDescription.Label, deviceDescription.Keys,
+                deviceDescription.Outputs, deviceDescription.Displays, inputAxes: deviceDescription.InputAxes, timing: new CpFlightTimingInfo(knobHoldMs: knobHoldMs));
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = CpFlightMcp737Models.El, Port = "COM5" };
+            panelUnderTest = new CpFlightMcp737(joystickDefinition, endpoint, fakePort, () => currentTime, device);
+            StartUntilDumpComplete();
+            Step(500, "V03 012");
+            panelUnderTest.SetLcdDisplay("LCD HEADING", "90");
+
+            // Act
+            Step(waitMs);
+
+            // Assert
+            Assert.AreEqual(expectedWrites, fakePort.Written.Count(w => w == "V03 090"), string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
+        public void Name_ShouldFollowTheModelOfThePanel_WhenThereIsNoDefinition()
+        {
+            // Arrange
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = "MCP737NG", Port = "COM5" };
+
+            // Act
+            var panel = new CpFlightMcp737(null, endpoint, fakePort, () => currentTime, deviceDescription);
+
+            // Assert
+            Assert.AreEqual("CPFlight MCP737NG", panel.Name);
+        }
+
         /// <summary>A panel whose device file has one window (V02) on the given axis id, with the definition as it is given.</summary>
         private void UsePanelWithOneAxis(int axisId, JoystickDefinition definition)
         {
@@ -596,7 +630,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             var axis = new JoystickInput { Id = 55, Type = JoystickDeviceType.Axis, Label = "IAS/MACH" };
-            UsePanelWithOneAxis(55, new JoystickDefinition { InstanceName = CpFlightMcp737.DefinitionName, Inputs = [axis], Outputs = [] });
+            UsePanelWithOneAxis(55, new JoystickDefinition { InstanceName = CpFlightMcp737.DefinitionNameFor(CpFlightMcp737Models.El), Inputs = [axis], Outputs = [] });
             StartUntilDumpComplete();
             receivedEvents.Clear();
 
@@ -614,7 +648,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange: a joystick file written by hand may list an axis id the device file does not have.
             var axis = new JoystickInput { Id = 49, Type = JoystickDeviceType.Axis, Label = "IAS/MACH" };
-            UsePanelWithOneAxis(55, new JoystickDefinition { InstanceName = CpFlightMcp737.DefinitionName, Inputs = [axis], Outputs = [] });
+            UsePanelWithOneAxis(55, new JoystickDefinition { InstanceName = CpFlightMcp737.DefinitionNameFor(CpFlightMcp737Models.El), Inputs = [axis], Outputs = [] });
             StartUntilDumpComplete();
             receivedEvents.Clear();
 

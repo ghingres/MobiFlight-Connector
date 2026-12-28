@@ -47,6 +47,7 @@ namespace MobiFlightCpFlight.Protocol
             [JsonProperty(ItemConverterType = typeof(StringEnumConverter))]
             public List<CpFlightEndpointType> Connections { get; set; }
             public JoystickEntry Joystick { get; set; }
+            public TimingEntry Timing { get; set; } = new();
             public List<KeyEntry> Keys { get; set; } = [];
             public List<OutputEntry> Outputs { get; set; } = [];
             public List<InputAxisEntry> InputAxes { get; set; } = [];
@@ -61,6 +62,13 @@ namespace MobiFlightCpFlight.Protocol
             public string ProductId { get; set; }
             [JsonConverter(typeof(StringEnumConverter))]
             public CpFlightJoystickMode Mode { get; set; } = CpFlightJoystickMode.Use;
+        }
+
+        private sealed class TimingEntry
+        {
+            public int KnobHoldMs { get; set; } = CpFlightTimingInfo.DefaultKnobHoldMs;
+            public int LedVerifyMs { get; set; } = CpFlightTimingInfo.DefaultLedVerifyMs;
+            public int CommandSettleMs { get; set; } = CpFlightTimingInfo.DefaultCommandSettleMs;
         }
 
         private sealed class InputAxisEntry
@@ -198,6 +206,8 @@ namespace MobiFlightCpFlight.Protocol
             var joystick = file.Joystick is null ? null : new CpFlightJoystickInfo(file.Joystick.InstanceName,
                 ParseUsbId(file.Joystick.VendorId), ParseUsbId(file.Joystick.ProductId), file.Joystick.Mode);
 
+            var timing = new CpFlightTimingInfo(file.Timing.KnobHoldMs, file.Timing.LedVerifyMs, file.Timing.CommandSettleMs);
+
             List<string> problems = [];
             var values = BuildValues(file.Values, problems);
             problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values));
@@ -207,7 +217,7 @@ namespace MobiFlightCpFlight.Protocol
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
             }
 
-            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values, inputAxes, joystick);
+            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values, inputAxes, joystick, timing);
         }
 
         // Turns the "Values" entries into value objects. An entry that is neither a single offset nor a list of parts
