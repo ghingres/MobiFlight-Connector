@@ -34,6 +34,10 @@ namespace MobiFlight.Joysticks.CpFlight
             => instanceName is not null && instanceName.StartsWith(DefinitionPrefix, StringComparison.Ordinal);
 
         private readonly CpFlightEndpoint endpoint;
+        private readonly Func<DateTime> now;
+
+        // When the switch positions are sent to the simulator again, or null when they are not. Only touched with the gate held.
+        private DateTime? switchResendAt;
         // The keys, LED outputs and displays of this panel, read from the device file of its model (for example device.mcp737el.json).
         private readonly CpFlightDeviceDescription device;
 
@@ -339,6 +343,7 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             ArgumentNullException.ThrowIfNull(endpoint);
             this.endpoint = endpoint;
+            this.now = now;
             this.device = device ?? CpFlightDeviceCatalog.Find(endpoint.Model)
                 ?? throw new InvalidOperationException(
                     $"No device description for {endpoint.Model} was found. " +
@@ -393,6 +398,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 connection.EnsureStarted();
                 connection.Poll();
                 FlushOutputs();
+                ResendSwitchesWhenDue();
 
                 inputs.TakeEventsInto(toRaise);
             }
@@ -463,6 +469,53 @@ namespace MobiFlight.Joysticks.CpFlight
             {
                 inputs.QueueSwitchPresses();
             }
+        }
+
+        /// <summary>
+        /// The simulator connected or loaded an aircraft while a config runs: the position of every switch, ON and OFF, is
+        /// sent again once the aircraft had time to load (<c>SwitchResendMs</c> in the device file). Without this the
+        /// simulator never learns the positions, because they were sent when the config started, before it was there.
+        /// Another call before that moment starts the wait again. Safe to call from any thread.
+        /// </summary>
+        internal void ScheduleSwitchResend()
+        {
+            lock (gate)
+            {
+                if (shutdown) return;
+
+                switchResendAt = now() + this.device.Timing.SwitchResend;
+            }
+        }
+
+        /// <summary>Drops a resend that is still waiting, because the config stopped. Safe to call from any thread.</summary>
+        internal void CancelSwitchResend()
+        {
+            lock (gate)
+            {
+                switchResendAt = null;
+            }
+        }
+
+        /// <summary>True while the switch positions wait to be sent again.</summary>
+        internal bool IsSwitchResendPending
+        {
+            get
+            {
+                lock (gate)
+                {
+                    return switchResendAt is not null;
+                }
+            }
+        }
+
+        // Queues the switch positions when their moment has come. Call with the gate held.
+        private void ResendSwitchesWhenDue()
+        {
+            if (switchResendAt is null || now() < switchResendAt) return;
+
+            switchResendAt = null;
+            var queued = inputs.QueueSwitchPositions();
+            Log.Instance.log($"{Name}: sending {queued} switch positions again, because the simulator loaded an aircraft.", LogSeverity.Info);
         }
 
         private Action ButtonEvent(int index, MobiFlightButton.InputEvent inputEvent)

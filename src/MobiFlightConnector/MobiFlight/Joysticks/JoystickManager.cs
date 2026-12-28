@@ -86,6 +86,18 @@ namespace MobiFlight
             return true;
         }
 
+        /// <summary>
+        /// Lets every CPFlight panel send its switch positions again, shortly after the simulator connected or loaded an
+        /// aircraft. Only call it while a config runs; <see cref="Stop"/> drops what is still waiting.
+        /// </summary>
+        public void ScheduleCpFlightSwitchResend()
+        {
+            foreach (var panel in Joysticks.Values.OfType<CpFlightMcp737>())
+            {
+                panel.ScheduleSwitchResend();
+            }
+        }
+
         /// <summary>Switches one LED of a CPFlight panel for the guided output test.</summary>
         public CpFlightTestOutputResult SetCpFlightTestOutput(string model, string name, string outputId, bool on, string value = null, bool leaveAsIs = false)
             => FindCpFlightPanel(model, name)?.SetTestOutput(outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel;
@@ -290,6 +302,8 @@ namespace MobiFlight
             VirtualButtonEvents.Stop();
             foreach (var j in Joysticks.Values)
             {
+                // Not in the panel's OnStop: Joystick.Stop skips that when nothing was sent to the panel.
+                (j as CpFlightMcp737)?.CancelSwitchResend();
                 j.Stop();
             }
         }

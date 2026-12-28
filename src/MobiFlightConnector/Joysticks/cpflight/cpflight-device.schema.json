@@ -91,7 +91,8 @@
       "properties": {
         "KnobHoldMs": { "description": "How long a window is left alone after its knob was turned, so the config can catch up. Default: 500.", "type": "integer", "minimum": 0, "maximum": 10000 },
         "LedVerifyMs": { "description": "How long after the last LED change the changed LEDs are sent once more. Default: 300.", "type": "integer", "minimum": 0, "maximum": 10000 },
-        "CommandSettleMs": { "description": "The time between two commands of the output test. The MCP737 drops commands that come closer together than 300 ms, so that is the minimum. Default: 300.", "type": "integer", "minimum": 300, "maximum": 10000 }
+        "CommandSettleMs": { "description": "The time between two commands of the output test. The MCP737 drops commands that come closer together than 300 ms, so that is the minimum. Default: 300.", "type": "integer", "minimum": 300, "maximum": 10000 },
+        "SwitchResendMs": { "description": "How long after the simulator loaded an aircraft the switch positions are sent to it again. Raise it when the aircraft ignores them because it is still loading. Default: 5000.", "type": "integer", "minimum": 0, "maximum": 120000 }
       }
     },
     "Keys": {

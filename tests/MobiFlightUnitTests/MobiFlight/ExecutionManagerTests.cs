@@ -980,6 +980,54 @@ namespace MobiFlight.Tests
             _mockProSimCache.Verify(x => x.RefreshDataDefinitionsAsync(), Times.Once);
         }
 
+        /// <summary>Puts a CPFlight panel with a silent connection into the joystick manager of the execution manager.</summary>
+        private global::MobiFlight.Joysticks.CpFlight.CpFlightMcp737 AddCpFlightPanel()
+        {
+            var device = new MobiFlightCpFlight.Protocol.CpFlightDeviceDescription("TEST1", "Test panel", [], [], []);
+            var endpoint = new MobiFlightCpFlight.Session.CpFlightEndpoint { Name = "1", Model = "TEST1", Port = "COM99" };
+            var panel = new global::MobiFlight.Joysticks.CpFlight.CpFlightMcp737(
+                null, endpoint, new Mock<MobiFlightCpFlight.Session.ICpFlightTransport>().Object, () => DateTime.UtcNow, device);
+
+            var joysticksField = typeof(JoystickManager).GetField("Joysticks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var joysticks = (System.Collections.Concurrent.ConcurrentDictionary<string, Joystick>)joysticksField.GetValue(_executionManager.GetJoystickManager());
+            joysticks[panel.Serial] = panel;
+            return panel;
+        }
+
+        [TestMethod]
+        [DataRow("name", true, true, true)]
+        [DataRow("path", true, true, true)]
+        [DataRow("prosim", true, true, true)]
+        [DataRow("name", false, true, false)]
+        [DataRow("name", true, false, false)]
+        public void SimReady_ShouldScheduleTheCpFlightSwitches_OnlyWhenRunningAndRetriggerIsOn(string trigger, bool running, bool autoRetrigger, bool expected)
+        {
+            // Arrange
+            var originalAutoRetrigger = global::MobiFlight.Properties.Settings.Default.AutoRetrigger;
+            try
+            {
+                global::MobiFlight.Properties.Settings.Default.AutoRetrigger = autoRetrigger;
+                _executionManager.OnSimCacheConnected += (_, _) => { };
+                var panel = AddCpFlightPanel();
+                if (running) _executionManager.Start();
+
+                // Act
+                if (trigger == "name") _mockSimConnectCache.Raise(x => x.AircraftChanged += null, _mockSimConnectCache.Object, "737");
+                if (trigger == "path") _mockSimConnectCache.Raise(x => x.AircraftPathChanged += null, _mockSimConnectCache.Object, "737.cfg");
+                if (trigger == "prosim") _mockProSimCache.Raise(x => x.Connected += null, EventArgs.Empty);
+                var scheduled = panel.IsSwitchResendPending;
+                _executionManager.Stop();
+
+                // Assert
+                Assert.AreEqual(expected, scheduled);
+                Assert.IsFalse(panel.IsSwitchResendPending, "Stopping the config must cancel the wait.");
+            }
+            finally
+            {
+                global::MobiFlight.Properties.Settings.Default.AutoRetrigger = originalAutoRetrigger;
+            }
+        }
+
         [TestMethod]
         public void OnAircraftChanged_SimConnectCache_InvokesOnSimAircraftChanged()
         {

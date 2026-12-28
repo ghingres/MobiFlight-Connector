@@ -12,6 +12,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 
 ## Inputs
 - Buttons: momentary buttons (SPD INTV, ALT INTV, N1, SPEED, C/O, mode buttons, external TO/GA = K121) and the four switches (FD Capt, FD F/O, A/T, A/P disengage; press = ON, release = OFF).
+- Switch positions after loading: MobiFlight sends the switches that are ON when a config starts. If the simulator loads its aircraft later, the panel sends all switch positions again, ON and OFF, a few seconds after that (`SwitchResendMs` in the device file, 5 seconds). This needs MobiFlight's auto retrigger setting. Use separate ON and OFF actions for a switch, not a toggle: a toggle would flip each time the position is sent.
 - Switches and "Scan for input": MobiFlight's scan only accepts a PRESS, so it detects a switch only when you move it to ON. To configure both positions, scan once with the switch moved to ON, then set the **On Press** action for ON and the **On Release** action for OFF in the same input config. Knobs are detected on the first click.
 - Momentary buttons: the panel reports a button when it is released. MobiFlight raises a press followed by a release one update later. Presses closer than about 250 ms are lost by the panel. Hold/repeat events from MobiFlight are harmless.
 - Six analog inputs, one per knob (V01 to V06). The value is the display value sent by the panel; use `@` in the input action.

@@ -660,6 +660,68 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
+        public void ScheduleSwitchResend_ShouldRaiseEveryPositionOnce_WhenTheAircraftHadTimeToLoad()
+        {
+            // Arrange: K037, K017 are the FD switches ON; K041 and K020 are the A/P disengage and A/T switches OFF.
+            StartUntilManifest();
+            Step(1960, "K037", "K041", "K020", "K017", "V03 120");
+            Step(600);
+            receivedEvents.Clear();
+
+            // Act
+            panelUnderTest.ScheduleSwitchResend();
+            Step(4900);
+            var beforeTheDelay = receivedEvents.Count;
+            Step(200);
+            Step(6000);
+
+            // Assert
+            Assert.AreEqual(0, beforeTheDelay);
+            var positions = receivedEvents.ToDictionary(e => e.Device.Name, e => (MobiFlightButton.InputEvent)(int)e.Value);
+            Assert.HasCount(4, positions);
+            Assert.AreEqual(MobiFlightButton.InputEvent.PRESS, positions[ButtonName(37)]);
+            Assert.AreEqual(MobiFlightButton.InputEvent.PRESS, positions[ButtonName(17)]);
+            Assert.AreEqual(MobiFlightButton.InputEvent.RELEASE, positions[ButtonName(40)]);
+            Assert.AreEqual(MobiFlightButton.InputEvent.RELEASE, positions[ButtonName(19)]);
+        }
+
+        [TestMethod]
+        public void ScheduleSwitchResend_ShouldWaitAgain_WhenTheAircraftChangesDuringTheWait()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            receivedEvents.Clear();
+            panelUnderTest.ScheduleSwitchResend();
+            Step(4000);
+
+            // Act
+            panelUnderTest.ScheduleSwitchResend();
+            Step(4000);
+            var afterTheFirstDelay = receivedEvents.Count;
+            Step(1100);
+
+            // Assert
+            Assert.AreEqual(0, afterTheFirstDelay);
+            Assert.IsNotEmpty(receivedEvents);
+        }
+
+        [TestMethod]
+        public void CancelSwitchResend_ShouldRaiseNothing_WhenTheConfigStopsDuringTheWait()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            receivedEvents.Clear();
+            panelUnderTest.ScheduleSwitchResend();
+
+            // Act
+            panelUnderTest.CancelSwitchResend();
+            Step(6000);
+
+            // Assert
+            Assert.IsEmpty(receivedEvents);
+        }
+
+        [TestMethod]
         public void Retrigger_ShouldNotRaiseKnobValues_WhenKnobWasTurnedBefore()
         {
             // Arrange

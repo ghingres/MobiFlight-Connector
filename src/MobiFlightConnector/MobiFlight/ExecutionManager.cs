@@ -1169,12 +1169,25 @@ namespace MobiFlight
 
             Log.Instance.log($"Aircraft change detected: [{e}] ({sender.ToString()})", LogSeverity.Info);
             OnSimAircraftChanged?.Invoke(sender, e);
+            ResendCpFlightSwitches();
+        }
+
+        /// <summary>
+        /// The switch positions are sent when a config starts, which is often before the simulator is there. The CPFlight
+        /// panels send them again once an aircraft is loaded, when the user wants switches retriggered at all.
+        /// </summary>
+        private void ResendCpFlightSwitches()
+        {
+            if (!IsStarted() || !Properties.Settings.Default.AutoRetrigger) return;
+
+            joystickManager.ScheduleCpFlightSwitchResend();
         }
 
         private void simConnect_AircraftPathChanged(object sender, string e)
         {
             Log.Instance.log($"Aircraft path changed: [{e}]", LogSeverity.Info);
             OnSimAircraftPathChanged?.Invoke(sender, e);
+            ResendCpFlightSwitches();
         }
 
         public Dictionary<String, MobiFlightVariable> GetAvailableVariables()
@@ -1222,6 +1235,8 @@ namespace MobiFlight
             _proSimConnectionAttempts = 0;
             _proSimConnectionDisabled = false;
             this.OnSimCacheConnected(sender, e);
+            // ProSim never reports an aircraft change, so its connection is the moment to use.
+            ResendCpFlightSwitches();
             RunProSimRefreshAndPublishAsync().ContinueWith(t =>
             {
                 Log.Instance.log($"Error refreshing ProSim data definitions after connect: {t.Exception?.GetBaseException().Message}", LogSeverity.Error);

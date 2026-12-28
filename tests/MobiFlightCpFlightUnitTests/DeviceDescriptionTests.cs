@@ -220,10 +220,10 @@ namespace MobiFlightCpFlight.Protocol.Tests
         #region Timing
 
         [TestMethod]
-        [DataRow("", 500, 300, 300)]
-        [DataRow("\"Timing\":{\"KnobHoldMs\":700},", 700, 300, 300)]
-        [DataRow("\"Timing\":{\"KnobHoldMs\":0,\"LedVerifyMs\":250,\"CommandSettleMs\":400},", 0, 250, 400)]
-        public void Parse_ShouldReadTheTimings_WhenTheFileGivesSomeOrNone(string timing, int knobHoldMs, int ledVerifyMs, int commandSettleMs)
+        [DataRow("", 500, 300, 300, 5000)]
+        [DataRow("\"Timing\":{\"KnobHoldMs\":700},", 700, 300, 300, 5000)]
+        [DataRow("\"Timing\":{\"KnobHoldMs\":0,\"LedVerifyMs\":250,\"CommandSettleMs\":400,\"SwitchResendMs\":20000},", 0, 250, 400, 20000)]
+        public void Parse_ShouldReadTheTimings_WhenTheFileGivesSomeOrNone(string timing, int knobHoldMs, int ledVerifyMs, int commandSettleMs, int switchResendMs)
         {
             // Arrange
             // Act
@@ -233,6 +233,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.AreEqual(knobHoldMs, device.Timing.KnobHold.TotalMilliseconds);
             Assert.AreEqual(ledVerifyMs, device.Timing.LedVerify.TotalMilliseconds);
             Assert.AreEqual(commandSettleMs, device.Timing.CommandSettle.TotalMilliseconds);
+            Assert.AreEqual(switchResendMs, device.Timing.SwitchResend.TotalMilliseconds);
         }
 
         [TestMethod]

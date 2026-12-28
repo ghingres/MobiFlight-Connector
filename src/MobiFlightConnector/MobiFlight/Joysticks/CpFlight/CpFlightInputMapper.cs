@@ -121,6 +121,26 @@ namespace MobiFlight.Joysticks.CpFlight
             }
         }
 
+        /// <summary>
+        /// Queues the current position of every known switch: a press for ON, a release for OFF. Used once the simulator has
+        /// loaded an aircraft, whose switches may stand differently from the panel's. Knob values are not queued, for the
+        /// reason given at <see cref="QueueSwitchPresses"/>.
+        /// </summary>
+        /// <returns>The number of switches queued.</returns>
+        public int QueueSwitchPositions()
+        {
+            var queued = 0;
+            foreach (var (group, on) in switchState)
+            {
+                if (!switchButtonIndex.TryGetValue(group, out int index)) continue;
+
+                events.Add(buttonEvent(index, on ? MobiFlightButton.InputEvent.PRESS : MobiFlightButton.InputEvent.RELEASE));
+                queued++;
+            }
+
+            return queued;
+        }
+
         /// <summary>A key was reported: a momentary button is pressed now and released on the next update, a switch position is applied.</summary>
         public void OnKeyReceived(object sender, CpFlightKeyEventArgs e)
         {

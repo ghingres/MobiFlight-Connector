@@ -17,6 +17,9 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The default of <see cref="CommandSettle"/> in milliseconds.</summary>
         public const int DefaultCommandSettleMs = 300;
 
+        /// <summary>The default of <see cref="SwitchResend"/> in milliseconds.</summary>
+        public const int DefaultSwitchResendMs = 5000;
+
         /// <summary>How long a window is left alone after its knob was turned, so the config can catch up with the turn.</summary>
         public TimeSpan KnobHold { get; }
 
@@ -26,11 +29,19 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The time between two commands of the output test; the panel can drop a command sent right after another.</summary>
         public TimeSpan CommandSettle { get; }
 
-        public CpFlightTimingInfo(int knobHoldMs = DefaultKnobHoldMs, int ledVerifyMs = DefaultLedVerifyMs, int commandSettleMs = DefaultCommandSettleMs)
+        /// <summary>
+        /// How long after the simulator loaded an aircraft the switch positions are sent to it again, because an aircraft
+        /// may ignore switches while it is still loading.
+        /// </summary>
+        public TimeSpan SwitchResend { get; }
+
+        public CpFlightTimingInfo(int knobHoldMs = DefaultKnobHoldMs, int ledVerifyMs = DefaultLedVerifyMs, int commandSettleMs = DefaultCommandSettleMs,
+            int switchResendMs = DefaultSwitchResendMs)
         {
             KnobHold = TimeSpan.FromMilliseconds(knobHoldMs);
             LedVerify = TimeSpan.FromMilliseconds(ledVerifyMs);
             CommandSettle = TimeSpan.FromMilliseconds(commandSettleMs);
+            SwitchResend = TimeSpan.FromMilliseconds(switchResendMs);
         }
     }
 }
