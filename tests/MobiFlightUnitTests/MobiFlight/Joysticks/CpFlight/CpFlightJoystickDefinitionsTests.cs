@@ -1,0 +1,130 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MobiFlight;
+using MobiFlight.Controllers;
+using MobiFlight.Joysticks.CpFlight;
+using MobiFlightCpFlight.Protocol;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
+{
+    [TestClass]
+    public class CpFlightJoystickDefinitionsTests
+    {
+        private const string PanelName = "CPFlight TEST1";
+        private const string FileOnDisk = "Joysticks/custom/test1.joystick.json";
+
+        private readonly List<(string Message, LogSeverity Severity)> logged = [];
+
+        private static CpFlightDeviceDescription Device(CpFlightJoystickMode mode, string model = "TEST1", int outputByte = 21)
+            => new(model, "Test panel", [],
+                [new CpFlightOutputInfo("N1", 21, CpFlightOutputKind.Led, joystickByte: outputByte)], [],
+                joystick: new CpFlightJoystickInfo(CpFlightJoystickInfo.InstanceNameFor(model), 0x0403, 0x6001, mode));
+
+        private void AddTo(List<JoystickDefinition> definitions, Dictionary<JoystickDefinition, string> sourceFiles, params CpFlightDeviceDescription[] devices)
+            => CpFlightJoystickDefinitions.AddTo(definitions, sourceFiles, devices, (message, severity) => logged.Add((message, severity)));
+
+        #region AddTo
+
+        [TestMethod]
+        [DataRow(CpFlightJoystickMode.Use)]
+        [DataRow(CpFlightJoystickMode.Override)]
+        public void AddTo_ShouldAddTheGeneratedDefinitionAndKeepTheOthers_WhenNoFileDescribesThePanel(CpFlightJoystickMode mode)
+        {
+            // Arrange
+            var other = new JoystickDefinition { InstanceName = "Octavi" };
+            List<JoystickDefinition> definitions = [other];
+
+            // Act
+            AddTo(definitions, [], Device(mode));
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "Octavi", PanelName }, definitions.Select(definition => definition.InstanceName).ToArray());
+            Assert.AreSame(other, definitions[0]);
+        }
+
+        [TestMethod]
+        public void AddTo_ShouldKeepTheDefinitionOnDiskAndNameTheFile_WhenTheModeIsUse()
+        {
+            // Arrange
+            var onDisk = new JoystickDefinition { InstanceName = PanelName };
+            List<JoystickDefinition> definitions = [onDisk];
+
+            // Act
+            AddTo(definitions, new() { [onDisk] = FileOnDisk }, Device(CpFlightJoystickMode.Use));
+
+            // Assert
+            Assert.HasCount(1, definitions);
+            Assert.AreSame(onDisk, definitions[0]);
+            Assert.IsTrue(logged.Any(line => line.Severity == LogSeverity.Info && line.Message.Contains(FileOnDisk)));
+        }
+
+        [TestMethod]
+        public void AddTo_ShouldReplaceEveryDefinitionOnDiskAndWarnWithTheFile_WhenTheModeIsOverride()
+        {
+            // Arrange
+            var first = new JoystickDefinition { InstanceName = PanelName };
+            var second = new JoystickDefinition { InstanceName = PanelName };
+            List<JoystickDefinition> definitions = [first, second];
+
+            // Act
+            AddTo(definitions, new() { [first] = FileOnDisk, [second] = "other.joystick.json" }, Device(CpFlightJoystickMode.Override));
+
+            // Assert
+            Assert.HasCount(1, definitions);
+            Assert.HasCount(1, definitions[0].Outputs);
+            var warning = logged.Single(line => line.Severity == LogSeverity.Warn).Message;
+            StringAssert.Contains(warning, FileOnDisk);
+            StringAssert.Contains(warning, "other.joystick.json");
+        }
+
+        [TestMethod]
+        public void AddTo_ShouldAddNothing_WhenTheDeviceHasNoJoystickBlock()
+        {
+            // Arrange
+            List<JoystickDefinition> definitions = [];
+
+            // Act
+            AddTo(definitions, [], new CpFlightDeviceDescription("TEST1", "Test panel", [], [], []));
+
+            // Assert
+            Assert.IsEmpty(definitions);
+        }
+
+        [TestMethod]
+        public void AddTo_ShouldLogTheErrorAndAddTheNextDevice_WhenOneDeviceCannotBeBuilt()
+        {
+            // Arrange: a byte above 255 does not fit in a definition (the schema refuses it in a real file).
+            List<JoystickDefinition> definitions = [];
+
+            // Act
+            AddTo(definitions, [], Device(CpFlightJoystickMode.Use, "BROKEN", outputByte: 300), Device(CpFlightJoystickMode.Use));
+
+            // Assert
+            Assert.AreEqual(PanelName, definitions.Single().InstanceName);
+            Assert.IsTrue(logged.Any(line => line.Severity == LogSeverity.Error && line.Message.Contains("BROKEN")));
+        }
+
+        #endregion
+
+        #region JoystickManager
+
+        // Not in parallel: other tests replace the content of the shared device catalogue for a moment.
+        [TestMethod]
+        [DoNotParallelize]
+        public void JoystickManager_ShouldOfferADefinitionForEveryModel_WhenNoJoystickFileIsShipped()
+        {
+            // Arrange
+            var json = "{}";
+
+            // Act
+            var manager = new JoystickManager(new ControllerSettingsStore(() => json, updated => json = updated));
+
+            // Assert
+            var names = manager.Definitions.Select(definition => definition.InstanceName).Where(CpFlightMcp737.IsCpFlightDefinition).ToArray();
+            CollectionAssert.AreEquivalent(new[] { "CPFlight MCP737EL", "CPFlight MCP737NG", "CPFlight MCP737PRO" }, names);
+        }
+
+        #endregion
+    }
+}

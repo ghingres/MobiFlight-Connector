@@ -164,6 +164,131 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
+        #region Joystick block
+
+        private const string JoystickBlock = "\"Joystick\":{\"InstanceName\":\"CPFlight TEST1\",\"VendorId\":\"0x0403\",\"ProductId\":\"0x6001\"},";
+        private const string DisplayWithColumns = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\",\"AxisId\":48,\"Columns\":3}]";
+
+        /// <summary>Puts extra top-level entries (each ending with a comma) in front of the text of a description file.</summary>
+        private static string WithEntries(string entries, string json) => "{" + entries + json.Substring(1);
+
+        [TestMethod]
+        [DataRow("", CpFlightJoystickMode.Use)]
+        [DataRow(",\"Mode\":\"use\"", CpFlightJoystickMode.Use)]
+        [DataRow(",\"Mode\":\"override\"", CpFlightJoystickMode.Override)]
+        public void Parse_ShouldReadTheJoystickBlock_WhenTheFileHasOne(string modeEntry, CpFlightJoystickMode expectedMode)
+        {
+            // Arrange
+            string block = JoystickBlock.Replace("\"0x6001\"", "\"0x6001\"" + modeEntry);
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(WithEntries(block, DescriptionJson(displays: DisplayWithColumns)), LoadShippedSchema(), "device.test.json");
+
+            // Assert
+            Assert.AreEqual("CPFlight TEST1", device.Joystick.InstanceName);
+            Assert.AreEqual(0x0403, device.Joystick.VendorId);
+            Assert.AreEqual(0x6001, device.Joystick.ProductId);
+            Assert.AreEqual(expectedMode, device.Joystick.Mode);
+            Assert.AreEqual(48, device.FindDisplay(1).AxisId);
+            Assert.AreEqual(3, device.FindDisplay(1).Columns);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldGiveNoJoystickAndNoInputAxes_WhenTheFileLeavesThemOut()
+        {
+            // Arrange
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(), LoadShippedSchema(), "device.test.json");
+
+            // Assert
+            Assert.IsNull(device.Joystick);
+            Assert.IsEmpty(device.InputAxes);
+        }
+
+        [TestMethod]
+        [DataRow("CPFlight TEST1", "CPFlight OTHER", "CPFlight TEST1")]
+        [DataRow("0x0403", "0403", "VendorId")]
+        [DataRow("\"0x6001\"", "\"0x6001\",\"Mode\":\"maybe\"", "Mode")]
+        public void Parse_ShouldFail_WhenTheJoystickBlockIsWrong(string oldText, string newText, string expectedInMessage)
+        {
+            // Arrange
+            string block = JoystickBlock.Replace(oldText, newText);
+
+            // Act
+            var exception = ParseExpectingFailure(WithEntries(block, DescriptionJson(displays: DisplayWithColumns)));
+
+            // Assert
+            StringAssert.Contains(exception.Message, expectedInMessage);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenADisplayHasNoColumnsAndTheFileHasAJoystickBlock()
+        {
+            // Arrange
+            // Act
+            var exception = ParseExpectingFailure(WithEntries(JoystickBlock, DescriptionJson()));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "LCD ONE");
+            StringAssert.Contains(exception.Message, "Columns");
+        }
+
+        [TestMethod]
+        [DataRow("", true)]
+        [DataRow(",\"JoystickByte\":101", false)]
+        public void Parse_ShouldFailOnlyWithoutAJoystickByte_WhenAnOutputComponentEqualsADisplayIndex(string byteEntry, bool expectFailure)
+        {
+            // Arrange
+            string outputs = "[{\"Id\":\"WIN\",\"Component\":1,\"Kind\":\"DisplayWindow\"" + byteEntry + "}]";
+            string json = WithEntries(JoystickBlock, DescriptionJson(outputs: outputs, displays: DisplayWithColumns));
+            string message = string.Empty;
+
+            // Act
+            try
+            {
+                CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "device.test.json");
+            }
+            catch (CpFlightDeviceDescriptionException ex)
+            {
+                message = ex.Message;
+            }
+
+            // Assert
+            Assert.AreEqual(expectFailure, message.Contains("joystick byte"), message);
+            Assert.AreEqual(expectFailure, message.Length > 0, message);
+        }
+
+        [TestMethod]
+        [DataRow(9, 48, "axis id")]
+        [DataRow(1, 54, "which a display uses")]
+        [DataRow(9, 56, "AxisId")]
+        public void Parse_ShouldFail_WhenAnInputAxisClashesOrIsOutOfRange(int index, int axisId, string expectedInMessage)
+        {
+            // Arrange
+            string axes = "\"InputAxes\":[{\"Index\":" + index + ",\"Label\":\"BANK\",\"AxisId\":" + axisId + "}],";
+
+            // Act
+            var exception = ParseExpectingFailure(WithEntries(axes, DescriptionJson(displays: DisplayWithColumns)));
+
+            // Assert
+            StringAssert.Contains(exception.Message, expectedInMessage);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenASwitchOffKeyHasAJoystickLabel()
+        {
+            // Arrange
+            string keys = "[{\"Id\":17,\"Label\":\"FD ON\",\"Kind\":\"SwitchOn\"},{\"Id\":18,\"Label\":\"FD OFF\",\"JoystickLabel\":\"FD\",\"Kind\":\"SwitchOff\"}]";
+
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(keys: keys));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "FD OFF");
+        }
+
+        #endregion
+
         #region Shipped device files
 
         [TestMethod]
@@ -224,56 +349,6 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.HasCount(24, device.Outputs);
             Assert.HasCount(6, device.Displays);
             CollectionAssert.AreEqual(new[] { 17, 19, 37, 40 }, device.SwitchGroups.ToArray());
-        }
-
-        [TestMethod]
-        [DataRow("MCP737EL", "cpflight_mcp737el.joystick.json")]
-        [DataRow("MCP737NG", "cpflight_mcp737ng.joystick.json")]
-        [DataRow("MCP737PRO", "cpflight_mcp737pro.joystick.json")]
-        public void ShippedFiles_ShouldMatchTheMobiFlightJoystickDefinition_WhenCompared(string model, string definitionFileName)
-        {
-            // Arrange
-            var definitionFile = Path.Combine(TestDevices.DeviceFolder, definitionFileName);
-            var definition = JObject.Parse(File.ReadAllText(definitionFile));
-            var device = TestDevices.Load(model);
-
-            // Act
-            var buttonIds = definition["Inputs"].Where(input => (string)input["Type"] == "Button").Select(input => (int)input["Id"]).OrderBy(id => id).ToList();
-            var axisIds = definition["Inputs"].Where(input => (string)input["Type"] == "Axis").Select(input => (int)input["Id"]).OrderBy(id => id).ToList();
-            var outputIds = definition["Outputs"].Select(output => (string)output["Id"]).OrderBy(id => id, StringComparer.Ordinal).ToList();
-
-            var expectedButtonIds = device.Keys.Where(key => key.Kind == CpFlightKeyKind.Momentary).Select(key => key.KeyId)
-                .Concat(device.SwitchGroups).OrderBy(id => id).ToList();
-            // Axis ids 48 to 53 are the usages X to RotationZ, in the order of the displays V01 to V06.
-            // Axis id 54 (Slider1) is the bank angle selector, reported as V09: it is an input only, so no display
-            // describes it. MobiFlight only accepts axis ids 48 to 55.
-            const int bankAngleAxisId = 54;
-            var expectedAxisIds = device.Displays.Select(display => display.DisplayIndex + 47).Append(bankAngleAxisId).OrderBy(id => id).ToList();
-            var expectedOutputIds = device.Outputs.Select(output => output.Id).Concat(device.Displays.Select(display => display.DisplayId))
-                .OrderBy(id => id, StringComparer.Ordinal).ToList();
-
-            // Assert
-            CollectionAssert.AreEqual(expectedButtonIds, buttonIds);
-            CollectionAssert.AreEqual(expectedAxisIds, axisIds);
-            CollectionAssert.AreEqual(expectedOutputIds, outputIds);
-            Assert.AreEqual("CPFlight " + model, (string)definition["InstanceName"]);
-        }
-
-        [TestMethod]
-        [DataRow("cpflight_mcp737el.joystick.json")]
-        [DataRow("cpflight_mcp737ng.joystick.json")]
-        [DataRow("cpflight_mcp737pro.joystick.json")]
-        public void ShippedFiles_ShouldUseOnlyAxisIdsMobiFlightAccepts_WhenJoystickDefinitionIsRead(string definitionFileName)
-        {
-            // Arrange: MobiFlight can only name axis ids 48 to 55 (X, Y, Z, RotationX, RotationY, RotationZ, Slider1, Slider2).
-            var definitionFile = Path.Combine(TestDevices.DeviceFolder, definitionFileName);
-            var definition = JObject.Parse(File.ReadAllText(definitionFile));
-
-            // Act
-            var axisIds = definition["Inputs"].Where(input => (string)input["Type"] == "Axis").Select(input => (int)input["Id"]).ToList();
-
-            // Assert
-            Assert.IsTrue(axisIds.All(id => id >= 48 && id <= 55), "Axis ids: " + string.Join(", ", axisIds));
         }
 
         [TestMethod]

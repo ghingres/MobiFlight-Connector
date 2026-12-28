@@ -61,6 +61,11 @@ dialog's Reset button and output test (see [capture.md](capture.md)); `SetTestOu
 
 Other pieces:
 
+- `CpFlightJoystickDefinitionBuilder` builds the MobiFlight joystick definition from a device file.
+- `CpFlightJoystickDefinitions` adds the generated definitions to the ones `JoystickManager` loaded from disk and applies
+  the `Mode` of each device file. The generated definitions live in memory only.
+- `CpFlightJoystickDefinitionWriter` can write them to files. Its code is commented out on purpose; see
+  [json-files.md](json-files.md#writing-the-definitions-to-files).
 - `CpFlightSettings` reads and writes the user settings (the panel list, auto-detect).
 - `CpFlightAutoDetector` runs the probe on ports MobiFlight does not know.
 - `CpFlightSettingsHandler` answers the dialog (see [settings-dialog.md](settings-dialog.md)).
@@ -82,6 +87,6 @@ All exceptions in this code are caught, logged and handled where they happen: a 
 |---|---|---|
 | `device.*.json` and `cpflight-device.schema.json` | `CpFlightDeviceCatalog` through `CpFlightDeviceDescriptionLoader` | First use, from the `Joysticks` folder |
 | `cpflight.config.json` and its schema | `CpFlightFamilyCatalog` | First use |
-| `cpflight_<model>.joystick.json` | MobiFlight's own joystick definition loader | At start-up, like every other definition |
+| `*.joystick.json` with the name of a CPFlight panel (none is shipped) | MobiFlight's own joystick definition loader | At start-up; see `Mode` in [json-files.md](json-files.md#a-joystick-file-on-disk) |
 
 See [json-files.md](json-files.md) for what each file holds and how to change it.

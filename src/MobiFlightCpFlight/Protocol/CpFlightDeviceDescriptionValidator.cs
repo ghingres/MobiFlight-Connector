@@ -60,6 +60,51 @@ namespace MobiFlightCpFlight.Protocol
             return problems;
         }
 
+        /// <summary>
+        /// Checks what the generated MobiFlight joystick definition needs: one use of every axis id and byte, a column
+        /// count for every window, and the instance name the program looks for. The byte, column and name rules only
+        /// apply to a file with a Joystick block. Returns one readable sentence per problem.
+        /// </summary>
+        /// <param name="model">The model name of the file.</param>
+        /// <param name="joystick">The Joystick block, or null when the file has none.</param>
+        public static List<string> ValidateJoystick(string model, CpFlightJoystickInfo joystick, IReadOnlyList<CpFlightKeyInfo> keys,
+            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays, IReadOnlyList<CpFlightInputAxisInfo> inputAxes)
+        {
+            List<string> problems = [];
+
+            ReportDuplicates(problems, displays.Where(display => display.AxisId is not null).Select(display => display.AxisId.Value)
+                .Concat(inputAxes.Select(axis => axis.AxisId)), "axis id");
+            ReportDuplicates(problems, inputAxes.Select(axis => axis.DisplayIndex), "input axis index");
+
+            foreach (var axis in inputAxes.Where(axis => displays.Any(display => display.DisplayIndex == axis.DisplayIndex)))
+            {
+                problems.Add($"Input axis '{axis.Label}' has the index {axis.DisplayIndex}, which a display uses; give that display the AxisId instead.");
+            }
+
+            foreach (var key in keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOff && key.JoystickLabel != key.Label))
+            {
+                problems.Add($"Key {key.KeyId} ('{key.Label}') is a SwitchOff key, so its JoystickLabel is never shown; put it on key {key.KeyId - 1}.");
+            }
+
+            if (joystick is null) return problems;
+
+            var expectedName = CpFlightJoystickInfo.InstanceNameFor(model);
+            if (joystick.InstanceName != expectedName)
+            {
+                problems.Add($"The Joystick block has the InstanceName '{joystick.InstanceName}', but it must be '{expectedName}'.");
+            }
+
+            ReportDuplicates(problems, outputs.Select(output => output.JoystickByte).Concat(displays.Select(display => display.DisplayIndex)),
+                "joystick byte (an output's Component or JoystickByte, or a display's Index)");
+
+            foreach (var display in displays.Where(display => display.Columns == 0))
+            {
+                problems.Add($"Display '{display.DisplayId}' needs Columns, because the file has a Joystick block.");
+            }
+
+            return problems;
+        }
+
         // The test fields of a display: every output a list names must exist, and every value must be one the window can
         // show, so a mistake in the file is reported when it loads and not while a panel is being tested.
         private static void ValidateDisplayTest(List<string> problems, CpFlightDisplayInfo display, HashSet<string> outputIds)

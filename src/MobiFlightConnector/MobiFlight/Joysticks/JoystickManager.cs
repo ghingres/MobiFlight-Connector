@@ -4,6 +4,7 @@ using MobiFlight.Controllers;
 using MobiFlight.Joysticks;
 using MobiFlight.Joysticks.Cdu;
 using MobiFlight.Joysticks.CpFlight;
+using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
 using MobiFlightCpFlight.Values;
 using Newtonsoft.Json;
@@ -163,25 +164,55 @@ namespace MobiFlight
         }
 
         /// <summary>
-        /// Loads all joystick definitions from disk.
+        /// Loads all joystick definitions from disk and adds the ones generated from the CPFlight device files.
         /// </summary>
         public void LoadDefinitions()
         {
             var jsonFiles = Directory.GetFiles("Joysticks", "*.joystick.json", SearchOption.AllDirectories);
             var schemaFilePath = "Joysticks/mfjoystick.schema.json";
 
+            var sourceFiles = new Dictionary<JoystickDefinition, string>();
+
             var rawDefinitions = JsonBackedObject.LoadDefinitions<JoystickDefinition>(
                 jsonFiles,
                 schemaFilePath,
-                onSuccess: (joystick, definitionFile) => Log.Instance.log($"Loaded joystick definition for {joystick.InstanceName}", LogSeverity.Debug),
+                onSuccess: (joystick, definitionFile) =>
+                {
+                    sourceFiles[joystick] = definitionFile;
+                    Log.Instance.log($"Loaded joystick definition for {joystick.InstanceName}", LogSeverity.Debug);
+                },
                 onError: () => LoadingError = true
             );
 
             // now we have a symmetry with the MidiBoardManager
             Definitions.Clear();
             Definitions.AddRange(rawDefinitions);
+            AddCpFlightDefinitions(sourceFiles);
 
             MessageExchange.Instance.Publish(Definitions);
+        }
+
+        /// <summary>
+        /// Adds the definitions generated from the CPFlight device files, in memory only. A failure is logged and leaves
+        /// the definitions from disk as they are.
+        /// </summary>
+        /// <param name="sourceFiles">The file each definition in <see cref="Definitions"/> was loaded from.</param>
+        private void AddCpFlightDefinitions(IReadOnlyDictionary<JoystickDefinition, string> sourceFiles)
+        {
+            try
+            {
+                CpFlightJoystickDefinitions.AddTo(Definitions, sourceFiles, CpFlightDeviceCatalog.All, Log.Instance.log);
+
+                // A device file that was skipped has no definition, so its panel cannot connect: say why.
+                foreach (var problem in CpFlightDeviceCatalog.Problems)
+                {
+                    Log.Instance.log($"CPFlight device file: {problem}", LogSeverity.Warn);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Error generating the CPFlight joystick definitions: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         public string MapDeviceNameToLabel(string boardName, string deviceName)

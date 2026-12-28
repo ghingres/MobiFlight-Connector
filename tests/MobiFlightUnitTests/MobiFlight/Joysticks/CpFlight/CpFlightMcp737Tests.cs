@@ -5,7 +5,6 @@ using MobiFlight.Joysticks.CpFlight;
 using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
 using MobiFlightCpFlight.Values;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,8 +17,6 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
     [TestClass]
     public class CpFlightMcp737Tests
     {
-        private const string DefinitionPath = "src/MobiFlightConnector/Joysticks/cpflight/cpflight_mcp737el.joystick.json";
-
         /// <summary>Fake serial port: tests queue panel output and read back what the host wrote.</summary>
         private sealed class FakePort : ICpFlightTransport
         {
@@ -74,34 +71,16 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
         private const string DeviceFolder = "src/MobiFlightConnector/Joysticks/cpflight";
 
-        /// <summary>Reads the shipped device.mcp737el.json, the same file the program loads at start-up.</summary>
+        // Read once for the whole class: a description never changes, and the schema library stops validating after 1,000
+        // checks in one test run, which would make the tests of the other definition files fail.
+        private static readonly Lazy<List<CpFlightDeviceDescription>> shippedDevices = new(ReadShippedDevices);
+
+        /// <summary>The shipped device.mcp737el.json, the same file the program loads at start-up.</summary>
         private static CpFlightDeviceDescription LoadDeviceDescription()
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, DeviceFolder)))
-            {
-                dir = dir.Parent;
-            }
+            => LoadAllDeviceDescriptions().Single(device => device.Model == CpFlightMcp737Models.El);
 
-            Assert.IsNotNull(dir, $"Cannot find {DeviceFolder} above {AppContext.BaseDirectory}");
-            List<string> problems = [];
-            var devices = CpFlightDeviceDescriptionLoader.LoadFolder(Path.Combine(dir.FullName, DeviceFolder), problems);
-            Assert.IsEmpty(problems, string.Join(" ", problems));
-            return devices.Single(device => device.Model == CpFlightMcp737Models.El);
-        }
-
-        private static JoystickDefinition LoadDefinition()
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, DefinitionPath)))
-            {
-                dir = dir.Parent;
-            }
-
-            Assert.IsNotNull(dir, $"Cannot find {DefinitionPath} above {AppContext.BaseDirectory}");
-            var json = File.ReadAllText(Path.Combine(dir.FullName, DefinitionPath));
-            return JsonConvert.DeserializeObject<JoystickDefinition>(json);
-        }
+        /// <summary>The joystick definition of the EL, generated from its device file as the program does.</summary>
+        private static JoystickDefinition LoadDefinition() => CpFlightJoystickDefinitionBuilder.Build(LoadDeviceDescription());
 
         [TestInitialize]
         public void Setup()
@@ -273,7 +252,9 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             public void log(string message, LogSeverity severity) => Lines.Add((message, severity));
         }
 
-        private static List<CpFlightDeviceDescription> LoadAllDeviceDescriptions()
+        private static List<CpFlightDeviceDescription> LoadAllDeviceDescriptions() => shippedDevices.Value;
+
+        private static List<CpFlightDeviceDescription> ReadShippedDevices()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, DeviceFolder)))
@@ -289,17 +270,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         private static JoystickDefinition LoadDefinitionFor(string model)
-        {
-            var path = $"src/MobiFlightConnector/Joysticks/cpflight/cpflight_{model.ToLowerInvariant()}.joystick.json";
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, path)))
-            {
-                dir = dir.Parent;
-            }
-
-            Assert.IsNotNull(dir, $"Cannot find {path} above {AppContext.BaseDirectory}");
-            return JsonConvert.DeserializeObject<JoystickDefinition>(File.ReadAllText(Path.Combine(dir.FullName, path)));
-        }
+            => CpFlightJoystickDefinitionBuilder.Build(LoadAllDeviceDescriptions().Single(device => device.Model == model));
 
         // Runs the panel up to a finished startup dump with the log switched on, and returns the lines it logged.
         private List<(string Message, LogSeverity Severity)> LogOfStartupReporting(string reportedModelLine)

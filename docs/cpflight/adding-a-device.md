@@ -11,9 +11,11 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | Part | One entry per | Fields |
 |---|---|---|
 | `Connections` (optional, top level) | way the model can be connected | `Serial` (USB or RS232 COM port) and/or `Tcp` (Ethernet). Missing means `Serial` only. The dialog and the backend refuse any other combination. |
-| `Keys` | `K<id>` message the panel can send | `Id`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), optional `Description` |
-| `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `VerifyAfterSend`, `ClearAtStop`, `Description` |
-| `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, optional `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
+| `Joystick` (optional, top level) | file | `InstanceName`, `VendorId`, `ProductId`, optional `Mode`. The head of the MobiFlight joystick definition; see [json-files.md](json-files.md#what-the-joystick-definition-needs). |
+| `Keys` | `K<id>` message the panel can send | `Id`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), optional `JoystickLabel`, `Description` |
+| `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `JoystickLabel`, `JoystickByte`, `VerifyAfterSend`, `ClearAtStop`, `Description` |
+| `InputAxes` (optional) | value reported with a `V` message that has no window | `Index`, `Label`, `AxisId`, optional `Description` |
+| `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, `Columns` (required with a `Joystick` block), optional `AxisId`, `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
 | `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
 
 Output `Kind` values: `Led` (0 = off, anything else = on), `MachMode`, `SpeedLetter`, `AutoThrottleDisengage`,
@@ -67,6 +69,10 @@ kinds, no unknown fields. The C# validator then checks the rules that span entri
 - key ids, output ids, output component numbers, display indexes and display ids are each unique;
 - every `SwitchOn` key has a `SwitchOff` key with the next id, and the other way round;
 - an output id and a display id never clash, because both end up in the MobiFlight joystick definition;
+- axis ids are unique across displays and input axes, and an input axis never has the index of a display;
+- a `SwitchOff` key has no `JoystickLabel`;
+- with a `Joystick` block: the `InstanceName` is `CPFlight ` and the model name, every display has `Columns`, and no two
+  outputs or displays have the same joystick byte (`JoystickByte` or `Component` of an output, `Index` of a display);
 - value ids are unique, and the part names inside a multi-part value are unique and present;
 - a `Scaled` value has a `Scale`, and no other encoding has one;
 - no two values (or parts) overlap: a 4 byte value at `0350` also covers `0351` to `0353`;
@@ -81,9 +87,9 @@ same `Model`, the first one found wins and the second is reported.
 ## Adding or changing an entry
 
 1. Edit the `device.<name>.json` file. Take ids and component numbers from the vendor's serial documentation.
-2. Edit `cpflight_<model>.joystick.json` (for the EL, `cpflight_mcp737el.joystick.json`) so MobiFlight shows the same
-   buttons, axes and outputs. Its `InstanceName` must be `CPFlight ` followed by the model name. A unit test compares the
-   two files and fails when they disagree.
+2. Give the file a `Joystick` block, so MobiFlight offers the buttons, axes and outputs. The joystick definition is
+   generated from the device file; there is no `*.joystick.json` file to write. See
+   [json-files.md](json-files.md#the-mobiflight-joystick-definition).
 3. Replace `docs/cpflight/<model>.md` with the text `CpFlightDeviceDocumentation.ToMarkdown` produces. A unit test fails
    when the page is out of date and says so.
 4. List the model in `cpflight.config.json`, with its `Device` entry (see `config-file.md`). [json-files.md](json-files.md) shows which

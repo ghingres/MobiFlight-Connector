@@ -36,6 +36,21 @@
       "uniqueItems": true,
       "items": { "enum": [ "Serial", "Tcp" ] }
     },
+    "Joystick": {
+      "description": "The head of the MobiFlight joystick definition that is generated from this file. Leave it out for a module that is not offered as a joystick.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "InstanceName", "VendorId", "ProductId" ],
+      "properties": {
+        "InstanceName": { "description": "The controller name in MobiFlight: 'CPFlight ' followed by the Model (checked by the loader).", "type": "string", "minLength": 1 },
+        "VendorId": { "description": "The USB vendor id as a hexadecimal, for example 0x0403.", "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,4}$" },
+        "ProductId": { "description": "The USB product id as a hexadecimal, for example 0x6001.", "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,4}$" },
+        "Mode": {
+          "description": "use (default): a *.joystick.json file on disk with this InstanceName goes before the generated definition. override: the generated definition goes before any file.",
+          "enum": [ "use", "override" ]
+        }
+      }
+    },
     "Keys": {
       "description": "Every key (button or switch position) the panel can report as K<id>.",
       "type": "array",
@@ -47,6 +62,7 @@
         "properties": {
           "Id": { "description": "The number after K in the panel message.", "type": "integer", "minimum": 0, "maximum": 999 },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
+          "JoystickLabel": { "description": "The label in the MobiFlight joystick definition, when it differs from Label. A switch is one button there, so its SwitchOn key carries the name of the whole switch. Not allowed on a SwitchOff key.", "type": "string", "minLength": 1 },
           "Kind": {
             "description": "Momentary = one message per press, reported on release. SwitchOn / SwitchOff = the two positions of a switch; the Off key id must be the On key id plus one.",
             "enum": [ "Momentary", "SwitchOn", "SwitchOff" ]
@@ -65,6 +81,8 @@
         "required": [ "Id", "Component", "Kind" ],
         "properties": {
           "Id": { "description": "Unique id; also the output id in the MobiFlight joystick definition.", "type": "string", "minLength": 1 },
+          "JoystickLabel": { "description": "The label in the MobiFlight joystick definition, when it differs from Id.", "type": "string", "minLength": 1 },
+          "JoystickByte": { "description": "The Byte in the MobiFlight joystick definition, when it differs from Component. Needed when Component equals a display index, because a Byte is used once.", "type": "integer", "minimum": 0, "maximum": 255 },
           "Component": { "description": "The two digits at the end of the L command.", "type": "integer", "minimum": 0, "maximum": 99 },
           "Kind": {
             "description": "How a state number becomes a command. Led: 0 = off, else on. MachMode, SpeedLetter, AutoThrottleDisengage, Battery and DisplayWindow are special cases implemented in code. DisplayWindow uses an X command (0 = blank the window, else show it).",
@@ -72,6 +90,21 @@
           },
           "VerifyAfterSend": { "description": "Send the command a second time shortly after, to cover a command the panel missed. Default: true for Led, false otherwise. Set false for lamp test and backlight.", "type": "boolean" },
           "ClearAtStop": { "description": "Turn the output off when the config stops. Default: true for Led, MachMode and SpeedLetter; false for AutoThrottleDisengage, Battery and DisplayWindow.", "type": "boolean" },
+          "Description": { "type": "string" }
+        }
+      }
+    },
+    "InputAxes": {
+      "description": "Values the panel reports with a V message that have no window the host can write, for example the bank angle selector (V09). Each becomes an axis.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "Index", "Label", "AxisId" ],
+        "properties": {
+          "Index": { "description": "The two digits after V in the panel message. Not the index of a display.", "type": "integer", "minimum": 1, "maximum": 99 },
+          "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
+          "AxisId": { "description": "The axis id in the MobiFlight joystick definition. MobiFlight accepts 48 to 55 only. Unique in the file.", "type": "integer", "minimum": 48, "maximum": 55 },
           "Description": { "type": "string" }
         }
       }
@@ -87,6 +120,8 @@
           "Index": { "description": "The two digits after V in the panel message (1 for V01).", "type": "integer", "minimum": 1, "maximum": 99 },
           "Id": { "description": "Unique id; also the LcdDisplay address in the MobiFlight joystick definition.", "type": "string", "minLength": 1 },
           "Label": { "type": "string", "minLength": 1 },
+          "AxisId": { "description": "The axis id of the window's knob in the MobiFlight joystick definition. Leave it out for a window without a knob. MobiFlight accepts 48 to 55 only. Unique in the file.", "type": "integer", "minimum": 48, "maximum": 55 },
+          "Columns": { "description": "How many characters the window shows. Needed when the file has a Joystick block.", "type": "integer", "minimum": 1, "maximum": 255 },
           "Description": { "type": "string" },
           "TestValues": {
             "description": "The values the guided output test shows in the window, in this order. Each one must be a value the window can show; the loader checks that. Leave it out to keep the window out of the output test.",

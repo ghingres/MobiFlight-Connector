@@ -30,10 +30,17 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
         public string Description { get; }
 
-        public CpFlightKeyInfo(int keyId, string label, CpFlightKeyKind kind, string description = "")
+        /// <summary>
+        /// The label of the button in the joystick definition. The normal label, unless the device file gives another one:
+        /// a switch is one button there, so its "on" key carries the name of the whole switch.
+        /// </summary>
+        public string JoystickLabel { get; }
+
+        public CpFlightKeyInfo(int keyId, string label, CpFlightKeyKind kind, string description = "", string joystickLabel = null)
         {
             KeyId = keyId;
             Label = label;
+            JoystickLabel = joystickLabel ?? label;
             Kind = kind;
             Description = description ?? string.Empty;
         }
@@ -94,9 +101,15 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public string StartValue { get; }
 
+        /// <summary>The axis id of the window's knob in the joystick definition, or null for a window without a knob.</summary>
+        public int? AxisId { get; }
+
+        /// <summary>How many characters the window shows, or 0 when the device file does not say.</summary>
+        public int Columns { get; }
+
         public CpFlightDisplayInfo(int displayIndex, string displayId, string label, string description = "",
             IEnumerable<CpFlightOutputRequirement> beforeTest = null, IEnumerable<CpFlightOutputRequirement> afterTest = null,
-            IEnumerable<string> testValues = null, string startValue = null)
+            IEnumerable<string> testValues = null, string startValue = null, int? axisId = null, int columns = 0)
         {
             DisplayIndex = displayIndex;
             DisplayId = displayId;
@@ -106,6 +119,8 @@ namespace MobiFlightCpFlight.Protocol
             AfterTest = (afterTest ?? []).ToList();
             TestValues = (testValues ?? []).ToList();
             StartValue = startValue ?? string.Empty;
+            AxisId = axisId;
+            Columns = columns;
         }
     }
 
@@ -141,6 +156,12 @@ namespace MobiFlightCpFlight.Protocol
 
         public IReadOnlyList<CpFlightDisplayInfo> Displays { get; }
 
+        /// <summary>The values the panel reports that have no window the host can write, such as the bank angle selector.</summary>
+        public IReadOnlyList<CpFlightInputAxisInfo> InputAxes { get; }
+
+        /// <summary>The head of the MobiFlight joystick definition of this model, or null when it is not offered as a joystick.</summary>
+        public CpFlightJoystickInfo Joystick { get; }
+
         /// <summary>
         /// The named values the module exchanges with the host at FSUIPC style offsets (frequencies, for example).
         /// Empty for a model whose file has no "Values" section, such as the MCP737 files.
@@ -160,9 +181,12 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         /// <param name="connections">How the model can be connected; null or empty means USB (serial) only.</param>
         /// <param name="values">The named values of the model; null means none.</param>
+        /// <param name="inputAxes">The reported values without a window; null means none.</param>
+        /// <param name="joystick">The head of the joystick definition; null means the model is not offered as a joystick.</param>
         public CpFlightDeviceDescription(string model, string label, IEnumerable<CpFlightKeyInfo> keys,
             IEnumerable<CpFlightOutputInfo> outputs, IEnumerable<CpFlightDisplayInfo> displays, string sourceName = "",
-            IEnumerable<CpFlightEndpointType> connections = null, IEnumerable<CpFlightValueInfo> values = null)
+            IEnumerable<CpFlightEndpointType> connections = null, IEnumerable<CpFlightValueInfo> values = null,
+            IEnumerable<CpFlightInputAxisInfo> inputAxes = null, CpFlightJoystickInfo joystick = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             Label = label ?? model;
@@ -172,6 +196,8 @@ namespace MobiFlightCpFlight.Protocol
             Keys = keys.ToList();
             Outputs = outputs.ToList();
             Displays = displays.ToList();
+            InputAxes = (inputAxes ?? []).ToList();
+            Joystick = joystick;
             Values = (values ?? Enumerable.Empty<CpFlightValueInfo>()).ToList();
 
             keysById = Keys.ToDictionary(key => key.KeyId);

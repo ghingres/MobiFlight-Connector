@@ -1,6 +1,6 @@
 # The JSON files of the CPFlight support
 
-Everything that differs between CPFlight models is data, not code. Five kinds of file live in
+Everything that differs between CPFlight models is data, not code. Four kinds of file live in
 `src/MobiFlightConnector/Joysticks/cpflight` (installed in the `Joysticks` folder next to the program). This page says
 what each is for and which instructions to follow when you change it.
 
@@ -12,7 +12,9 @@ and `Joysticks/cpflight/README.md` says where to start. The pages in the reposit
 | `cpflight.config.json` and `cpflight-config.schema.json` | project | The CPFlight code | [config-file.md](config-file.md) |
 | `device.<name>.json` (for example `device.mcp737el.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
 | `cpflight-device.schema.json` | project | The loader, to check every device file | the same page |
-| `cpflight_<model>.joystick.json` | model | MobiFlight | [below](#the-mobiflight-joystick-definition) |
+
+There is no `*.joystick.json` file for a CPFlight panel: MobiFlight's joystick definition is generated from the device
+file, see [below](#the-mobiflight-joystick-definition).
 
 `cpflight.config.json` is the entry point: it lists the families and models, links each model to its device file and
 holds the table of module ids that a chained panel reports in its `MOD485` message. A device file does not repeat any of
@@ -54,11 +56,51 @@ Describe the dependency in the entry's `Description` too, because the generated 
 
 The device file may also carry a `$comment` line (the shipped files point to the docs there); the loader ignores it.
 
+### What the joystick definition needs
+
+These fields hold what the MobiFlight joystick definition says and the rest of the device file does not.
+
+| Field | Where | Meaning |
+|---|---|---|
+| `Joystick` | top level, optional | `InstanceName` (`CPFlight ` and the model name), `VendorId`, `ProductId` (as `0x0403`) and the optional `Mode`: `use` (default) or `override`, see [Mode](#a-joystick-file-on-disk). Leave the block out for a module that is not offered as a joystick. |
+| `JoystickLabel` | key, output | The label in the definition when it differs from the key's `Label` or the output's `Id`. A switch is one button, so its `SwitchOn` key carries the name of the switch (`FD CAPT`). Not allowed on a `SwitchOff` key. |
+| `JoystickByte` | output | The `Byte` in the definition when it differs from `Component`. The window outputs need it (102 and 105), because their component equals a display index and each byte is used once. |
+| `AxisId` | display, input axis | The axis id of the knob, 48 to 55, used once. A window without a knob has none. |
+| `Columns` | display | How many characters the window shows. Required when the file has a `Joystick` block. |
+| `InputAxes` | top level, optional | Values the panel reports that have no window to write: `Index` (the number after `V`), `Label`, `AxisId`, optional `Description`. The MCP737 files list the bank angle selector (`V09`) here. |
+
 ## The MobiFlight joystick definition
 
-`cpflight_<model>.joystick.json` is the file MobiFlight reads to show the controller in its lists: which inputs and
-outputs exist, with their labels. It follows MobiFlight's own `mfjoystick.schema.json`, like every `*.joystick.json`
-file, and has to agree with the device file of the same model. A unit test compares the two and names the difference.
+MobiFlight needs a joystick definition to show a controller in its lists: which inputs and outputs exist, with their
+labels. For a CPFlight panel the program builds it from the device file at every start and keeps it in memory; no file is
+written. An edit of the device file therefore takes effect at the next start, and there is no second file to keep in
+step. A unit test compares the result with the definitions that were written by hand before
+(`tests/MobiFlightUnitTests/assets/CpFlight`); change the saved copy too when a definition changes on purpose.
+
+### A joystick file on disk
+
+Someone may still put a `*.joystick.json` with the same `InstanceName` anywhere below the `Joysticks` folder. The `Mode`
+of the device file's `Joystick` block decides which one counts:
+
+| `Mode` | What happens |
+|---|---|
+| `use` (default) | The file on disk goes first, and the log names it. Edits of the device file then no longer change the inputs, outputs and labels MobiFlight shows. |
+| `override` | The generated definition goes first. The log warns and names the file that is ignored. |
+
+**After an update from a version that shipped `cpflight_mcp737*.joystick.json`**, delete those files from
+`Joysticks/cpflight` if they are still there: with `use` they go before the device file.
+
+### Writing the definitions to files
+
+`CpFlightJoystickDefinitionWriter.cs` can write the generated definitions as `*.joystick.json` files, for the day all
+CPFlight devices and what they can do are known. **All its code is commented out, so it never runs.** The top of that
+file says how to switch it on. Write to a folder outside `Joysticks`, check the files, and only then copy them:
+with `use`, a file in `Joysticks` goes before the device file.
+
+### What a definition holds
+
+A generated definition has this form, and so has a file someone writes by hand. It follows MobiFlight's own
+`mfjoystick.schema.json`:
 
 ```json
 {
@@ -77,13 +119,13 @@ file, and has to agree with the device file of the same model. A unit test compa
 }
 ```
 
-| Field | What to put there |
+| Field | What it holds |
 |---|---|
 | `InstanceName` | `CPFlight ` followed by the model name of the device file (`CPFlight MCP737PRO`). The program finds the definition by this text. |
 | `VendorId`, `ProductId` | The FTDI USB serial chip (`0x0403`, `0x6001`) of the MCP737 panels. MobiFlight needs them because the file has outputs. A CPFlight panel is never matched to a DirectInput or HID device, whatever these say. |
 | `Inputs`, type `Button` | One for every momentary key of the device file (its key id) and one for every switch (the id of the ON key; the OFF key is the same button's release). |
-| `Inputs`, type `Axis` | One for every display window, with the id **display index + 47** (V01 is 48 ... V06 is 53), plus 54 for the bank angle selector (reported as `V09`). MobiFlight accepts the axis ids 48 to 55 only; anything else stops MobiFlight from starting. |
-| `Outputs` | One for every LED output of the device file (`Id` is the output id, `Byte` its component number) and one `LcdDisplay` for every display window (`Id` is the display id, `Byte` its index; `Cols` is 3 for the course and heading windows, 4 for speed and 5 for altitude and V/S). |
+| `Inputs`, type `Axis` | One for every display window, with the display's `AxisId`. The panel code still expects **display index + 47** (V01 is 48 ... V06 is 53) and 54 for the bank angle selector (reported as `V09`). MobiFlight accepts the axis ids 48 to 55 only; anything else stops MobiFlight from starting. |
+| `Outputs` | One for every LED output of the device file (`Id` is the output id, `Byte` its component number or `JoystickByte`) and one `LcdDisplay` for every display window (`Id` is the display id, `Byte` its index; `Cols` is 3 for the course and heading windows, 4 for speed and 5 for altitude and V/S). |
 
 The labels are what a user sees in the config wizard, so write them the way the panel is labelled.
 
@@ -97,8 +139,8 @@ connection defaults of each model and the table of module ids. See [config-file.
 | You want to... | Change |
 |---|---|
 | Fix a key label, a description or an LED command | the device file, then regenerate its page |
-| Add a key, an LED or a window | the device file, the joystick definition, the generated page |
-| Support a new model | a device file, a joystick definition, a page, the entry in the configuration file, and the model name in the `DataRow` lists of the tests |
+| Add a key, an LED or a window | the device file, the generated page |
+| Support a new model | a device file with a `Joystick` block, a page, the entry in the configuration file, and the model name in the `DataRow` lists of the tests |
 | Change the address or port the dialog suggests | the configuration file |
 | Change the baud rate of a model | the configuration file |
 | Add a module id that a panel chain reports | `Modules` in the configuration file |

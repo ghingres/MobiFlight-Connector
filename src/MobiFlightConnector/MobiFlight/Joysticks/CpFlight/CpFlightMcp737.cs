@@ -27,10 +27,10 @@ namespace MobiFlight.Joysticks.CpFlight
         public const string DefinitionName = "CPFlight MCP737EL";
 
         /// <summary>Every MobiFlight joystick definition made for a CPFlight panel starts with this ("CPFlight MCP737PRO").</summary>
-        public const string DefinitionPrefix = "CPFlight ";
+        public const string DefinitionPrefix = CpFlightJoystickInfo.InstanceNamePrefix;
 
         /// <summary>The name of the joystick definition for a model, for example "CPFlight MCP737NG" for "MCP737NG".</summary>
-        public static string DefinitionNameFor(string model) => DefinitionPrefix + model;
+        public static string DefinitionNameFor(string model) => CpFlightJoystickInfo.InstanceNameFor(model);
 
         /// <summary>True when the definition belongs to a CPFlight panel, so it is never matched against a DirectInput or HID device.</summary>
         public static bool IsCpFlightDefinition(string instanceName)

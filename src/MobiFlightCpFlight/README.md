@@ -60,8 +60,8 @@ In the dialog you pick a device family, then the model, then the connection. The
 
 ## Documentation
 - `docs/cpflight/architecture.md`: how the code is built (connection, input mapper, output writer, session, offset store).
-- `docs/cpflight/json-files.md`: every JSON file of the project and the instructions for changing it (device files, joystick definitions, the family catalogue). These pages also ship with the program, in `Joysticks/cpflight/docs` next to the JSON files, with a start-here `README.md` in `Joysticks/cpflight`.
-- `docs/cpflight/adding-a-device.md`: add or change a device file.
+- `docs/cpflight/json-files.md`: every JSON file of the project and the instructions for changing it (the device files, the configuration file, and how the joystick definitions are generated). These pages also ship with the program, in `Joysticks/cpflight/docs` next to the JSON files, with a start-here `README.md` in `Joysticks/cpflight`.
+- `docs/cpflight/adding-a-device.md`: add or change a device file, including the fields the joystick definition is generated from.
 - `docs/cpflight/config-file.md`: the configuration file: families, device links, connection defaults and the module ids of a panel chain.
 - `docs/cpflight/settings-dialog.md`: the CPFlight panels dialog, its rules and **problem codes**.
 - `docs/cpflight/mcp737-models.md`, `mcp737el.md`, `mcp737ng.md`, `mcp737pro.md`: the models and their generated reference pages.

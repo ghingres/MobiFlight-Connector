@@ -7,8 +7,11 @@ panel can be changed or added without changing the program.
 |---|---|
 | `cpflight.config.json` and `cpflight-config.schema.json` | The **configuration file**: the families and models, the device file of each model, the connection defaults the dialog suggests, and the table of module ids a panel chain reports. Start here. |
 | `device.mcp737el.json`, `device.mcp737ng.json`, `device.mcp737pro.json` | The **device files**: the keys, LEDs and display windows of one model, plus what the guided test needs (test values, what to switch on before a window is tested and off after it). |
-| `cpflight_mcp737el.joystick.json` and the other `*.joystick.json` files | The **joystick definitions** MobiFlight reads to offer the panel's inputs and outputs in a config. |
 | `cpflight-device.schema.json` | The rules a device file must follow. An editor such as Visual Studio uses it (through the `$schema` line) to check the file and to show what each field means. |
+
+MobiFlight's joystick definition of a panel (its inputs and outputs in a config) is generated from the device file at every
+start, so no `*.joystick.json` file is needed here. If an older version left `cpflight_mcp737*.joystick.json` files in this
+folder, delete them: they would go before the device files. `docs/json-files.md` explains this.
 
 ## Where the instructions are
 

@@ -4,10 +4,11 @@
   "Model": "MCP737PRO",
   "Label": "CPFlight MCP737PRO mode control panel (PRO, PRO2, PRO3)",
   "Connections": [ "Serial", "Tcp" ],
+  "Joystick": {"InstanceName": "CPFlight MCP737PRO", "VendorId": "0x0403", "ProductId": "0x6001"},
   "Keys": [
     {"Id": 10, "Label": "SPD INTV", "Kind": "Momentary", "Description": "Momentary. Speed intervention. Reported when the button is released."},
     {"Id": 12, "Label": "ALT INTV", "Kind": "Momentary", "Description": "Momentary. Altitude intervention. Reported when the button is released."},
-    {"Id": 17, "Label": "FD F/O ON", "Kind": "SwitchOn"},
+    {"Id": 17, "Label": "FD F/O ON", "JoystickLabel": "FD F/O", "Kind": "SwitchOn"},
     {"Id": 18, "Label": "FD F/O OFF", "Kind": "SwitchOff"},
     {"Id": 19, "Label": "A/T ARM", "Kind": "SwitchOn", "Description": "Toggle switch with an electromagnet. When the sim disconnects the auto-throttle (see A/T DISENGAGE) the switch snaps off, and the panel is expected to report that as A/T OFF. Not yet checked on hardware."},
     {"Id": 20, "Label": "A/T OFF", "Kind": "SwitchOff"},
@@ -26,9 +27,9 @@
     {"Id": 33, "Label": "CMD B", "Kind": "Momentary"},
     {"Id": 34, "Label": "CWS A", "Kind": "Momentary"},
     {"Id": 35, "Label": "CWS B", "Kind": "Momentary"},
-    {"Id": 37, "Label": "FD CAPT ON", "Kind": "SwitchOn"},
+    {"Id": 37, "Label": "FD CAPT ON", "JoystickLabel": "FD CAPT", "Kind": "SwitchOn"},
     {"Id": 38, "Label": "FD CAPT OFF", "Kind": "SwitchOff"},
-    {"Id": 40, "Label": "A/P DISENGAGE (pulled)", "Kind": "SwitchOn"},
+    {"Id": 40, "Label": "A/P DISENGAGE (pulled)", "JoystickLabel": "A/P DISENGAGE", "Kind": "SwitchOn"},
     {"Id": 41, "Label": "A/P DISENGAGE (normal)", "Kind": "SwitchOff"},
     {"Id": 121, "Label": "TO/GA (external)", "Kind": "Momentary"}
   ],
@@ -51,19 +52,22 @@
     {"Id": "MA FD CAPT", "Component": 37, "Kind": "Led"},
     {"Id": "LAMP TEST", "Component": 88, "Kind": "Led", "Description": "Lights every LED and display segment while on. Sent once; sending it again would restart the test.", "VerifyAfterSend": false},
     {"Id": "BACKLIGHT", "Component": 98, "Kind": "Led", "Description": "Panel backlight. Sent once; sending it again has no effect.", "VerifyAfterSend": false},
-    {"Id": "IAS/MACH MODE", "Component": 55, "Kind": "MachMode", "Description": "0 = IAS (L1155), anything else = Mach (L1055). The panel keeps a separate value for each mode, so the speed window is written again after every change."},
-    {"Id": "SPEED LETTER", "Component": 96, "Kind": "SpeedLetter", "Description": "0 = no letter (L1196), 1 = flashing A (L0196), 2 or more = flashing B (L2196)."},
-    {"Id": "A/T DISENGAGE", "Component": 97, "Kind": "AutoThrottleDisengage", "Description": "1 sends L0097, which disconnects the auto-throttle: the electromagnet makes the A/T ARM switch snap off. 0 sends nothing.", "ClearAtStop": false},
-    {"Id": "BATTERY", "Component": 95, "Kind": "Battery", "Description": "0 = cold and dark (L1195), anything else = lit (L0195). Needs the panel setting bAt = On.", "ClearAtStop": false},
-    {"Id": "SPEED WINDOW", "Component": 2, "Kind": "DisplayWindow", "Description": "0 blanks the speed window (X1002), anything else shows it (X1102). The window keeps its value and its knob while blank."},
-    {"Id": "V/S WINDOW", "Component": 5, "Kind": "DisplayWindow", "Description": "0 blanks the vertical speed window (X1005), anything else shows it (X1105). LED 31 controls the same window; the last command wins."}
+    {"Id": "IAS/MACH MODE", "JoystickLabel": "IAS/MACH MODE (0 = IAS, 1 = Mach)", "Component": 55, "Kind": "MachMode", "Description": "0 = IAS (L1155), anything else = Mach (L1055). The panel keeps a separate value for each mode, so the speed window is written again after every change."},
+    {"Id": "SPEED LETTER", "JoystickLabel": "SPEED LETTER (0 = off, 1 = A, 2 = B)", "Component": 96, "Kind": "SpeedLetter", "Description": "0 = no letter (L1196), 1 = flashing A (L0196), 2 or more = flashing B (L2196)."},
+    {"Id": "A/T DISENGAGE", "JoystickLabel": "A/T DISENGAGE (1 = disengage)", "Component": 97, "Kind": "AutoThrottleDisengage", "Description": "1 sends L0097, which disconnects the auto-throttle: the electromagnet makes the A/T ARM switch snap off. 0 sends nothing.", "ClearAtStop": false},
+    {"Id": "BATTERY", "JoystickLabel": "BATTERY (0 = cold and dark, 1 = on)", "Component": 95, "Kind": "Battery", "Description": "0 = cold and dark (L1195), anything else = lit (L0195). Needs the panel setting bAt = On.", "ClearAtStop": false},
+    {"Id": "SPEED WINDOW", "JoystickLabel": "SPEED WINDOW (0 = blank, 1 = shown)", "JoystickByte": 102, "Component": 2, "Kind": "DisplayWindow", "Description": "0 blanks the speed window (X1002), anything else shows it (X1102). The window keeps its value and its knob while blank."},
+    {"Id": "V/S WINDOW", "JoystickLabel": "V/S WINDOW (0 = blank, 1 = shown)", "JoystickByte": 105, "Component": 5, "Kind": "DisplayWindow", "Description": "0 blanks the vertical speed window (X1005), anything else shows it (X1105). LED 31 controls the same window; the last command wins."}
+  ],
+  "InputAxes": [
+    {"Index": 9, "Label": "BANK ANGLE", "AxisId": 54, "Description": "The bank angle limit selector, reported as V09. The panel has no window the host can write for it."}
   ],
   "Displays": [
-    {"Index": 1, "Id": "LCD COURSE CAPT", "Label": "COURSE CAPT", "TestValues": ["188", "359"]},
-    {"Index": 2, "Id": "LCD SPEED", "Label": "IAS/MACH", "Description": "Shows only while the speed window is on (the SPEED WINDOW output).", "TestValues": ["188", "0.78"], "BeforeTest": [{"Output": "SPEED WINDOW", "State": 1}]},
-    {"Index": 3, "Id": "LCD HEADING", "Label": "HEADING", "TestValues": ["188", "359"]},
-    {"Index": 4, "Id": "LCD ALTITUDE", "Label": "ALTITUDE", "TestValues": ["18800", "35900"]},
-    {"Index": 5, "Id": "LCD VERTICAL SPEED", "Label": "VERTICAL SPEED", "Description": "Shows only while the V/S window is on (the V/S WINDOW output, or the V/S LED, which controls the same window).", "TestValues": ["1800", "-5800"], "StartValue": "1800", "BeforeTest": [{"Output": "V/S WINDOW", "State": 1}, {"Output": "V/S", "State": 1}], "AfterTest": [{"Output": "V/S", "State": 0}, {"Output": "V/S WINDOW", "State": 0}]},
-    {"Index": 6, "Id": "LCD COURSE FO", "Label": "COURSE F/O", "TestValues": ["188", "359"]}
+    {"Index": 1, "Id": "LCD COURSE CAPT", "Label": "COURSE CAPT", "AxisId": 48, "Columns": 3, "TestValues": ["188", "359"]},
+    {"Index": 2, "Id": "LCD SPEED", "Label": "IAS/MACH", "AxisId": 49, "Columns": 4, "Description": "Shows only while the speed window is on (the SPEED WINDOW output).", "TestValues": ["188", "0.78"], "BeforeTest": [{"Output": "SPEED WINDOW", "State": 1}]},
+    {"Index": 3, "Id": "LCD HEADING", "Label": "HEADING", "AxisId": 50, "Columns": 3, "TestValues": ["188", "359"]},
+    {"Index": 4, "Id": "LCD ALTITUDE", "Label": "ALTITUDE", "AxisId": 51, "Columns": 5, "TestValues": ["18800", "35900"]},
+    {"Index": 5, "Id": "LCD VERTICAL SPEED", "Label": "VERTICAL SPEED", "AxisId": 52, "Columns": 5, "Description": "Shows only while the V/S window is on (the V/S WINDOW output, or the V/S LED, which controls the same window).", "TestValues": ["1800", "-5800"], "StartValue": "1800", "BeforeTest": [{"Output": "V/S WINDOW", "State": 1}, {"Output": "V/S", "State": 1}], "AfterTest": [{"Output": "V/S", "State": 0}, {"Output": "V/S WINDOW", "State": 0}]},
+    {"Index": 6, "Id": "LCD COURSE FO", "Label": "COURSE F/O", "AxisId": 53, "Columns": 3, "TestValues": ["188", "359"]}
   ]
 }

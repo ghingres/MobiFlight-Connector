@@ -26,13 +26,22 @@ namespace MobiFlightCpFlight.Protocol
     /// <summary>One LED or function the host sets with an <c>L</c> command, as described in the device file.</summary>
     public sealed class CpFlightOutputInfo
     {
-        /// <summary>Unique id and label of the output in the joystick definition.</summary>
+        /// <summary>Unique id of the output, also its id in the joystick definition.</summary>
         public string Id { get; }
 
         /// <summary>The two digits at the end of the L command (for example 27 in L0127), or of the X command for a display window (02 in X1102).</summary>
         public int Component { get; }
 
         public CpFlightOutputKind Kind { get; }
+
+        /// <summary>The label of the output in the joystick definition. The id, unless the device file gives another one.</summary>
+        public string JoystickLabel { get; }
+
+        /// <summary>
+        /// The byte of the output in the joystick definition. The component number, unless the device file gives another
+        /// one (a window output such as X1002 has the same number as display V02, and a byte is used once).
+        /// </summary>
+        public int JoystickByte { get; }
 
         /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
         public string Description { get; }
@@ -51,11 +60,14 @@ namespace MobiFlightCpFlight.Protocol
         public bool ClearAtStop { get; }
 
         public CpFlightOutputInfo(string id, int component, CpFlightOutputKind kind,
-            bool? verifyAfterSend = null, bool? clearAtStop = null, string description = "")
+            bool? verifyAfterSend = null, bool? clearAtStop = null, string description = "",
+            string joystickLabel = null, int? joystickByte = null)
         {
             Id = id;
             Component = component;
             Kind = kind;
+            JoystickLabel = joystickLabel ?? id;
+            JoystickByte = joystickByte ?? component;
             Description = description ?? string.Empty;
             VerifyAfterSend = verifyAfterSend ?? kind == CpFlightOutputKind.Led;
             ClearAtStop = clearAtStop ?? !(kind == CpFlightOutputKind.Battery

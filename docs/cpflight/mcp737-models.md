@@ -1,7 +1,7 @@
 # The MCP737 models: EL, NG and PRO
 
 MobiFlight supports three CPFlight MCP737 mode control panels. Each has a device file in `Joysticks/cpflight/`
-(`mcp737el`, `mcp737ng`, `mcp737pro`), a MobiFlight definition (`cpflight_<model>.joystick.json`) and a generated
+(`device.mcp737el.json`, `device.mcp737ng.json`, `device.mcp737pro.json`) and a generated
 reference page ([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md)). The three
 files list the same keys, LEDs and windows, because the models speak the same commands. They differ in the notes,
 and in how the panel can be connected.
