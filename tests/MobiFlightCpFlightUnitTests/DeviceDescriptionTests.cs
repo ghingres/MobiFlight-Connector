@@ -164,6 +164,58 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
+        #region StateAfterStart and SendFirst
+
+        [TestMethod]
+        [DataRow("", null, false)]
+        [DataRow(",\"StateAfterStart\":0,\"SendFirst\":true", 0, true)]
+        public void Parse_ShouldReadTheStartFields_WhenAnOutputHasThem(string startEntries, int? expectedState, bool expectedFirst)
+        {
+            // Arrange
+            string outputs = "[{\"Id\":\"LAMP\",\"Component\":21,\"Kind\":\"Led\"" + startEntries + "}]";
+
+            // Act
+            var output = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: outputs), LoadShippedSchema(), "device.test.json").FindOutput("LAMP");
+
+            // Assert
+            Assert.AreEqual(expectedState, output.StateAfterStart);
+            Assert.AreEqual(expectedFirst, output.SendFirst);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenABatteryOutputHasNoStateAfterStart()
+        {
+            // Arrange
+            string outputs = "[{\"Id\":\"BATTERY\",\"Component\":95,\"Kind\":\"Battery\"}]";
+
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(outputs: outputs));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "needs StateAfterStart");
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        [DataRow("MCP737PRO")]
+        public void ShippedFiles_ShouldStartLitAndSendOnlyTheBatteryFirst_WhenLoaded(string model)
+        {
+            // Arrange
+            var device = TestDevices.Load(model);
+
+            // Act
+            var marked = device.Outputs.Where(output => output.SendFirst || output.StateAfterStart is not null).ToList();
+
+            // Assert
+            Assert.HasCount(1, marked);
+            Assert.AreEqual(CpFlightOutputKind.Battery, marked[0].Kind);
+            Assert.AreEqual(1, marked[0].StateAfterStart);
+            Assert.IsTrue(marked[0].SendFirst);
+        }
+
+        #endregion
+
         #region RewritesDisplay
 
         private const string MachModeOutput = "[{\"Id\":\"MODE\",\"Component\":55,\"Kind\":\"MachMode\"REWRITES}]";

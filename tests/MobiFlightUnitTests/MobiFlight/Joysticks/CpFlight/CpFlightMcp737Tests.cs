@@ -992,6 +992,24 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
+        public void Battery_ShouldBeSentBeforeTheOtherOutputs_WhenItWasSetLast()
+        {
+            // Arrange
+            StartUntilDumpComplete();
+            panelUnderTest.SetOutputDeviceState("N1", 1);
+            panelUnderTest.SetOutputDeviceState("BATTERY", 0);
+
+            // Act
+            panelUnderTest.UpdateOutputDeviceStates();
+
+            // Assert
+            var batteryPosition = fakePort.Written.IndexOf("L1195");
+            var ledPosition = fakePort.Written.IndexOf("L0121");
+            Assert.IsGreaterThanOrEqualTo(0, batteryPosition, string.Join(",", fakePort.Written));
+            Assert.IsGreaterThan(batteryPosition, ledPosition, string.Join(",", fakePort.Written));
+        }
+
+        [TestMethod]
         public void SpeedWindow_ShouldBeWrittenAgain_WhenIasMachModeChanges()
         {
             // Arrange

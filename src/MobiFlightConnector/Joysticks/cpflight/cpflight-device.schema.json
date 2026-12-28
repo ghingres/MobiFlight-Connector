@@ -91,6 +91,8 @@
           "VerifyAfterSend": { "description": "Send the command a second time shortly after, to cover a command the panel missed. Default: true for Led, false otherwise. Set false for lamp test and backlight.", "type": "boolean" },
           "ClearAtStop": { "description": "Turn the output off when the config stops. Default: true for Led, MachMode and SpeedLetter; false for AutoThrottleDisengage, Battery and DisplayWindow.", "type": "boolean" },
           "RewritesDisplay": { "description": "The Id of a display in this file whose value is written again after every change of this output. Required for MachMode (checked by the loader): the panel keeps one speed value per mode.", "type": "string", "minLength": 1 },
+          "StateAfterStart": { "description": "The state the panel itself has right after a session starts. No command is sent while the config wants that same state. Required for Battery (checked by the loader).", "type": "integer", "minimum": 0, "maximum": 2 },
+          "SendFirst": { "description": "Send this output before all others, because it decides the state of the panel (the battery). Default: false.", "type": "boolean" },
           "Description": { "type": "string" }
         }
       }

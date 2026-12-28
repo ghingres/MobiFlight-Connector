@@ -66,9 +66,22 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public string RewritesDisplay { get; }
 
+        /// <summary>
+        /// The state the panel itself has right after a session starts, or null when it is not known. The first command
+        /// is only sent when the config wants another state. The battery has 1: the panel starts lit after K999.
+        /// </summary>
+        public int? StateAfterStart { get; }
+
+        /// <summary>
+        /// True when this output is sent before all others, because it decides the state of the panel the others land
+        /// in (the battery: cold and dark, or lit).
+        /// </summary>
+        public bool SendFirst { get; }
+
         public CpFlightOutputInfo(string id, int component, CpFlightOutputKind kind,
             bool? verifyAfterSend = null, bool? clearAtStop = null, string description = "",
-            string joystickLabel = null, int? joystickByte = null, string rewritesDisplay = null)
+            string joystickLabel = null, int? joystickByte = null, string rewritesDisplay = null,
+            int? stateAfterStart = null, bool sendFirst = false)
         {
             Id = id;
             Component = component;
@@ -77,6 +90,8 @@ namespace MobiFlightCpFlight.Protocol
             JoystickByte = joystickByte ?? component;
             Description = description ?? string.Empty;
             RewritesDisplay = rewritesDisplay;
+            StateAfterStart = stateAfterStart;
+            SendFirst = sendFirst;
             VerifyAfterSend = verifyAfterSend ?? kind == CpFlightOutputKind.Led;
             ClearAtStop = clearAtStop ?? !(kind == CpFlightOutputKind.Battery
                 || kind == CpFlightOutputKind.AutoThrottleDisengage

@@ -56,6 +56,13 @@ namespace MobiFlightCpFlight.Protocol
             }
 
             ValidateRewrittenDisplays(problems, outputs, displays);
+
+            // Without the state after the start, "lit" would be sent to a panel that is lit already.
+            foreach (var output in outputs.Where(output => output.Kind == CpFlightOutputKind.Battery && output.StateAfterStart is null))
+            {
+                problems.Add($"Output '{output.Id}' is a Battery output, so it needs StateAfterStart: the state the panel has when a session starts.");
+            }
+
             ValidateValues(problems, values ?? []);
 
             return problems;

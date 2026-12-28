@@ -17,11 +17,6 @@ namespace MobiFlight.Joysticks.CpFlight
     /// </summary>
     internal sealed class CpFlightOutputWriter
     {
-        private const string BatteryOutputId = "BATTERY";
-
-        // The panel starts lit after K999, so "lit" needs no command.
-        private const int BatteryLit = 1;
-
         // After a knob turn the config gets this long to catch up (knob -> input config -> variable -> display config)
         // before the value it holds is written to the window again.
         private static readonly TimeSpan KnobHold = TimeSpan.FromMilliseconds(500);
@@ -112,8 +107,8 @@ namespace MobiFlight.Joysticks.CpFlight
 
         /// <summary>
         /// The session was (re)started, so the panel has forgotten everything it was sent. Everything the config wants is
-        /// sent again once the panel is ready. The battery is the exception: the panel starts lit after K999, so
-        /// "lit" needs no command.
+        /// sent again once the panel is ready. An output whose state after a start is known (StateAfterStart in the device
+        /// file) is the exception: the battery starts lit after K999, so "lit" needs no command.
         /// </summary>
         public void Restart()
         {
@@ -125,7 +120,10 @@ namespace MobiFlight.Joysticks.CpFlight
             // no longer says what a window shows. An output test command still waiting is dropped too.
             knobValue.Clear();
             testCommands.Clear();
-            sentLeds[BatteryOutputId] = BatteryLit;
+            foreach (var output in device.Outputs.Where(output => output.StateAfterStart is not null))
+            {
+                sentLeds[output.Id] = output.NormalizeState(output.StateAfterStart.Value);
+            }
         }
 
         /// <summary>Remembers the state the config wants for a LED. It is sent on the next <see cref="Flush"/>.</summary>
@@ -302,10 +300,13 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             if (!connection.IsReady) return;
 
-            // Battery first, so the other outputs land in the intended panel state.
-            if (!FlushLed(BatteryOutputId)) return;
+            // The SendFirst outputs of the device file (the battery) go first, so the others land in the intended panel state.
+            foreach (var output in device.Outputs.Where(output => output.SendFirst))
+            {
+                if (!FlushLed(output.Id)) return;
+            }
 
-            foreach (var id in desiredLeds.Keys.Where(k => k != BatteryOutputId).ToList())
+            foreach (var id in desiredLeds.Keys.Where(id => device.FindOutput(id)?.SendFirst != true).ToList())
             {
                 if (!FlushLed(id)) return;
             }
