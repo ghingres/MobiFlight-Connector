@@ -52,6 +52,7 @@ namespace MobiFlightCpFlight.Protocol
 
             foreach (var display in displays)
             {
+                ValidateDisplayFormat(problems, display);
                 ValidateDisplayTest(problems, display, outputIds);
             }
 
@@ -137,6 +138,39 @@ namespace MobiFlightCpFlight.Protocol
             }
         }
 
+        // The limits of a window must be in order and fit its digits, so a wrong file never makes the panel show nonsense.
+        private static void ValidateDisplayFormat(List<string> problems, CpFlightDisplayInfo display)
+        {
+            var format = display.Format;
+            if (format is null || format.Kind == CpFlightDisplayFormatKind.Degrees) return;
+
+            if (format.Min >= format.Max)
+            {
+                problems.Add($"Display '{display.DisplayId}' has a Format whose Min ({format.Min}) is not below its Max ({format.Max}).");
+            }
+
+            if (format.Kind == CpFlightDisplayFormatKind.SpeedOrMach)
+            {
+                if (format.MachMin >= format.MachMax)
+                {
+                    problems.Add($"Display '{display.DisplayId}' has a Format whose MachMin is not below its MachMax.");
+                }
+
+                return;
+            }
+
+            if (format.Kind == CpFlightDisplayFormatKind.Number && format.Min < 0)
+            {
+                problems.Add($"Display '{display.DisplayId}' has a Format of Kind Number with a Min below 0; use SignedNumber.");
+            }
+
+            var longest = System.Math.Max(System.Math.Abs((long)format.Min), System.Math.Abs((long)format.Max)).ToString().Length;
+            if (longest > format.Digits)
+            {
+                problems.Add($"Display '{display.DisplayId}' has a Format whose limits need {longest} digits, but Digits is {format.Digits}.");
+            }
+        }
+
         // The test fields of a display: every output a list names must exist, and every value must be one the window can
         // show, so a mistake in the file is reported when it loads and not while a panel is being tested.
         private static void ValidateDisplayTest(List<string> problems, CpFlightDisplayInfo display, HashSet<string> outputIds)
@@ -156,7 +190,7 @@ namespace MobiFlightCpFlight.Protocol
 
             foreach (var value in values)
             {
-                if (!CpFlightMcp737DisplayFormatter.TryFormat(display.DisplayIndex, value, out _))
+                if (!CpFlightMcp737DisplayFormatter.TryFormat(display, value, out _))
                 {
                     problems.Add($"Display '{display.DisplayId}' has the value '{value}' in TestValues or StartValue, which the window cannot show.");
                 }

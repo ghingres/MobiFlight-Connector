@@ -111,6 +111,18 @@ namespace MobiFlightCpFlight.Protocol
             public int State { get; set; }
         }
 
+        private sealed class FormatEntry
+        {
+            [JsonConverter(typeof(StringEnumConverter))]
+            public CpFlightDisplayFormatKind Kind { get; set; }
+            public int Min { get; set; }
+            public int Max { get; set; }
+            public int Digits { get; set; }
+            public int Step { get; set; } = 1;
+            public double MachMin { get; set; }
+            public double MachMax { get; set; }
+        }
+
         private sealed class DisplayEntry
         {
             public int Index { get; set; }
@@ -123,6 +135,7 @@ namespace MobiFlightCpFlight.Protocol
             public List<RequirementEntry> AfterTest { get; set; } = [];
             public List<string> TestValues { get; set; } = [];
             public string StartValue { get; set; }
+            public FormatEntry Format { get; set; }
         }
 
         // A value is either one offset (Offset, Size, Encoding) or several (Parts). The schema cannot say "one or the
@@ -201,7 +214,9 @@ namespace MobiFlightCpFlight.Protocol
                 entry.BeforeTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),
                 entry.AfterTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),
                 entry.TestValues,
-                entry.StartValue, entry.AxisId, entry.Columns)).ToList();
+                entry.StartValue, entry.AxisId, entry.Columns,
+                new CpFlightDisplayFormat(entry.Format.Kind, entry.Format.Min, entry.Format.Max, entry.Format.Digits, entry.Format.Step,
+                    entry.Format.MachMin, entry.Format.MachMax))).ToList();
             var inputAxes = file.InputAxes.Select(entry => new CpFlightInputAxisInfo(entry.Index, entry.Label, entry.AxisId, entry.Description)).ToList();
             var joystick = file.Joystick is null ? null : new CpFlightJoystickInfo(file.Joystick.InstanceName,
                 ParseUsbId(file.Joystick.VendorId), ParseUsbId(file.Joystick.ProductId), file.Joystick.Mode);

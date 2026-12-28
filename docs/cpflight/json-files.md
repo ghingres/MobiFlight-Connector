@@ -66,6 +66,7 @@ These fields hold what the MobiFlight joystick definition says and the rest of t
 | `JoystickLabel` | key, output | The label in the definition when it differs from the key's `Label` or the output's `Id`. A switch is one button, so its `SwitchOn` key carries the name of the switch (`FD CAPT`). Not allowed on a `SwitchOff` key. |
 | `JoystickByte` | output | The `Byte` in the definition when it differs from `Component`. The window outputs need it (102 and 105), because their component equals a display index and each byte is used once. |
 | `AxisId` | display, input axis | The axis id of the knob, 48 to 55, used once. A window without a knob has none. |
+| `Format` | display | How a value is written to the window, with its limits. See [adding-a-device.md](adding-a-device.md#how-a-window-shows-a-value). |
 | `Columns` | display | How many characters the window shows. Required when the file has a `Joystick` block. |
 | `InputAxes` | top level, optional | Values the panel reports that have no window to write: `Index` (the number after `V`), `Label`, `AxisId`, optional `Description`. The MCP737 files list the bank angle selector (`V09`) here. |
 

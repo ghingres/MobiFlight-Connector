@@ -47,7 +47,7 @@ namespace MobiFlightCpFlight.Protocol
 
             return device.Displays
                 .SelectMany(display => display.TestValues
-                    .Where(value => CpFlightMcp737DisplayFormatter.TryFormat(display.DisplayIndex, value, out _))
+                    .Where(value => CpFlightMcp737DisplayFormatter.TryFormat(display, value, out _))
                     .Select(value => new CpFlightDisplayTestStep(
                         display.DisplayId, display.Label, value, display.BeforeTest.Select(requirement => requirement.OutputId))))
                 .ToList();
@@ -71,7 +71,7 @@ namespace MobiFlightCpFlight.Protocol
             var display = device?.FindDisplayById(displayId);
             if (display is null || value is null) return false;
             if (!display.TestValues.Contains(value)) return false;
-            if (!CpFlightMcp737DisplayFormatter.TryFormat(display.DisplayIndex, value, out command)) return false;
+            if (!CpFlightMcp737DisplayFormatter.TryFormat(display, value, out command)) return false;
 
             displayIndex = display.DisplayIndex;
             return true;
@@ -93,7 +93,7 @@ namespace MobiFlightCpFlight.Protocol
 
             var display = device?.FindDisplayById(displayId);
             if (display is null || string.IsNullOrEmpty(display.StartValue)) return false;
-            if (!CpFlightMcp737DisplayFormatter.TryFormat(display.DisplayIndex, display.StartValue, out command)) return false;
+            if (!CpFlightMcp737DisplayFormatter.TryFormat(display, display.StartValue, out command)) return false;
 
             displayIndex = display.DisplayIndex;
             return true;

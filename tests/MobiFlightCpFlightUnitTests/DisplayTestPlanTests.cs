@@ -138,7 +138,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             var device = new CpFlightDeviceDescription(
-                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo(3, "LCD THREE", "THREE", testValues: ["359", "188", "270"])]);
+                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo(3, "LCD THREE", "THREE", testValues: ["359", "188", "270"],
+                    format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.Degrees))]);
 
             // Act
             var steps = CpFlightDisplayTest.Build(device);
@@ -152,7 +153,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange: 359 is a fine heading value, but this file only lists 188 for the window.
             var device = new CpFlightDeviceDescription(
-                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo(3, "LCD THREE", "THREE", testValues: ["188"])]);
+                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo(3, "LCD THREE", "THREE", testValues: ["188"],
+                    format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.Degrees))]);
 
             // Act
             bool listed = CpFlightDisplayTest.TryGetCommand(device, "LCD THREE", "188", out _, out _);

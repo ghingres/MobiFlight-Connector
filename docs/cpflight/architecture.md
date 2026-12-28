@@ -29,7 +29,7 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
 |---|---|
 | `CpFlightMcp737Protocol`, `CpFlightMessage`, `CpFlightFrameDecoder` | Builds the commands (`L`, `V`, `X`, `Q001`, `K999`) and reads the panel's messages (`K`, `V`, `E0`, the identity lines). Pure functions, no I/O. |
 | `CpFlightModuleCatalog`, `CpFlightModuleList` | The ids a panel chain can name in `MOD485` (loaded once from the `Modules` section of `cpflight.config.json`) and the parser that reads them (longest id first, unknown ids skipped, an upgraded `M_` module replaces its standard version). |
-| `CpFlightMcp737DisplayFormatter` | Turns a number from a config into the text a display window accepts (clamping, padding, the sign of V/S). |
+| `CpFlightMcp737DisplayFormatter` | Turns a number from a config into the text a display window accepts (clamping, padding, the sign of V/S), by the `Format` of the display in the device file. |
 | `CpFlightSession` | One conversation with a panel, driven by `Poll()`. Starts with `Q001`, recovers from a stale session, tells a state dump from user actions, and raises events (`Ready`, `KeyReceived`, `ValueReceived`, `OffsetValueReceived`, `StateDump`). No threads or timers: tests give it a fake port and clock. |
 | `CpFlightCaptureWriter`, `CpFlightCapturingTransport` | The capture mode: a wrapper around the transport that copies every byte to a capture file (serial number masked, size limited). See `capture.md`. |
 | `CpFlightCaptureChecklist` | Builds the guided capture checklist (buttons, switches, window knobs) from a device description. See `capture.md`. |

@@ -5,49 +5,43 @@ namespace MobiFlightCpFlight.Protocol
 {
     /// <summary>
     /// Turns the value text of a MobiFlight output config into the V command payload, clamped to what the panel can
-    /// show. The firmware itself may still round a value (altitude and V/S are truncated to hundreds on firmware 116).
+    /// show. The limits come from the Format of the display in the device file. The firmware itself may still round a value (altitude and V/S are truncated to hundreds on firmware 116).
     /// </summary>
     public static class CpFlightMcp737DisplayFormatter
     {
-        public const int SpeedMin = 100;
-        public const int SpeedMax = 400;
-        public const int MachMinHundredths = 40;
-        public const int MachMaxHundredths = 99;
-        public const int AltitudeMax = 50000;
-        public const int VerticalSpeedMax = 6000;
-
-        /// <summary>Returns the full V command (e.g. "V02 250"), or false when the text is not a number.</summary>
-        public static bool TryFormat(int index, string text, out string command)
+        /// <summary>
+        /// Returns the full V command (e.g. "V02 250") for a window, or false when the text is not a number, the window is
+        /// null or it has no format.
+        /// </summary>
+        /// <param name="display">The window, with its <see cref="CpFlightDisplayInfo.Format"/> from the device file.</param>
+        public static bool TryFormat(CpFlightDisplayInfo display, string text, out string command)
         {
             command = null;
-            if (!TryParseNumber(text, out double value)) return false;
+            var format = display?.Format;
+            if (format is null || !TryParseNumber(text, out double value)) return false;
 
             string payload;
-            switch (index)
+            switch (format.Kind)
             {
-                case 1:
-                case 3:
-                case 6:
+                case CpFlightDisplayFormatKind.Degrees:
                     payload = " " + WrapDegrees(value).ToString("D3", CultureInfo.InvariantCulture);
                     break;
-                case 2:
-                    payload = FormatSpeed(value);
+                case CpFlightDisplayFormatKind.SpeedOrMach:
+                    payload = FormatSpeed(value, format);
                     break;
-                case 4:
-                    int feet = (int)Math.Round(Clamp(value, 0, AltitudeMax), MidpointRounding.AwayFromZero);
-                    // The panel keeps hundreds only; truncating here keeps equal displays equal.
-                    payload = (feet / 100 * 100).ToString("D5", CultureInfo.InvariantCulture);
+                case CpFlightDisplayFormatKind.Number:
+                    payload = LimitNumber(value, format).ToString("D" + format.Digits, CultureInfo.InvariantCulture);
                     break;
-                case 5:
-                    int fpm = (int)Math.Round(Clamp(value, -VerticalSpeedMax, VerticalSpeedMax), MidpointRounding.AwayFromZero);
+                case CpFlightDisplayFormatKind.SignedNumber:
+                    int signedNumber = LimitNumber(value, format);
                     // A sign is required: an unsigned payload garbles the window.
-                    payload = (fpm < 0 ? "-" : "+") + Math.Abs(fpm).ToString("D4", CultureInfo.InvariantCulture);
+                    payload = (signedNumber < 0 ? "-" : "+") + Math.Abs(signedNumber).ToString("D" + format.Digits, CultureInfo.InvariantCulture);
                     break;
                 default:
                     return false;
             }
 
-            command = CpFlightMcp737Protocol.Display(index, payload);
+            command = CpFlightMcp737Protocol.Display(display.DisplayIndex, payload);
             return true;
         }
 
@@ -64,17 +58,27 @@ namespace MobiFlightCpFlight.Protocol
         }
 
         // Values below 1 are Mach (0.78); everything else is knots.
-        private static string FormatSpeed(double value)
+        private static string FormatSpeed(double value, CpFlightDisplayFormat format)
         {
             if (value > 0 && value < 1)
             {
-                int hundredths = (int)Math.Round(value * 100, MidpointRounding.AwayFromZero);
-                hundredths = Math.Min(MachMaxHundredths, Math.Max(MachMinHundredths, hundredths));
+                int hundredths = ToHundredths(value);
+                hundredths = Math.Min(ToHundredths(format.MachMax), Math.Max(ToHundredths(format.MachMin), hundredths));
                 return " ." + hundredths.ToString("D2", CultureInfo.InvariantCulture);
             }
 
-            int knots = (int)Math.Round(Clamp(value, SpeedMin, SpeedMax), MidpointRounding.AwayFromZero);
+            int knots = (int)Math.Round(Clamp(value, format.Min, format.Max), MidpointRounding.AwayFromZero);
             return " " + knots.ToString("D3", CultureInfo.InvariantCulture);
+        }
+
+        private static int ToHundredths(double mach)
+            => (int)Math.Round(mach * 100, MidpointRounding.AwayFromZero);
+
+        // The panel keeps hundreds of feet only; cutting down to the Step here keeps equal displays equal.
+        private static int LimitNumber(double value, CpFlightDisplayFormat format)
+        {
+            int number = (int)Math.Round(Clamp(value, format.Min, format.Max), MidpointRounding.AwayFromZero);
+            return number / format.Step * format.Step;
         }
 
         // 360 and above are ignored by the panel, so degrees wrap here.

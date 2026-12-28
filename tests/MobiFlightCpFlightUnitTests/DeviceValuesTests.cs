@@ -24,7 +24,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         /// <summary>The text of a minimal description file with the given entries in its "Values" section.</summary>
         private static string DescriptionJson(params string[] valueEntries)
             => """{ "Model": "TEST1", "Label": "Test panel", "Keys": [ { "Id": 10, "Label": "SPD INTV", "Kind": "Momentary" } ], """
-               + """ "Outputs": [ { "Id": "N1", "Component": 21, "Kind": "Led" } ], "Displays": [ { "Index": 1, "Id": "LCD ONE", "Label": "ONE" } ], """
+               + """ "Outputs": [ { "Id": "N1", "Component": 21, "Kind": "Led" } ], "Displays": [ { "Index": 1, "Id": "LCD ONE", "Label": "ONE", "Format": { "Kind": "Degrees" } } ], """
                + "\"Values\": [" + string.Join(",", valueEntries) + "] }";
 
         private static CpFlightDeviceDescription Parse(params string[] valueEntries)

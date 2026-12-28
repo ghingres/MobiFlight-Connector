@@ -750,7 +750,8 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                 [],
                 [],
                 [
-                    new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING", testValues: ["188", "359"]),
+                    new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING", testValues: ["188", "359"],
+                        format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.Degrees)),
                     new CpFlightDisplayInfo(9, "LCD UNKNOWN", "UNKNOWN", testValues: ["188", "359"]),
                 ]);
             var checklistHandler = new CpFlightSettingsHandler(
@@ -776,7 +777,8 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                 [],
                 [new CpFlightOutputInfo("V/S WINDOW", 5, CpFlightOutputKind.DisplayWindow)],
                 [new CpFlightDisplayInfo(5, "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
-                    beforeTest: [new CpFlightOutputRequirement("V/S WINDOW", 1)], testValues: ["1800", "-5800"], startValue: "1800")]);
+                    beforeTest: [new CpFlightOutputRequirement("V/S WINDOW", 1)], testValues: ["1800", "-5800"], startValue: "1800",
+                    format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.SignedNumber, min: -6000, max: 6000, digits: 4))]);
             var checklistHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);
 
@@ -1062,7 +1064,8 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                     new CpFlightDisplayInfo(5, "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
                         beforeTest: [new CpFlightOutputRequirement("V/S WINDOW", 1), new CpFlightOutputRequirement("V/S", 1)],
                         afterTest: [new CpFlightOutputRequirement("V/S", 0), new CpFlightOutputRequirement("V/S WINDOW", 0)],
-                        startValue: "1800"),
+                        startValue: "1800",
+                        format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.SignedNumber, min: -6000, max: 6000, digits: 4)),
                 ]);
             var checklistHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);

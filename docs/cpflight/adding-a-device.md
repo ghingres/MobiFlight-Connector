@@ -16,7 +16,7 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Keys` | `K<id>` message the panel can send | `Id`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), optional `JoystickLabel`, `Description` |
 | `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `JoystickLabel`, `JoystickByte`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `StateAfterStart`, `SendFirst`, `Description` |
 | `InputAxes` (optional) | value reported with a `V` message that has no window | `Index`, `Label`, `AxisId`, optional `Description` |
-| `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, `Columns` (required with a `Joystick` block), optional `AxisId`, `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
+| `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, `Format` (see below), `Columns` (required with a `Joystick` block), optional `AxisId`, `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
 | `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
 
 Output `Kind` values: `Led` (0 = off, anything else = on), `MachMode`, `SpeedLetter`, `AutoThrottleDisengage`,
@@ -30,6 +30,21 @@ stored one after a change.
 `StateAfterStart` is the state the panel itself has when a session starts; nothing is sent while the config wants that same
 state. A `Battery` output must have it (the MCP737 starts lit, so `1`). `SendFirst` sends an output before all others; the
 battery has it, so the other outputs land in the right panel state.
+
+## How a window shows a value
+
+`Format` of a display says how a number from a config is written to the window. Values outside the limits are sent as the
+nearest limit.
+
+| `Kind` | Shows | Fields |
+|---|---|---|
+| `Degrees` | a course or heading, wrapped into 000 to 359 | none |
+| `SpeedOrMach` | a value between 0 and 1 as Mach (`.78`), anything else as knots (`250`) | `Min`, `Max` (knots), `MachMin`, `MachMax` |
+| `Number` | a number padded with zeros, no sign (altitude `12300`) | `Min`, `Max`, `Digits`, optional `Step` |
+| `SignedNumber` | the same with a sign, always (V/S `+1500`) | `Min`, `Max`, `Digits`, optional `Step` |
+
+`Step` cuts the value down to a multiple: 100 for the altitude, because the panel keeps hundreds only. A new kind needs a
+code change; other limits do not.
 
 ## What a window needs for the test
 
@@ -81,6 +96,8 @@ kinds, no unknown fields. The C# validator then checks the rules that span entri
 - axis ids are unique across displays and input axes, and an input axis never has the index of a display;
 - `RewritesDisplay` of an output names a display of the file, and every `MachMode` output has one;
 - every `Battery` output has a `StateAfterStart`;
+- in the `Format` of a display, `Min` is below `Max`, `MachMin` below `MachMax`, the limits fit `Digits`, and a `Number` has no
+  `Min` below 0;
 - a `SwitchOff` key has no `JoystickLabel`;
 - with a `Joystick` block: the `InstanceName` is `CPFlight ` and the model name, every display has `Columns`, and no two
   outputs or displays have the same joystick byte (`JoystickByte` or `Component` of an output, `Index` of a display);

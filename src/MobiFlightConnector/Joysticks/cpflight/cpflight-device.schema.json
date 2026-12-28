@@ -6,6 +6,39 @@
   "additionalProperties": false,
   "required": [ "Model", "Label", "Keys", "Outputs", "Displays" ],
   "definitions": {
+    "DisplayFormat": {
+      "description": "How a value is written to the window. Each kind has its own fields; the loader also checks that Min is below Max and that the limits fit Digits.",
+      "type": "object",
+      "required": [ "Kind" ],
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": { "Kind": { "description": "A course or heading, wrapped into 000 to 359.", "enum": [ "Degrees" ] } }
+        },
+        {
+          "additionalProperties": false,
+          "required": [ "Min", "Max", "MachMin", "MachMax" ],
+          "properties": {
+            "Kind": { "description": "A value between 0 and 1 is Mach, everything else is knots.", "enum": [ "SpeedOrMach" ] },
+            "Min": { "description": "The lowest speed sent, in knots.", "type": "integer", "minimum": 0, "maximum": 999 },
+            "Max": { "description": "The highest speed sent, in knots.", "type": "integer", "minimum": 0, "maximum": 999 },
+            "MachMin": { "description": "The lowest Mach number sent, for example 0.40.", "type": "number", "minimum": 0, "maximum": 0.99 },
+            "MachMax": { "description": "The highest Mach number sent, for example 0.99.", "type": "number", "minimum": 0, "maximum": 0.99 }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [ "Min", "Max", "Digits" ],
+          "properties": {
+            "Kind": { "description": "Number has no sign (altitude). SignedNumber always has one (vertical speed).", "enum": [ "Number", "SignedNumber" ] },
+            "Min": { "description": "The lowest value sent.", "type": "integer", "minimum": -999999, "maximum": 999999 },
+            "Max": { "description": "The highest value sent.", "type": "integer", "minimum": -999999, "maximum": 999999 },
+            "Digits": { "description": "The number of digits, padded with zeros, without the sign.", "type": "integer", "minimum": 1, "maximum": 6 },
+            "Step": { "description": "The value is cut down to a multiple of this, for example 100 for the altitude. Default: 1.", "type": "integer", "minimum": 1, "maximum": 10000 }
+          }
+        }
+      ]
+    },
     "OutputState": {
       "type": "object",
       "additionalProperties": false,
@@ -128,12 +161,13 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [ "Index", "Id", "Label" ],
+        "required": [ "Index", "Id", "Label", "Format" ],
         "properties": {
           "Index": { "description": "The two digits after V in the panel message (1 for V01).", "type": "integer", "minimum": 1, "maximum": 99 },
           "Id": { "description": "Unique id; also the LcdDisplay address in the MobiFlight joystick definition.", "type": "string", "minLength": 1 },
           "Label": { "type": "string", "minLength": 1 },
           "AxisId": { "description": "The axis id of the window's knob in the MobiFlight joystick definition. Leave it out for a window without a knob. MobiFlight accepts 48 to 55 only. Unique in the file.", "type": "integer", "minimum": 48, "maximum": 55 },
+          "Format": { "$ref": "#/definitions/DisplayFormat" },
           "Columns": { "description": "How many characters the window shows. Needed when the file has a Joystick block.", "type": "integer", "minimum": 1, "maximum": 255 },
           "Description": { "type": "string" },
           "TestValues": {

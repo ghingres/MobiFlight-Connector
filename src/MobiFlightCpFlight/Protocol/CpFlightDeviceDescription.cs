@@ -107,9 +107,13 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>How many characters the window shows, or 0 when the device file does not say.</summary>
         public int Columns { get; }
 
+        /// <summary>How a value is written to the window, or null when nothing can be written to it. A device file always gives one.</summary>
+        public CpFlightDisplayFormat Format { get; }
+
         public CpFlightDisplayInfo(int displayIndex, string displayId, string label, string description = "",
             IEnumerable<CpFlightOutputRequirement> beforeTest = null, IEnumerable<CpFlightOutputRequirement> afterTest = null,
-            IEnumerable<string> testValues = null, string startValue = null, int? axisId = null, int columns = 0)
+            IEnumerable<string> testValues = null, string startValue = null, int? axisId = null, int columns = 0,
+            CpFlightDisplayFormat format = null)
         {
             DisplayIndex = displayIndex;
             DisplayId = displayId;
@@ -121,6 +125,7 @@ namespace MobiFlightCpFlight.Protocol
             StartValue = startValue ?? string.Empty;
             AxisId = axisId;
             Columns = columns;
+            Format = format;
         }
     }
 

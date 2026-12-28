@@ -64,11 +64,11 @@
     {"Index": 9, "Label": "BANK ANGLE", "AxisId": 54, "Description": "The bank angle limit selector, reported as V09. The panel has no window the host can write for it."}
   ],
   "Displays": [
-    {"Index": 1, "Id": "LCD COURSE CAPT", "Label": "COURSE CAPT", "AxisId": 48, "Columns": 3, "TestValues": ["188", "359"]},
-    {"Index": 2, "Id": "LCD SPEED", "Label": "IAS/MACH", "AxisId": 49, "Columns": 4, "Description": "Shows only while the speed window is on (the SPEED WINDOW output).", "TestValues": ["188", "0.78"], "BeforeTest": [{"Output": "SPEED WINDOW", "State": 1}]},
-    {"Index": 3, "Id": "LCD HEADING", "Label": "HEADING", "AxisId": 50, "Columns": 3, "TestValues": ["188", "359"]},
-    {"Index": 4, "Id": "LCD ALTITUDE", "Label": "ALTITUDE", "AxisId": 51, "Columns": 5, "TestValues": ["18800", "35900"]},
-    {"Index": 5, "Id": "LCD VERTICAL SPEED", "Label": "VERTICAL SPEED", "AxisId": 52, "Columns": 5, "Description": "Shows only while the V/S window is on (the V/S WINDOW output, or the V/S LED, which controls the same window).", "TestValues": ["1800", "-5800"], "StartValue": "1800", "BeforeTest": [{"Output": "V/S WINDOW", "State": 1}, {"Output": "V/S", "State": 1}], "AfterTest": [{"Output": "V/S", "State": 0}, {"Output": "V/S WINDOW", "State": 0}]},
-    {"Index": 6, "Id": "LCD COURSE FO", "Label": "COURSE F/O", "AxisId": 53, "Columns": 3, "TestValues": ["188", "359"]}
+    {"Index": 1, "Id": "LCD COURSE CAPT", "Label": "COURSE CAPT", "AxisId": 48, "Columns": 3, "Format": {"Kind": "Degrees"}, "TestValues": ["188", "359"]},
+    {"Index": 2, "Id": "LCD SPEED", "Label": "IAS/MACH", "AxisId": 49, "Columns": 4, "Format": {"Kind": "SpeedOrMach", "Min": 100, "Max": 400, "MachMin": 0.40, "MachMax": 0.99}, "Description": "Shows only while the speed window is on (the SPEED WINDOW output).", "TestValues": ["188", "0.78"], "BeforeTest": [{"Output": "SPEED WINDOW", "State": 1}]},
+    {"Index": 3, "Id": "LCD HEADING", "Label": "HEADING", "AxisId": 50, "Columns": 3, "Format": {"Kind": "Degrees"}, "TestValues": ["188", "359"]},
+    {"Index": 4, "Id": "LCD ALTITUDE", "Label": "ALTITUDE", "AxisId": 51, "Columns": 5, "Format": {"Kind": "Number", "Min": 0, "Max": 50000, "Digits": 5, "Step": 100}, "TestValues": ["18800", "35900"]},
+    {"Index": 5, "Id": "LCD VERTICAL SPEED", "Label": "VERTICAL SPEED", "AxisId": 52, "Columns": 5, "Format": {"Kind": "SignedNumber", "Min": -6000, "Max": 6000, "Digits": 4}, "Description": "Shows only while the V/S window is on (the V/S WINDOW output, or the V/S LED, which controls the same window).", "TestValues": ["1800", "-5800"], "StartValue": "1800", "BeforeTest": [{"Output": "V/S WINDOW", "State": 1}, {"Output": "V/S", "State": 1}], "AfterTest": [{"Output": "V/S", "State": 0}, {"Output": "V/S WINDOW", "State": 0}]},
+    {"Index": 6, "Id": "LCD COURSE FO", "Label": "COURSE F/O", "AxisId": 53, "Columns": 3, "Format": {"Kind": "Degrees"}, "TestValues": ["188", "359"]}
   ]
 }

@@ -563,7 +563,7 @@ namespace MobiFlight.Joysticks.CpFlight
                     return;
                 }
 
-                if (!CpFlightMcp737DisplayFormatter.TryFormat(display.DisplayIndex, value, out string command))
+                if (!CpFlightMcp737DisplayFormatter.TryFormat(display, value, out string command))
                 {
                     if (warned.Add("value " + address))
                         Log.Instance.log($"{Name} received non-numeric value '{value}' for '{address}', ignoring.", LogSeverity.Warn);

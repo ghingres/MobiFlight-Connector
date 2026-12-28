@@ -9,7 +9,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
     public class DeviceDescriptionTests
     {
         private const string MinimalOutputs = "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\"}]";
-        private const string MinimalDisplays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\"}]";
+        private const string MinimalDisplays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"}}]";
         private const string MinimalKeys = "[{\"Id\":10,\"Label\":\"SPD INTV\",\"Kind\":\"Momentary\"}]";
 
         private static JSchema LoadShippedSchema()
@@ -33,7 +33,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldReadTheTestFieldsOfADisplay_WhenTheFileGivesThem()
         {
             // Arrange
-            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\","
+            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},"
                 + "\"TestValues\":[\"1800\",\"-5800\"],\"StartValue\":\"1800\","
                 + "\"BeforeTest\":[{\"Output\":\"WIN\",\"State\":1},{\"Output\":\"N1\",\"State\":1}],"
                 + "\"AfterTest\":[{\"Output\":\"N1\",\"State\":0},{\"Output\":\"WIN\",\"State\":0}]}]";
@@ -71,7 +71,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldNameTheDisplayAndTheOutput_WhenAListPointsAtAnUnknownOutput(string listName)
         {
             // Arrange
-            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"" + listName + "\":[{\"Output\":\"NO SUCH\",\"State\":1}]}]";
+            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},\"" + listName + "\":[{\"Output\":\"NO SUCH\",\"State\":1}]}]";
 
             // Act
             var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
@@ -88,7 +88,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldNameTheDisplayAndTheValue_WhenTheWindowCannotShowIt(string field, string json)
         {
             // Arrange
-            string displays = "[{\"Index\":3,\"Id\":\"LCD THREE\",\"Label\":\"THREE\",\"" + field + "\":" + json + "}]";
+            string displays = "[{\"Index\":3,\"Id\":\"LCD THREE\",\"Label\":\"THREE\",\"Format\":{\"Kind\":\"Degrees\"},\"" + field + "\":" + json + "}]";
 
             // Act
             var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
@@ -101,7 +101,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldRefuseAStateOtherThanZeroOrOne_WhenAListEntryHasOne()
         {
             // Arrange
-            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"BeforeTest\":[{\"Output\":\"N1\",\"State\":2}]}]";
+            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},\"BeforeTest\":[{\"Output\":\"N1\",\"State\":2}]}]";
 
             // Act
             // Assert
@@ -160,6 +160,59 @@ namespace MobiFlightCpFlight.Protocol.Tests
             {
                 Assert.HasCount(2, display.TestValues, display.DisplayId);
             }
+        }
+
+        #endregion
+
+        #region Display format
+
+        [TestMethod]
+        [DataRow("{\"Kind\":\"Number\",\"Min\":10,\"Max\":10,\"Digits\":2}", "not below its Max")]
+        [DataRow("{\"Kind\":\"Number\",\"Min\":-1,\"Max\":10,\"Digits\":2}", "use SignedNumber")]
+        [DataRow("{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":600,\"Digits\":3}", "need 4 digits")]
+        [DataRow("{\"Kind\":\"SpeedOrMach\",\"Min\":100,\"Max\":400,\"MachMin\":0.9,\"MachMax\":0.4}", "MachMin")]
+        [DataRow("{\"Kind\":\"Number\",\"Min\":0,\"Max\":10}", "Format")]
+        [DataRow("{\"Kind\":\"Degrees\",\"Max\":10}", "Format")]
+        public void Parse_ShouldFail_WhenTheFormatOfADisplayIsWrong(string format, string expectedInMessage)
+        {
+            // Arrange
+            string displays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"W\",\"Format\":" + format + "}]";
+
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
+
+            // Assert
+            StringAssert.Contains(exception.Message, expectedInMessage);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenADisplayHasNoFormat()
+        {
+            // Arrange
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(displays: "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"W\"}]"));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "Format");
+        }
+
+        [TestMethod]
+        [DataRow("1234", 1, "V01+0999")]
+        [DataRow("1234", 25, "V01+0975")]
+        [DataRow("-77", 25, "V01-0075")]
+        [DataRow("-3000", 25, "V01-2000")]
+        public void TryFormat_ShouldUseTheLimitsOfTheFile_WhenTheyDifferFromTheMcp737(string text, int step, string expected)
+        {
+            // Arrange
+            string format = "{\"Kind\":\"SignedNumber\",\"Min\":-2000,\"Max\":999,\"Digits\":4,\"Step\":" + step + "}";
+            string displays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"W\",\"Format\":" + format + "}]";
+            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(displays: displays), LoadShippedSchema(), "device.test.json");
+
+            // Act
+            CpFlightMcp737DisplayFormatter.TryFormat(device.FindDisplay(1), text, out string command);
+
+            // Assert
+            Assert.AreEqual(expected, command);
         }
 
         #endregion
@@ -318,7 +371,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         #region Joystick block
 
         private const string JoystickBlock = "\"Joystick\":{\"InstanceName\":\"CPFlight TEST1\",\"VendorId\":\"0x0403\",\"ProductId\":\"0x6001\"},";
-        private const string DisplayWithColumns = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\",\"AxisId\":48,\"Columns\":3}]";
+        private const string DisplayWithColumns = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"},\"AxisId\":48,\"Columns\":3}]";
 
         /// <summary>Puts extra top-level entries (each ending with a comma) in front of the text of a description file.</summary>
         private static string WithEntries(string entries, string json) => "{" + entries + json.Substring(1);
@@ -734,7 +787,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldFail_WhenDisplayIdClashesWithOutputId()
         {
             // Arrange
-            var json = DescriptionJson(displays: "[{\"Index\":1,\"Id\":\"N1\",\"Label\":\"ONE\"}]");
+            var json = DescriptionJson(displays: "[{\"Index\":1,\"Id\":\"N1\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"}}]");
 
             // Act
             var failure = ParseExpectingFailure(json);
