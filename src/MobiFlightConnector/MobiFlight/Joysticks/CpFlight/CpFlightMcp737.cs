@@ -42,7 +42,7 @@ namespace MobiFlight.Joysticks.CpFlight
         private const int BankAngleDisplayIndex = 9;
 
         private readonly CpFlightEndpoint endpoint;
-        // The keys, LED outputs and displays of this panel, read from the device file of its model (for example mcp737el.cpflight.json).
+        // The keys, LED outputs and displays of this panel, read from the device file of its model (for example device.mcp737el.json).
         private readonly CpFlightDeviceDescription device;
 
         // The three parts this adapter is built from. The adapter itself is only the MobiFlight side: it enumerates the

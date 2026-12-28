@@ -4,7 +4,7 @@ using Newtonsoft.Json.Schema;
 
 namespace MobiFlightCpFlight.Protocol.Tests
 {
-    /// <summary>Tests the device family catalogue (cpflight-families.json): its shape, its rules and its match with the device files.</summary>
+    /// <summary>Tests the CPFlight configuration file (cpflight.config.json): its families, its links to the device files, its module table, its rules and its match with the device files.</summary>
     [TestClass]
     public class FamilyCatalogTests
     {
@@ -88,6 +88,177 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             CollectionAssert.AreEqual(new[] { CpFlightFamilyInfo.McpAsciiProtocol }, protocols);
+        }
+
+        #endregion
+
+        #region Device links and module table
+
+        private static CpFlightConfig LoadShippedConfig()
+        {
+            List<string> problems = [];
+            var config = CpFlightFamilyCatalog.LoadConfigFolder(TestDevices.DeviceFolder, problems);
+            Assert.IsEmpty(problems, string.Join(" ", problems));
+            return config;
+        }
+
+        /// <summary>A configuration with one model and the given module entries (the text between the brackets of Modules).</summary>
+        private static string ConfigJson(string modules, string modelExtra = "")
+            => $$"""{ "Families": [ { "Id": "MCP", "Label": "Test family", "Protocol": "mcp-ascii", "Models": [ { "Model": "ONE"{{modelExtra}} } ] } ], "Modules": [ {{modules}} ] }""";
+
+        [TestMethod]
+        public void ShippedConfig_ShouldLinkEveryModelToAnExistingDeviceFileOfThatModel_WhenCompared()
+        {
+            // Arrange
+            var entries = LoadShippedConfig().Families.SelectMany(family => family.Models).ToList();
+
+            // Act / Assert
+            foreach (var entry in entries)
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(entry.Device), $"{entry.Model}: the configuration names no device file.");
+
+                var deviceFile = Directory.GetFiles(TestDevices.DeviceFolder, entry.Device, SearchOption.AllDirectories).SingleOrDefault();
+                Assert.IsNotNull(deviceFile, $"{entry.Model}: the device file {entry.Device} does not exist.");
+                StringAssert.Contains(File.ReadAllText(deviceFile), $"\"Model\": \"{entry.Model}\"", $"{entry.Device} does not describe {entry.Model}.");
+            }
+        }
+
+        [TestMethod]
+        public void ShippedConfig_ShouldKnowTheTwentyFiveModuleIdsOfTheTestSetup_WhenRead()
+        {
+            // Arrange
+            // Act
+            var modules = LoadShippedConfig().Modules;
+
+            // Assert
+            Assert.HasCount(25, modules);
+            Assert.HasCount(25, modules.Select(module => module.Id).Distinct(StringComparer.Ordinal).ToList());
+            Assert.IsTrue(modules.Any(module => module.Id == "M_NAV1"));
+            Assert.IsTrue(modules.All(module => !string.IsNullOrEmpty(module.Description)), "Every module id has a description.");
+        }
+
+        [TestMethod]
+        public void ShippedConfig_ShouldLinkModulesOnlyToExistingDeviceFiles_WhenTheyNameOne()
+        {
+            // Arrange
+            var linked = LoadShippedConfig().Modules.Where(module => !string.IsNullOrEmpty(module.Device)).ToList();
+
+            // Act / Assert
+            foreach (var module in linked)
+            {
+                var found = Directory.GetFiles(TestDevices.DeviceFolder, module.Device, SearchOption.AllDirectories).Length;
+                Assert.AreEqual(1, found, $"{module.Id}: the device file {module.Device} does not exist.");
+            }
+        }
+
+        [TestMethod]
+        public void ParseConfig_ShouldReadModulesAndDeviceLinks_WhenTheTextIsValid()
+        {
+            // Arrange
+            var json = ConfigJson(
+                """{ "Id": "EFI1", "Description": "EFIS 1", "Device": "device.efis.json" }, { "Id": "M_NAV1" }""",
+                """, "Device": "device.one.json" """);
+
+            // Act
+            var config = CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName);
+
+            // Assert
+            Assert.AreEqual("device.one.json", config.Families.Single().Models.Single().Device);
+            Assert.HasCount(2, config.Modules);
+            Assert.AreEqual("EFIS 1", config.Modules[0].Description);
+            Assert.AreEqual("device.efis.json", config.Modules[0].Device);
+            Assert.AreEqual(string.Empty, config.Modules[1].Device);
+            Assert.AreEqual(CpFlightModuleVariant.Upgraded, config.Modules[1].Variant);
+        }
+
+        [TestMethod]
+        public void ParseConfig_ShouldGiveNoModules_WhenTheModulesSectionIsMissing()
+        {
+            // Arrange
+            var json = CatalogJson("""{ "Model": "ONE" }""");
+
+            // Act
+            var config = CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName);
+
+            // Assert
+            Assert.IsEmpty(config.Modules);
+            Assert.HasCount(1, config.Families);
+        }
+
+        [TestMethod]
+        public void ParseConfig_ShouldReportDuplicateModuleIds_WhenAnIdIsListedTwice()
+        {
+            // Arrange
+            var json = ConfigJson("""{ "Id": "EFI1" }, { "Id": "EFI1" }""");
+
+            // Act
+            var exception = Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
+                () => CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName));
+
+            // Assert
+            StringAssert.Contains(string.Join(" ", exception.Problems), "Module id EFI1 is listed 2 times");
+        }
+
+        [TestMethod]
+        public void ParseConfig_ShouldReportDuplicateDeviceLinks_WhenTwoModelsShareAFile()
+        {
+            // Arrange
+            var json = """{ "Families": [ { "Id": "MCP", "Label": "T", "Protocol": "mcp-ascii", "Models": [ { "Model": "ONE", "Device": "device.a.json" }, { "Model": "TWO", "Device": "device.A.json" } ] } ] }""";
+
+            // Act
+            var exception = Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
+                () => CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName));
+
+            // Assert
+            StringAssert.Contains(string.Join(" ", exception.Problems), "is linked from 2 models");
+        }
+
+        [TestMethod]
+        [DataRow("""{ "Id": "EFI1", "Device": "efis.json" }""")]
+        [DataRow("""{ "Id": "EFI 1" }""")]
+        [DataRow("""{ "Id": "" }""")]
+        [DataRow("""{ "Description": "no id" }""")]
+        [DataRow("""{ "Id": "EFI1", "Unknown": 1 }""")]
+        public void ParseConfig_ShouldRejectTheEntry_WhenAModuleBreaksTheSchema(string module)
+        {
+            // Arrange
+            var json = ConfigJson(module);
+
+            // Act
+            var exception = Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
+                () => CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName));
+
+            // Assert
+            Assert.IsNotEmpty(exception.Problems);
+        }
+
+        [TestMethod]
+        public void ParseConfig_ShouldRejectADeviceLinkThatIsNotADeviceFileName_WhenTheNameIsWrong()
+        {
+            // Arrange
+            var json = ConfigJson(string.Empty, """, "Device": "mcp737el.cpflight.json" """);
+
+            // Act
+            var exception = Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
+                () => CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName));
+
+            // Assert
+            Assert.IsNotEmpty(exception.Problems);
+        }
+
+        [TestMethod]
+        public void LoadConfigFolder_ShouldGiveAnEmptyConfigAndAProblem_WhenTheFolderDoesNotExist()
+        {
+            // Arrange
+            List<string> problems = [];
+
+            // Act
+            var config = CpFlightFamilyCatalog.LoadConfigFolder(Path.Combine(Path.GetTempPath(), "cpflight-missing-" + Guid.NewGuid()), problems);
+
+            // Assert
+            Assert.IsEmpty(config.Families);
+            Assert.IsEmpty(config.Modules);
+            Assert.HasCount(1, problems);
         }
 
         #endregion

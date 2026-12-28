@@ -116,6 +116,11 @@ namespace MobiFlightCpFlight.Protocol
                 .ToList();
             var active = reported.Where(module => !superseded.Contains(module)).ToList();
 
+            if (unknown.Count > 0 && CpFlightModuleCatalog.All.Count == 0)
+            {
+                SafeReport(report, $"The module table is empty, so no module id can be recognised: {CpFlightFamilyCatalog.FileName} is missing or unusable.");
+            }
+
             if (unknown.Count > 0)
             {
                 SafeReport(report, $"The panel chain lists {unknown.Count} module id(s) this version does not know and ignores: {string.Join(", ", unknown)}.");

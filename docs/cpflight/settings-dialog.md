@@ -11,7 +11,7 @@ and the backend stores it and confirms with a state update.
 
 ## What the user can do
 
-- **Add a panel.** Pick the device family (from the family catalogue, see [family-catalogue.md](family-catalogue.md);
+- **Add a panel.** Pick the device family (from the configuration file, see [config-file.md](config-file.md);
   today only the mode control panels), then the model (the models come from the device description files in the
   `Joysticks` folder: MCP737EL, MCP737NG and MCP737PRO), then the connection. A model that the catalogue does not
   list, such as one from a user's own device file, sits in an **Other models** group. The connection: a USB serial port or a TCP/IP address. The EL and NG

@@ -1,8 +1,8 @@
 # Describing a CPFlight panel in a device file
 
 The keys, LED outputs and displays of a CPFlight panel are not written in C#. They are read at start-up from a
-`*.cpflight.json` file in the `Joysticks` folder, the same way MobiFlight reads its own `*.joystick.json` files.
-The shipped files are `mcp737el.cpflight.json`, `mcp737ng.cpflight.json` and `mcp737pro.cpflight.json`; the generated
+`device.<name>.json` file in the `Joysticks` folder, the same way MobiFlight reads its own `*.joystick.json` files.
+The shipped files are `device.mcp737el.json`, `device.mcp737ng.json` and `device.mcp737pro.json`; the generated
 references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp737pro.md](mcp737pro.md).
 [mcp737-models.md](mcp737-models.md) compares the three.
 
@@ -80,13 +80,13 @@ same `Model`, the first one found wins and the second is reported.
 
 ## Adding or changing an entry
 
-1. Edit the `*.cpflight.json` file. Take ids and component numbers from the vendor's serial documentation.
+1. Edit the `device.<name>.json` file. Take ids and component numbers from the vendor's serial documentation.
 2. Edit `cpflight_<model>.joystick.json` (for the EL, `cpflight_mcp737el.joystick.json`) so MobiFlight shows the same
    buttons, axes and outputs. Its `InstanceName` must be `CPFlight ` followed by the model name. A unit test compares the
    two files and fails when they disagree.
 3. Replace `docs/cpflight/<model>.md` with the text `CpFlightDeviceDocumentation.ToMarkdown` produces. A unit test fails
    when the page is out of date and says so.
-4. List the model in `cpflight-families.json` (see `family-catalogue.md`). [json-files.md](json-files.md) shows which
+4. List the model in `cpflight.config.json`, with its `Device` entry (see `config-file.md`). [json-files.md](json-files.md) shows which
    file to change for which kind of edit.
 5. Run the CPFlight unit tests.
 

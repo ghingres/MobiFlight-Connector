@@ -37,12 +37,19 @@ namespace MobiFlightCpFlight.Protocol
 
         public string Description { get; }
 
-        public CpFlightFamilyModel(string model, int? baudRate = null, CpFlightTcpDefaults tcpDefaults = null, string description = "")
+        /// <summary>
+        /// The file name of the device file of this model (for example <c>device.mcp737el.json</c>), as the configuration
+        /// file links it. Empty when the entry names none.
+        /// </summary>
+        public string Device { get; }
+
+        public CpFlightFamilyModel(string model, int? baudRate = null, CpFlightTcpDefaults tcpDefaults = null, string description = "", string device = "")
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             BaudRate = baudRate ?? DefaultBaudRate;
             TcpDefaults = tcpDefaults;
             Description = description ?? string.Empty;
+            Device = device ?? string.Empty;
         }
     }
 

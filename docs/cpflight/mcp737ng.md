@@ -1,7 +1,7 @@
 # CPFlight MCP737NG mode control panel (NG, NG-MAX)
 
 Model name reported by the panel: `MCP737NG`.
-Generated from `mcp737ng.cpflight.json`. Do not edit this page; edit the JSON file and generate it again.
+Generated from `device.mcp737ng.json`. Do not edit this page; edit the JSON file and generate it again.
 
 ## Keys
 

@@ -1,7 +1,7 @@
 # CPFlight MCP737EL mode control panel
 
 Model name reported by the panel: `MCP737EL`.
-Generated from `mcp737el.cpflight.json`. Do not edit this page; edit the JSON file and generate it again.
+Generated from `device.mcp737el.json`. Do not edit this page; edit the JSON file and generate it again.
 
 ## Keys
 

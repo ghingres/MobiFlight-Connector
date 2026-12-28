@@ -1,0 +1,88 @@
+# The CPFlight configuration file
+
+`cpflight.config.json` sits next to the device files (`src/MobiFlightConnector/Joysticks/cpflight`, installed in the
+`Joysticks` folder). It does three things the device files do not:
+
+- It groups the models into **families**, which is how the CPFlight dialog offers them (family, then model, then
+  connection type), and links each model to its **device file**.
+- It holds the **connection defaults** of each model: the baud rate of the USB connection, and the address and port the
+  dialog suggests for a TCP/IP connection.
+- It holds the **module table**: every module id a panel chain can report in its `MOD485` message, so the program can
+  read that message without any code that knows the ids.
+
+A device file still says what a model can do and which connections it supports (`Connections`). The configuration only
+says how to find and start it. `cpflight-config.schema.json` checks the shape of the file; the program checks the rules
+between entries. A configuration that cannot be read is logged as a warning: the models are listed without a family and
+every module id in a `MOD485` message counts as unknown, so a damaged file never takes the dialog away.
+
+## Layout
+
+```json
+{
+  "Families": [
+    {
+      "Id": "MCP",
+      "Label": "Mode control panel (MCP)",
+      "Protocol": "mcp-ascii",
+      "Models": [
+        { "Model": "MCP737EL", "Device": "device.mcp737el.json", "BaudRate": 38400 },
+        { "Model": "MCP737PRO", "Device": "device.mcp737pro.json", "BaudRate": 38400, "TcpDefaults": { "Host": "192.168.1.40", "Port": 4500 } }
+      ]
+    }
+  ],
+  "Modules": [
+    { "Id": "EFI1", "Description": "EFIS control panel 1 (captain)" },
+    { "Id": "M_NAV1", "Description": "NAV radio panel 1, upgraded version (replaces NAV1)" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `Id` | Short unique name of the family: letters, digits, `_` or `-`, up to 16 characters. |
+| `Label` | The name shown in the picker. |
+| `Protocol` | The wire protocol of every model in the family. `mcp-ascii` is the only one the program knows: the text protocol of the MCP737 panels. A new protocol needs code behind it, so the schema lists the keys that exist. |
+| `Models[].Model` | The model name, equal to the `Model` of its device file. |
+| `Models[].Device` | The file name of the model's device file, for example `device.mcp737el.json`. Optional in the schema, but the shipped entries all have it, and a unit test checks that the file exists and describes that model. Two models cannot share a file. |
+| `Models[].BaudRate` | Optional. The baud rate of the USB connection. Default 38400. |
+| `Models[].TcpDefaults.Host` | Optional. The address the device has out of the box. Leave it out when the device uses DHCP. |
+| `Models[].TcpDefaults.Port` | The TCP port. Required when `TcpDefaults` is present. |
+| `Models[].Description` | Optional note for people reading the file. |
+
+| `Modules[].Id` | A module id exactly as the panel chain writes it in `MOD485`, for example `EFI1` or `M_NAV1`: letters, digits and `_`, up to 16 characters. Unique. |
+| `Modules[].Description` | A short readable description. Not used by the protocol. |
+| `Modules[].Device` | Optional. The device file of the module, for example `device.efis.json`. Leave it out while no file describes the module. |
+
+Defaults are suggestions only: the user can change the address and the port. Do not enter a value that has not been
+checked against the vendor's manual or a capture; leave the field out instead.
+
+## The module table
+
+A panel chain names its modules in one line without separators: `MOD485EFI1EFI2NAV1M_NAV1`. The ids differ in length
+(`EFI1` has four characters, `BRTINT1` seven), so the program needs the table to tell where one id ends. When two ids
+start the same way it tries the longer one first. An id that is not in the table is logged as unknown and ignored, and
+the rest of the line is still read.
+
+An id that starts with `M_` is the **upgraded** version of the module with the same name without the prefix
+(`M_NAV1` replaces `NAV1`). Both are known; when a chain reports both, the upgraded one is used and the log says so.
+That `M_` rule is the only part of the module table that is code.
+
+To add a module id, add one entry to `Modules`. Ids that CPFlight's TestCPflightHardware program rejected (`WXR_`,
+`WXR1`, `VHF1`, `VHF2`, `DME1`, `DME2`) are deliberately not listed. Do not enter an id that has not been seen in a real
+`MOD485` line or a vendor document.
+
+## Rules
+
+- Family ids are unique, and a model is listed in one family only.
+- Every model of the configuration should have a `device.<name>.json` file, and the `Device` entry names it. A device
+  file that the configuration does not list still works: it is offered without a family, and one Info line says so in
+  the log.
+- Module ids are unique.
+- `TcpDefaults` belongs to models whose device file allows the `Tcp` connection. A unit test checks that the shipped files
+  agree.
+
+## Adding a model
+
+1. Write the device file (see `adding-a-device.md`).
+2. List the model under its family here, with its device file, its baud rate and, for an Ethernet model, its TCP defaults.
+3. Run the CPFlight unit tests. They fail when a device file is missing from the catalogue.

@@ -8,7 +8,7 @@ Status: the **MCP737EL** is tested on hardware (firmware 116, USB serial, FTDI 0
 3. MobiFlight never offers Arduino firmware for a configured CPFlight port.
 4. A MCP737PRO can also be added by TCP/IP (host, port, connect timeout). This is experimental: see `docs/cpflight/tcp-connection.md`.
 
-In the dialog you pick a device family, then the model, then the connection. The TCP/IP address and port start with the model's defaults from `cpflight-families.json` (see `docs/cpflight/family-catalogue.md`). **Clear stored values** in the same dialog forgets the values that panels reported at offsets (radio frequencies and so on); it takes effect at once.
+In the dialog you pick a device family, then the model, then the connection. The TCP/IP address and port start with the model's defaults from `cpflight.config.json` (see `docs/cpflight/config-file.md`). **Clear stored values** in the same dialog forgets the values that panels reported at offsets (radio frequencies and so on); it takes effect at once.
 
 ## Inputs
 - Buttons: momentary buttons (SPD INTV, ALT INTV, N1, SPEED, C/O, mode buttons, external TO/GA = K121) and the four switches (FD Capt, FD F/O, A/T, A/P disengage; press = ON, release = OFF).
@@ -62,7 +62,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 - `docs/cpflight/architecture.md`: how the code is built (connection, input mapper, output writer, session, offset store).
 - `docs/cpflight/json-files.md`: every JSON file of the project and the instructions for changing it (device files, joystick definitions, the family catalogue). These pages also ship with the program, in `Joysticks/cpflight/docs` next to the JSON files, with a start-here `README.md` in `Joysticks/cpflight`.
 - `docs/cpflight/adding-a-device.md`: add or change a device file.
-- `docs/cpflight/family-catalogue.md`: families and connection defaults.
+- `docs/cpflight/config-file.md`: the configuration file: families, device links, connection defaults and the module ids of a panel chain.
 - `docs/cpflight/settings-dialog.md`: the CPFlight panels dialog, its rules and **problem codes**.
 - `docs/cpflight/mcp737-models.md`, `mcp737el.md`, `mcp737ng.md`, `mcp737pro.md`: the models and their generated reference pages.
 - `docs/cpflight/tcp-connection.md`: the experimental TCP/IP connection and its log lines.

@@ -1,7 +1,7 @@
 # CPFlight MCP737PRO mode control panel (PRO, PRO2, PRO3)
 
 Model name reported by the panel: `MCP737PRO`.
-Generated from `mcp737pro.cpflight.json`. Do not edit this page; edit the JSON file and generate it again.
+Generated from `device.mcp737pro.json`. Do not edit this page; edit the JSON file and generate it again.
 
 ## Keys
 

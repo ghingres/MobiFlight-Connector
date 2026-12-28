@@ -74,7 +74,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
         private const string DeviceFolder = "src/MobiFlightConnector/Joysticks/cpflight";
 
-        /// <summary>Reads the shipped mcp737el.cpflight.json, the same file the program loads at start-up.</summary>
+        /// <summary>Reads the shipped device.mcp737el.json, the same file the program loads at start-up.</summary>
         private static CpFlightDeviceDescription LoadDeviceDescription()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -1,6 +1,6 @@
 # The JSON files of the CPFlight support
 
-Everything that differs between CPFlight models is data, not code. Four kinds of file live in
+Everything that differs between CPFlight models is data, not code. Five kinds of file live in
 `src/MobiFlightConnector/Joysticks/cpflight` (installed in the `Joysticks` folder next to the program). This page says
 what each is for and which instructions to follow when you change it.
 
@@ -9,13 +9,17 @@ and `Joysticks/cpflight/README.md` says where to start. The pages in the reposit
 
 | File | One per | Read by | Instructions |
 |---|---|---|---|
-| `<model>.cpflight.json` (for example `mcp737el.cpflight.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
+| `cpflight.config.json` and `cpflight-config.schema.json` | project | The CPFlight code | [config-file.md](config-file.md) |
+| `device.<name>.json` (for example `device.mcp737el.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
 | `cpflight-device.schema.json` | project | The loader, to check every device file | the same page |
 | `cpflight_<model>.joystick.json` | model | MobiFlight | [below](#the-mobiflight-joystick-definition) |
-| `cpflight-families.json` and `cpflight-families.schema.json` | project | The CPFlight code | [family-catalogue.md](family-catalogue.md) |
 
-The `mod485.json` file that maps chained modules to device files does not exist yet. It arrives with the support for
-chained devices and gets its own instructions then.
+`cpflight.config.json` is the entry point: it lists the families and models, links each model to its device file and
+holds the table of module ids that a chained panel reports in its `MOD485` message. A device file does not repeat any of
+that.
+
+The schema is deliberately not called `device.schema.json`: the loader reads every file that matches `device.*.json` as
+a device file.
 
 The schemas are the exact reference: an editor that understands `$schema` (Visual Studio, VS Code) shows the
 description of every field and underlines a mistake while you type. Every file also has unit tests that fail when
@@ -23,7 +27,7 @@ the file is wrong or when two files that belong together disagree, so run the CP
 
 ## The device file
 
-`<model>.cpflight.json` says what a model has: its keys, LEDs, display windows, the connections it supports and,
+`device.<name>.json` says what a model has: its keys, LEDs, display windows, the connections it supports and,
 optionally, named values at offsets. It is the one place to describe the hardware. A page for each model
 ([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md)) is generated from it, and a test
 fails when the page is out of date. Follow [adding-a-device.md](adding-a-device.md).
@@ -83,10 +87,10 @@ file, and has to agree with the device file of the same model. A unit test compa
 
 The labels are what a user sees in the config wizard, so write them the way the panel is labelled.
 
-## The family catalogue
+## The configuration file
 
-`cpflight-families.json` groups the models into families for the dialog and holds the connection defaults of each
-model. See [family-catalogue.md](family-catalogue.md).
+`cpflight.config.json` groups the models into families for the dialog, links each model to its device file, holds the
+connection defaults of each model and the table of module ids. See [config-file.md](config-file.md).
 
 ## Which file to change for what
 
@@ -94,8 +98,9 @@ model. See [family-catalogue.md](family-catalogue.md).
 |---|---|
 | Fix a key label, a description or an LED command | the device file, then regenerate its page |
 | Add a key, an LED or a window | the device file, the joystick definition, the generated page |
-| Support a new model | a device file, a joystick definition, a page, the catalogue entry, and the model name in the `DataRow` lists of the tests |
-| Change the address or port the dialog suggests | the catalogue |
-| Change the baud rate of a model | the catalogue |
+| Support a new model | a device file, a joystick definition, a page, the entry in the configuration file, and the model name in the `DataRow` lists of the tests |
+| Change the address or port the dialog suggests | the configuration file |
+| Change the baud rate of a model | the configuration file |
+| Add a module id that a panel chain reports | `Modules` in the configuration file |
 | Change a value the output test shows, or what a window needs switched on or off | `TestValues`, `StartValue`, `BeforeTest` and `AfterTest` of its display in the device file (no code) |
 | Make a value from a radio panel available | the `Values` section of the device file |

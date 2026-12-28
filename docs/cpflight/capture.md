@@ -26,7 +26,7 @@ instruction such as "Press and release N1, then wait one second." Press **Done**
 my panel)** if the control does not exist on your unit. **Previous** goes back a step. Each Done or Skip writes a note
 to the capture file, for example `STEP 3/28 Button C/O: done`, so the traffic just before the note belongs to that control.
 
-The steps are built from the device file (`mcp737el.cpflight.json` and its siblings), in this order:
+The steps are built from the device file (`device.mcp737el.json` and its siblings), in this order:
 1. every **button** (momentary key), by key id: press and release it;
 2. every **switch** (a pair of "on" and "off" keys counts as one), by key id: flip it, wait, flip it back. The name is
    the label of the "on" key without a trailing " ON";

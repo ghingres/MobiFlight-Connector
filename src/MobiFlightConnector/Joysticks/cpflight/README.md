@@ -5,16 +5,17 @@ panel can be changed or added without changing the program.
 
 | File | What it is |
 |---|---|
-| `mcp737el.cpflight.json`, `mcp737ng.cpflight.json`, `mcp737pro.cpflight.json` | The **device files**: the keys, LEDs and display windows of one model, plus what the guided test needs (test values, what to switch on before a window is tested and off after it). |
+| `cpflight.config.json` and `cpflight-config.schema.json` | The **configuration file**: the families and models, the device file of each model, the connection defaults the dialog suggests, and the table of module ids a panel chain reports. Start here. |
+| `device.mcp737el.json`, `device.mcp737ng.json`, `device.mcp737pro.json` | The **device files**: the keys, LEDs and display windows of one model, plus what the guided test needs (test values, what to switch on before a window is tested and off after it). |
 | `cpflight_mcp737el.joystick.json` and the other `*.joystick.json` files | The **joystick definitions** MobiFlight reads to offer the panel's inputs and outputs in a config. |
 | `cpflight-device.schema.json` | The rules a device file must follow. An editor such as Visual Studio uses it (through the `$schema` line) to check the file and to show what each field means. |
-| `cpflight-families.json` and `cpflight-families.schema.json` | The **family catalogue**: which models belong together and the connection defaults the dialog suggests. |
 
 ## Where the instructions are
 
 The maintenance instructions are in the `docs` folder next to this file:
 
 - `docs/json-files.md`: every JSON file, field by field, and which file to change for what.
+- `docs/config-file.md`: the configuration file: families, device links, connection defaults and module ids.
 - `docs/adding-a-device.md`: step by step, how to add or change a device.
 - `docs/mcp737el.md`, `docs/mcp737ng.md`, `docs/mcp737pro.md`: a reference page per model, generated from its device file.
 - `docs/capture.md`: the traffic capture, the guided checklist and the output test that these files drive.

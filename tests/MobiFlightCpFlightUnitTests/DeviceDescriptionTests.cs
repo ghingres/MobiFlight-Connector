@@ -144,9 +144,9 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        [DataRow("mcp737el.cpflight.json")]
-        [DataRow("mcp737ng.cpflight.json")]
-        [DataRow("mcp737pro.cpflight.json")]
+        [DataRow("device.mcp737el.json")]
+        [DataRow("device.mcp737ng.json")]
+        [DataRow("device.mcp737pro.json")]
         public void ShippedFiles_ShouldGiveEveryWindowTwoTestValues_WhenTheFolderIsRead(string fileName)
         {
             // Arrange
@@ -555,10 +555,10 @@ namespace MobiFlightCpFlight.Protocol.Tests
             try
             {
                 File.Copy(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName), Path.Combine(folder, CpFlightDeviceDescriptionLoader.SchemaFileName));
-                File.WriteAllText(Path.Combine(folder, "good.cpflight.json"), DescriptionJson(model: "GOOD1"));
-                File.WriteAllText(Path.Combine(folder, "broken.cpflight.json"), "{ not json");
-                // Sorts after good.cpflight.json, so the first file wins and this one is reported.
-                File.WriteAllText(Path.Combine(folder, "zz-copy.cpflight.json"), DescriptionJson(model: "GOOD1"));
+                File.WriteAllText(Path.Combine(folder, "device.good.json"), DescriptionJson(model: "GOOD1"));
+                File.WriteAllText(Path.Combine(folder, "device.broken.json"), "{ not json");
+                // Sorts after device.good.json, so the first file wins and this one is reported.
+                File.WriteAllText(Path.Combine(folder, "device.zz-copy.json"), DescriptionJson(model: "GOOD1"));
                 List<string> problems = [];
 
                 // Act
@@ -568,7 +568,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
                 Assert.HasCount(1, devices);
                 Assert.AreEqual("GOOD1", devices[0].Model);
                 Assert.HasCount(2, problems);
-                Assert.IsTrue(problems.Any(problem => problem.Contains("broken.cpflight.json")));
+                Assert.IsTrue(problems.Any(problem => problem.Contains("device.broken.json")));
                 Assert.IsTrue(problems.Any(problem => problem.Contains("already described")));
             }
             finally
@@ -600,7 +600,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Directory.CreateDirectory(folder);
             try
             {
-                File.WriteAllText(Path.Combine(folder, "good.cpflight.json"), DescriptionJson());
+                File.WriteAllText(Path.Combine(folder, "device.good.json"), DescriptionJson());
                 List<string> problems = [];
 
                 // Act
@@ -651,7 +651,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.AreEqual(checkedInPage, generatedPage,
-                $"docs/cpflight/{pageName}.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for {pageName}.cpflight.json.");
+                $"docs/cpflight/{pageName}.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for device.{pageName}.json.");
         }
 
         #endregion

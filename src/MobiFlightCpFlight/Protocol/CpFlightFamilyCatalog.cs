@@ -9,19 +9,20 @@ using Newtonsoft.Json.Schema;
 namespace MobiFlightCpFlight.Protocol
 {
     /// <summary>
-    /// The device family catalogue (<c>cpflight-families.json</c>): which models belong to which family, the protocol of
-    /// the family, and the connection defaults of each model. It sits next to the device description files and is read the
-    /// same way (a JSON schema checks the shape, C# checks the rules between entries). The device files stay the place
-    /// that says what a model can do; this file only groups them and says how to start a connection. Loaded once and
-    /// shared, like <see cref="CpFlightDeviceCatalog"/>.
+    /// The CPFlight configuration file (<c>cpflight.config.json</c>): which models belong to which family, the protocol of
+    /// the family, the connection defaults and the device file of each model, and the module ids a panel chain can report
+    /// in its <c>MOD485</c> message (read through <see cref="CpFlightModuleCatalog"/>). It sits next to the device
+    /// description files and is read the same way (a JSON schema checks the shape, C# checks the rules between entries).
+    /// The device files stay the place that says what a model can do; this file groups them, links them and says how to
+    /// start a connection. The families are loaded once and shared, like <see cref="CpFlightDeviceCatalog"/>.
     /// </summary>
     public static class CpFlightFamilyCatalog
     {
         /// <summary>The catalogue file, searched for below the device folder.</summary>
-        public const string FileName = "cpflight-families.json";
+        public const string FileName = "cpflight.config.json";
 
         /// <summary>The schema file of the catalogue, searched for below the device folder.</summary>
-        public const string SchemaFileName = "cpflight-families.schema.json";
+        public const string SchemaFileName = "cpflight-config.schema.json";
 
         /// <summary>The protocols that have code behind them. The schema lists the same keys.</summary>
         private static readonly string[] KnownProtocols = [CpFlightFamilyInfo.McpAsciiProtocol];
@@ -34,6 +35,14 @@ namespace MobiFlightCpFlight.Protocol
         private sealed class CatalogFile
         {
             public List<FamilyEntry> Families { get; set; } = [];
+            public List<ModuleEntry> Modules { get; set; } = [];
+        }
+
+        private sealed class ModuleEntry
+        {
+            public string Id { get; set; }
+            public string Description { get; set; }
+            public string Device { get; set; }
         }
 
         private sealed class FamilyEntry
@@ -47,6 +56,7 @@ namespace MobiFlightCpFlight.Protocol
         private sealed class ModelEntry
         {
             public string Model { get; set; }
+            public string Device { get; set; }
             public int? BaudRate { get; set; }
             public TcpDefaultsEntry TcpDefaults { get; set; }
             public string Description { get; set; }
@@ -142,33 +152,40 @@ namespace MobiFlightCpFlight.Protocol
         /// from the device files without it.
         /// </summary>
         public static List<CpFlightFamilyInfo> LoadFolder(string folder, List<string> problems)
+            => LoadConfigFolder(folder, problems).Families.ToList();
+
+        /// <summary>
+        /// Reads the configuration file below <paramref name="folder"/>: the families and the module table. Problems are
+        /// added to <paramref name="problems"/> and an unusable file gives <see cref="CpFlightConfig.Empty"/>.
+        /// </summary>
+        public static CpFlightConfig LoadConfigFolder(string folder, List<string> problems)
         {
             ArgumentNullException.ThrowIfNull(problems);
 
             if (!Directory.Exists(folder))
             {
                 problems.Add($"The folder '{folder}' does not exist, so no CPFlight family catalogue was loaded.");
-                return [];
+                return CpFlightConfig.Empty;
             }
 
             var catalogFile = Directory.GetFiles(folder, FileName, SearchOption.AllDirectories).FirstOrDefault();
             if (catalogFile is null)
             {
                 problems.Add($"The family catalogue {FileName} was not found below '{folder}'. Models are listed without a family.");
-                return [];
+                return CpFlightConfig.Empty;
             }
 
             var schemaFile = Directory.GetFiles(folder, SchemaFileName, SearchOption.AllDirectories).FirstOrDefault();
             if (schemaFile is null)
             {
                 problems.Add($"The schema file {SchemaFileName} was not found below '{folder}', so {catalogFile} was not loaded.");
-                return [];
+                return CpFlightConfig.Empty;
             }
 
             try
             {
                 var schema = JSchema.Parse(File.ReadAllText(schemaFile));
-                return Parse(File.ReadAllText(catalogFile), schema, catalogFile);
+                return ParseConfig(File.ReadAllText(catalogFile), schema, catalogFile);
             }
             catch (CpFlightDeviceDescriptionException ex)
             {
@@ -181,7 +198,7 @@ namespace MobiFlightCpFlight.Protocol
                 problems.Add($"{catalogFile} cannot be read: {ex.Message}");
             }
 
-            return [];
+            return CpFlightConfig.Empty;
         }
 
         /// <summary>
@@ -189,6 +206,13 @@ namespace MobiFlightCpFlight.Protocol
         /// Throws <see cref="CpFlightDeviceDescriptionException"/> listing every problem found.
         /// </summary>
         public static List<CpFlightFamilyInfo> Parse(string json, JSchema schema, string sourceName)
+            => ParseConfig(json, schema, sourceName).Families.ToList();
+
+        /// <summary>
+        /// Parses and checks the text of a configuration file: the families and the module table.
+        /// Throws <see cref="CpFlightDeviceDescriptionException"/> listing every problem found.
+        /// </summary>
+        public static CpFlightConfig ParseConfig(string json, JSchema schema, string sourceName)
         {
             ArgumentNullException.ThrowIfNull(schema);
 
@@ -215,7 +239,7 @@ namespace MobiFlightCpFlight.Protocol
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
             }
 
-            return file.Families
+            var families = file.Families
                 .Select(family => new CpFlightFamilyInfo(
                     family.Id,
                     family.Label,
@@ -224,8 +248,15 @@ namespace MobiFlightCpFlight.Protocol
                         entry.Model,
                         entry.BaudRate,
                         entry.TcpDefaults is null ? null : new CpFlightTcpDefaults(entry.TcpDefaults.Host, entry.TcpDefaults.Port ?? 0),
-                        entry.Description))))
+                        entry.Description,
+                        entry.Device))))
                 .ToList();
+
+            var modules = file.Modules
+                .Select(module => new CpFlightModuleInfo(module.Id, module.Description, module.Device))
+                .ToList();
+
+            return new CpFlightConfig(families, modules);
         }
 
         // The rules between entries that a schema cannot express: unique ids, a model in one family only, known protocols,
@@ -245,6 +276,17 @@ namespace MobiFlightCpFlight.Protocol
             foreach (var family in file.Families.Where(family => !KnownProtocols.Contains(family.Protocol)))
             {
                 problems.Add($"Family {family.Id} names the protocol '{family.Protocol}', which this program does not know. Known: {string.Join(", ", KnownProtocols)}.");
+            }
+
+            foreach (var duplicate in file.Modules.GroupBy(module => module.Id, StringComparer.Ordinal).Where(group => group.Count() > 1))
+            {
+                problems.Add($"Module id {duplicate.Key} is listed {duplicate.Count()} times, but must be unique.");
+            }
+
+            foreach (var duplicate in file.Families.SelectMany(family => family.Models).Where(entry => !string.IsNullOrEmpty(entry.Device))
+                         .GroupBy(entry => entry.Device, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
+            {
+                problems.Add($"The device file {duplicate.Key} is linked from {duplicate.Count()} models; each model has its own device file.");
             }
 
             foreach (var entry in file.Families.SelectMany(family => family.Models).Where(entry => entry.TcpDefaults is not null && entry.TcpDefaults.Port is null))

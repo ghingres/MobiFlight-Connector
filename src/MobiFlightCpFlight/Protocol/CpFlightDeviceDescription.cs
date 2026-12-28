@@ -111,7 +111,7 @@ namespace MobiFlightCpFlight.Protocol
 
     /// <summary>
     /// Everything the host needs to know about one CPFlight model: its keys, LED outputs and displays.
-    /// Instances are read from a <c>*.cpflight.json</c> file by <see cref="CpFlightDeviceDescriptionLoader"/>,
+    /// Instances are read from a <c>device.&lt;name&gt;.json</c> file by <see cref="CpFlightDeviceDescriptionLoader"/>,
     /// so a new panel is added by writing a file, not by changing code.
     /// </summary>
     public sealed class CpFlightDeviceDescription

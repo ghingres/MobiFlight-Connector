@@ -26,7 +26,7 @@ namespace MobiFlightCpFlight.Protocol
     }
 
     /// <summary>
-    /// Reads <c>*.cpflight.json</c> device description files, the same way MobiFlight reads its own
+    /// Reads <c>device.&lt;name&gt;.json</c> device description files, the same way MobiFlight reads its own
     /// <c>*.joystick.json</c> files: loose files in a folder next to the program, checked against a JSON schema.
     /// A file is checked in two steps. First the schema checks the shape of each entry. Then
     /// <see cref="CpFlightDeviceDescriptionValidator"/> checks the rules that span entries (unique ids, switch pairs).
@@ -34,7 +34,7 @@ namespace MobiFlightCpFlight.Protocol
     public static class CpFlightDeviceDescriptionLoader
     {
         /// <summary>File name pattern of the device description files.</summary>
-        public const string FilePattern = "*.cpflight.json";
+        public const string FilePattern = "device.*.json";
 
         /// <summary>File name of the JSON schema that every description file is checked against.</summary>
         public const string SchemaFileName = "cpflight-device.schema.json";
