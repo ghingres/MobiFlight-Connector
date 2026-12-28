@@ -51,7 +51,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 ## Connecting and recovery
 - If MobiFlight or the PC stopped without closing the panel, or the USB cable was replugged, the panel is still in its old session. MobiFlight detects this and recovers automatically (about 2.4 s extra). A normal connect pays no extra time.
 - Windows releases a serial port a moment after it was closed. When MobiFlight restarts its controllers (for example after Apply) and the new connection finds the port busy, it tries again up to 3 times, 200 ms apart, before it reports "another program is using the port".
-- Unplugging the cable keeps the controller in the list. MobiFlight retries every 3 seconds and reconnects (with the stale-session recovery above) when the port is back. A port held by another program is logged once and retried.
+- Unplugging the cable keeps the controller in the list. MobiFlight retries every 3 seconds and reconnects (with the stale-session recovery above) when the port is back. A port held by another program is logged once and retried. A port that stops accepting commands (the USB driver holds a write) is treated the same way after 2 seconds; it cannot freeze MobiFlight or keep it from closing. If it does not recover, unplug the USB cable and plug it in again.
 
 ## Known limits
 - Tested on the MCP737EL, firmware 116, only. The MCP737NG and MCP737PRO (USB and TCP/IP) are described by device files but have not been run on hardware.

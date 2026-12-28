@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using MobiFlightCpFlight.Protocol;
 using MobiFlightCpFlight.Session;
 
 namespace MobiFlightCpFlight.Session.Tests
@@ -114,6 +116,153 @@ namespace MobiFlightCpFlight.Session.Tests
                 () => CpFlightSerialTransport.OpenWithRetry(port.Open, 0, TimeSpan.Zero, _ => { }));
             Assert.AreEqual(1, port.Tries);
         }
+
+        #region Writing and closing on the writer thread
+
+        /// <summary>A port whose writes wait while <see cref="Gate"/> is closed, as a stalled USB driver does.</summary>
+        private sealed class FakePort : ICpFlightSerialPort
+        {
+            public ManualResetEventSlim Gate { get; } = new(true);
+            public ManualResetEventSlim WriteEntered { get; } = new(false);
+            public ManualResetEventSlim Disposed { get; } = new(false);
+            public System.Collections.Concurrent.ConcurrentQueue<byte> Written { get; } = new();
+            public Exception WriteError { get; init; }
+            public bool IsOpen { get; private set; }
+            public int BytesToRead => 0;
+            public void Open() => IsOpen = true;
+            public int Read(byte[] buffer, int offset, int count) => 0;
+
+            public void Write(byte[] data, int offset, int count)
+            {
+                WriteEntered.Set();
+                Gate.Wait(TimeSpan.FromSeconds(20));
+                if (WriteError is not null) throw WriteError;
+                foreach (var value in data) Written.Enqueue(value);
+            }
+
+            public void Dispose()
+            {
+                IsOpen = false;
+                Disposed.Set();
+            }
+        }
+
+        private static CpFlightSerialTransport OpenTransport(FakePort port, int writeStallMs = 20000, int closeWaitMs = 10000)
+        {
+            var transport = new CpFlightSerialTransport("COM99", () => port, null,
+                new CpFlightTimingInfo(writeStallMs: writeStallMs, closeWaitMs: closeWaitMs));
+            transport.Open();
+            return transport;
+        }
+
+        [TestMethod]
+        public void Close_ShouldSendEverythingInOrderFirst_WhenCommandsAreQueued()
+        {
+            // Arrange
+            var port = new FakePort();
+            var transport = OpenTransport(port);
+
+            // Act
+            for (byte value = 0; value < 50; value++) transport.Write([value]);
+            transport.Close();
+
+            // Assert
+            CollectionAssert.AreEqual(Enumerable.Range(0, 50).Select(value => (byte)value).ToArray(), port.Written.ToArray());
+            Assert.IsTrue(port.Disposed.IsSet);
+            Assert.IsFalse(transport.IsOpen);
+        }
+
+        [TestMethod]
+        public void WriteAndClose_ShouldReturnSoon_WhenTheDriverHoldsAWrite()
+        {
+            // Arrange
+            var port = new FakePort();
+            port.Gate.Reset();
+            var transport = OpenTransport(port, closeWaitMs: 100);
+            var stopwatch = Stopwatch.StartNew();
+
+            // Act
+            transport.Write([1]);
+            Assert.IsTrue(port.WriteEntered.Wait(TimeSpan.FromSeconds(10)));
+            transport.Write([2]);
+            transport.Close();
+            var elapsed = stopwatch.Elapsed;
+
+            // Assert: the fake driver would hold the write for 20 s.
+            Assert.IsLessThan(TimeSpan.FromSeconds(10), elapsed);
+            Assert.IsFalse(port.Disposed.IsSet);
+
+            // The driver lets go: the port closes by itself and the command that still waited is dropped.
+            port.Gate.Set();
+            Assert.IsTrue(port.Disposed.Wait(TimeSpan.FromSeconds(10)));
+            CollectionAssert.AreEqual(new byte[] { 1 }, port.Written.ToArray());
+        }
+
+        [TestMethod]
+        public void Open_ShouldFailUntilTheDriverLetsGo_WhenAnEarlierWriteIsStillHeld()
+        {
+            // Arrange
+            var stalledPort = new FakePort();
+            stalledPort.Gate.Reset();
+            var ports = new Queue<FakePort>([stalledPort, new FakePort()]);
+            using var transport = new CpFlightSerialTransport("COM99", () => ports.Dequeue(), null, new CpFlightTimingInfo(closeWaitMs: 100));
+            transport.Open();
+            transport.Write([1]);
+            Assert.IsTrue(stalledPort.WriteEntered.Wait(TimeSpan.FromSeconds(10)));
+            transport.Close();
+
+            // Act
+            var exception = Assert.ThrowsExactly<IOException>(transport.Open);
+            stalledPort.Gate.Set();
+            var isOpenAgain = SpinWait.SpinUntil(() =>
+            {
+                try { transport.Open(); return true; }
+                catch (IOException) { return false; }
+            }, TimeSpan.FromSeconds(10));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "COM99");
+            Assert.IsTrue(isOpenAgain);
+            Assert.IsTrue(transport.IsOpen);
+        }
+
+        [TestMethod]
+        public void IsOpen_ShouldTurnFalseWithAReason_WhenAWriteStalls()
+        {
+            // Arrange
+            var port = new FakePort();
+            port.Gate.Reset();
+            var transport = OpenTransport(port, writeStallMs: 50);
+
+            // Act
+            transport.Write([1]);
+            var isClosed = SpinWait.SpinUntil(() => !transport.IsOpen, TimeSpan.FromSeconds(10));
+
+            // Assert
+            Assert.IsTrue(isClosed);
+            StringAssert.Contains(transport.ClosedMessage, "50 ms");
+            Assert.ThrowsExactly<IOException>(() => transport.Write([2]));
+            port.Gate.Set();
+            transport.Close();
+        }
+
+        [TestMethod]
+        public void IsOpen_ShouldTurnFalseWithTheError_WhenAWriteFails()
+        {
+            // Arrange
+            var transport = OpenTransport(new FakePort { WriteError = new IOException("device gone") });
+
+            // Act
+            transport.Write([1]);
+            var isClosed = SpinWait.SpinUntil(() => !transport.IsOpen, TimeSpan.FromSeconds(10));
+
+            // Assert
+            Assert.IsTrue(isClosed);
+            StringAssert.Contains(transport.ClosedMessage, "device gone");
+            transport.Close();
+        }
+
+        #endregion
 
         [TestMethod]
         public void Close_ShouldNotThrow_WhenPortWasNeverOpened()

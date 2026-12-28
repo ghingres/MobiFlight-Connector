@@ -1,25 +1,49 @@
 using System;
-using System.IO.Ports;
+using System.IO;
 using System.Threading;
 using MobiFlightCpFlight.Protocol;
 
 namespace MobiFlightCpFlight.Session
 {
+    /// <summary>
+    /// The serial port of a panel. Writing and closing happen on a thread of their own (<see cref="CpFlightSerialWriter"/>),
+    /// so a driver that holds a write never blocks the caller, which may be the window's thread.
+    /// </summary>
     public sealed class CpFlightSerialTransport : ICpFlightTransport
     {
         private readonly string portName;
-        private readonly int baudRate;
         private readonly Action<string> diagnostic;
-        private SerialPort port;
+        private readonly TimeSpan writeStall;
+        private readonly TimeSpan closeWait;
+        private readonly Func<ICpFlightSerialPort> createPort;
+        private ICpFlightSerialPort port;
+        private CpFlightSerialWriter writer;
+
+        // The writer of an earlier connection whose port could not be closed yet, because the driver still holds a write.
+        private CpFlightSerialWriter blockedWriter;
 
         /// <param name="portName">Windows name of the serial port, for example COM3.</param>
-        /// <param name="diagnostic">Receives a note when closing the port failed, which is normal after the cable was pulled. Optional.</param>
+        /// <param name="diagnostic">
+        /// Receives a note when closing the port failed, which is normal after the cable was pulled. Optional; it may be
+        /// called from the writer thread.
+        /// </param>
         /// <param name="baudRate">The baud rate of the model, from the family catalogue. Defaults to the MCP737 rate.</param>
-        public CpFlightSerialTransport(string portName, Action<string> diagnostic = null, int baudRate = CpFlightFamilyModel.DefaultBaudRate)
+        /// <param name="timing">The timings of the model, from its device file. Null uses the defaults.</param>
+        public CpFlightSerialTransport(string portName, Action<string> diagnostic = null, int baudRate = CpFlightFamilyModel.DefaultBaudRate,
+            CpFlightTimingInfo timing = null)
+            : this(portName, () => new CpFlightWindowsSerialPort(portName, baudRate), diagnostic, timing)
         {
+        }
+
+        /// <summary>For tests: a transport on a port that the test supplies.</summary>
+        internal CpFlightSerialTransport(string portName, Func<ICpFlightSerialPort> createPort, Action<string> diagnostic, CpFlightTimingInfo timing)
+        {
+            timing ??= new CpFlightTimingInfo();
             this.portName = portName;
+            this.createPort = createPort;
             this.diagnostic = diagnostic;
-            this.baudRate = baudRate;
+            this.writeStall = timing.WriteStall;
+            this.closeWait = timing.CloseWait;
         }
 
         /// <summary>How often <see cref="Open"/> tries a port that Windows reports as busy, the first try included.</summary>
@@ -28,7 +52,12 @@ namespace MobiFlightCpFlight.Session
         /// <summary>How long <see cref="Open"/> waits before it tries a busy port again.</summary>
         public static readonly TimeSpan OpenRetryDelay = TimeSpan.FromMilliseconds(200);
 
-        public bool IsOpen => port is not null && port.IsOpen;
+        /// <summary>True while the port is open and takes commands; turns false when a write failed or stalled.</summary>
+        public bool IsOpen => port is not null && port.IsOpen && writer.Failure is null;
+
+        public string ClosedMessage => writer?.Failure is string reason
+            ? $"Sending to {this.portName} failed: {reason}. If this repeats, unplug the USB cable of the panel and plug it in again."
+            : "The serial port closed (USB cable unplugged?).";
 
         /// <summary>
         /// Opens the port. A port that Windows reports as busy is tried again a few times, because the previous owner
@@ -79,16 +108,26 @@ namespace MobiFlightCpFlight.Session
 
         private void OpenOnce()
         {
+            if (blockedWriter is not null && !blockedWriter.IsFinished)
+                throw new IOException($"{this.portName} is still held by a command it did not accept. Unplug the USB cable of the panel and plug it in again.");
+            blockedWriter = null;
+
             // A port left over from an unplugged device cannot be reopened.
-            port?.Dispose();
-            port = new SerialPort(this.portName, baudRate, Parity.None, 8, StopBits.One)
+            Close();
+
+            var newPort = createPort();
+            try
             {
-                DtrEnable = false,   // DTR and RTS stay low: the panel does not need them
-                RtsEnable = false,
-                ReadTimeout = 50,
-                WriteTimeout = 500,
-            };
-            port.Open();
+                newPort.Open();
+            }
+            catch (Exception)
+            {
+                newPort.Dispose();
+                throw;
+            }
+
+            port = newPort;
+            writer = new CpFlightSerialWriter(newPort, this.writeStall, ReportDiagnostic);
         }
 
         public int Read(byte[] buffer)
@@ -99,42 +138,31 @@ namespace MobiFlightCpFlight.Session
             return port.Read(buffer, 0, Math.Min(available, buffer.Length));
         }
 
+        /// <summary>Queues the data and returns at once. A failed or stalled write shows up in <see cref="IsOpen"/>.</summary>
         public void Write(byte[] data)
         {
-            if (!IsOpen) throw new InvalidOperationException("Port is not open");
-            port.Write(data, 0, data.Length);
+            if (port is null) throw new InvalidOperationException("Port is not open");
+            writer.Write(data);
         }
 
+        /// <summary>
+        /// Sends what is still queued and closes the port. It never throws and waits for at most <c>CloseWaitMs</c> of the
+        /// device file; a port that is still held then is closed in the background.
+        /// </summary>
         public void Close()
         {
-            try
-            {
-                if (port is not null && port.IsOpen) port.Close();
-            }
-            catch (Exception ex)
-            {
-                // Closing never throws to the caller: the usual cause is a device that was unplugged, so there is nothing
-                // left to close. The reason is passed on so that an unusual failure still shows up in the log.
-                ReportDiagnostic($"Closing {this.portName} failed ({ex.GetType().Name}: {ex.Message}); the port is treated as closed.");
-            }
-        }
+            if (writer is null) return;
 
-        public void Dispose()
-        {
-            Close();
-
-            try
-            {
-                port?.Dispose();
-            }
-            catch (Exception ex)
-            {
-                // Same as Close: a port that vanished with its USB device may refuse to dispose.
-                ReportDiagnostic($"Disposing {this.portName} failed ({ex.GetType().Name}: {ex.Message}).");
-            }
-
+            var closing = writer;
+            writer = null;
             port = null;
+            if (closing.Close(this.closeWait)) return;
+
+            blockedWriter = closing;
+            ReportDiagnostic($"{this.portName} is still held by a command it did not accept; it is closed in the background.");
         }
+
+        public void Dispose() => Close();
 
         // Never throws: it is called from error paths, where a second exception would hide the first.
         private void ReportDiagnostic(string text)

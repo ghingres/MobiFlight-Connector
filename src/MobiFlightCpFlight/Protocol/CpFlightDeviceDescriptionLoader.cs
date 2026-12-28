@@ -70,6 +70,8 @@ namespace MobiFlightCpFlight.Protocol
             public int LedVerifyMs { get; set; } = CpFlightTimingInfo.DefaultLedVerifyMs;
             public int CommandSettleMs { get; set; } = CpFlightTimingInfo.DefaultCommandSettleMs;
             public int SwitchResendMs { get; set; } = CpFlightTimingInfo.DefaultSwitchResendMs;
+            public int WriteStallMs { get; set; } = CpFlightTimingInfo.DefaultWriteStallMs;
+            public int CloseWaitMs { get; set; } = CpFlightTimingInfo.DefaultCloseWaitMs;
         }
 
         private sealed class InputAxisEntry
@@ -223,7 +225,7 @@ namespace MobiFlightCpFlight.Protocol
                 ParseUsbId(file.Joystick.VendorId), ParseUsbId(file.Joystick.ProductId), file.Joystick.Mode);
 
             var timing = new CpFlightTimingInfo(file.Timing.KnobHoldMs, file.Timing.LedVerifyMs, file.Timing.CommandSettleMs,
-                file.Timing.SwitchResendMs);
+                file.Timing.SwitchResendMs, file.Timing.WriteStallMs, file.Timing.CloseWaitMs);
 
             List<string> problems = [];
             var values = BuildValues(file.Values, problems);

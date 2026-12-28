@@ -296,7 +296,8 @@ namespace MobiFlight.Joysticks.CpFlight
                 ? new CpFlightSerialTransport(
                     endpoint.Port,
                     text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)} ({endpoint.ConnectionText}): {text}", LogSeverity.Debug),
-                    baudRate)
+                    baudRate,
+                    CpFlightDeviceCatalog.Find(endpoint.Model)?.Timing)
                 : new CpFlightTcpTransport(
                     endpoint.Host,
                     endpoint.TcpPort,
