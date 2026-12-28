@@ -50,7 +50,7 @@ namespace MobiFlightCpFlight.Protocol
             public TimingEntry Timing { get; set; } = new();
             public List<KeyEntry> Keys { get; set; } = [];
             public List<OutputEntry> Outputs { get; set; } = [];
-            public List<InputAxisEntry> InputAxes { get; set; } = [];
+            public List<EncoderEntry> Encoders { get; set; } = [];
             public List<DisplayEntry> Displays { get; set; } = [];
             public List<ValueEntry> Values { get; set; } = [];
         }
@@ -74,9 +74,9 @@ namespace MobiFlightCpFlight.Protocol
             public int CloseWaitMs { get; set; } = CpFlightTimingInfo.DefaultCloseWaitMs;
         }
 
-        private sealed class InputAxisEntry
+        private sealed class EncoderEntry
         {
-            public int Index { get; set; }
+            public string Command { get; set; }
             public string Label { get; set; }
             public int AxisId { get; set; }
             public string Description { get; set; }
@@ -84,9 +84,10 @@ namespace MobiFlightCpFlight.Protocol
 
         private sealed class KeyEntry
         {
-            public int Id { get; set; }
+            public string Command { get; set; }
+            public int? Button { get; set; }
             public string Label { get; set; }
-            public string JoystickLabel { get; set; }
+            public string GroupLabel { get; set; }
             [JsonConverter(typeof(StringEnumConverter))]
             public CpFlightKeyKind Kind { get; set; }
             public string Description { get; set; }
@@ -95,16 +96,15 @@ namespace MobiFlightCpFlight.Protocol
         private sealed class OutputEntry
         {
             public string Id { get; set; }
-            public string JoystickLabel { get; set; }
-            public int? JoystickByte { get; set; }
-            public int Component { get; set; }
-            [JsonConverter(typeof(StringEnumConverter))]
-            public CpFlightOutputKind Kind { get; set; }
-            public bool? VerifyAfterSend { get; set; }
-            public bool? ClearAtStop { get; set; }
+            public string Label { get; set; }
+            // The schema only allows numbers as names, so every entry can be read as state number and command.
+            public Dictionary<int, string> States { get; set; } = [];
+            public bool VerifyAfterSend { get; set; } = true;
+            public bool ClearAtStop { get; set; } = true;
             public string RewritesDisplay { get; set; }
             public int? StateAfterStart { get; set; }
             public bool SendFirst { get; set; }
+            public bool PanelPower { get; set; }
             public string Description { get; set; }
         }
 
@@ -128,12 +128,10 @@ namespace MobiFlightCpFlight.Protocol
 
         private sealed class DisplayEntry
         {
-            public int Index { get; set; }
+            public string Command { get; set; }
             public string Id { get; set; }
             public string Label { get; set; }
             public string Description { get; set; }
-            public int? AxisId { get; set; }
-            public int Columns { get; set; }
             public List<RequirementEntry> BeforeTest { get; set; } = [];
             public List<RequirementEntry> AfterTest { get; set; } = [];
             public List<string> TestValues { get; set; } = [];
@@ -209,18 +207,17 @@ namespace MobiFlightCpFlight.Protocol
 
             var file = document.ToObject<DeviceFile>();
 
-            var keys = file.Keys.Select(entry => new CpFlightKeyInfo(entry.Id, entry.Label, entry.Kind, entry.Description, entry.JoystickLabel)).ToList();
-            var outputs = file.Outputs.Select(entry => new CpFlightOutputInfo(entry.Id, entry.Component, entry.Kind,
-                entry.VerifyAfterSend, entry.ClearAtStop, entry.Description, entry.JoystickLabel, entry.JoystickByte, entry.RewritesDisplay,
-                entry.StateAfterStart, entry.SendFirst)).ToList();
-            var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Index, entry.Id, entry.Label, entry.Description,
+            var keys = file.Keys.Select(entry => new CpFlightKeyInfo(entry.Command, entry.Label, entry.Kind, entry.Button, entry.GroupLabel, entry.Description)).ToList();
+            var outputs = file.Outputs.Select(entry => new CpFlightOutputInfo(entry.Id, entry.States, entry.VerifyAfterSend, entry.ClearAtStop,
+                entry.Description, entry.Label, entry.RewritesDisplay, entry.StateAfterStart, entry.SendFirst, entry.PanelPower)).ToList();
+            var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Command, entry.Id, entry.Label, entry.Description,
                 entry.BeforeTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),
                 entry.AfterTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),
                 entry.TestValues,
-                entry.StartValue, entry.AxisId, entry.Columns,
+                entry.StartValue,
                 new CpFlightDisplayFormat(entry.Format.Kind, entry.Format.Min, entry.Format.Max, entry.Format.Digits, entry.Format.Step,
                     entry.Format.MachMin, entry.Format.MachMax))).ToList();
-            var inputAxes = file.InputAxes.Select(entry => new CpFlightInputAxisInfo(entry.Index, entry.Label, entry.AxisId, entry.Description)).ToList();
+            var encoders = file.Encoders.Select(entry => new CpFlightEncoderInfo(entry.Command, entry.Label, entry.AxisId, entry.Description)).ToList();
             var joystick = file.Joystick is null ? null : new CpFlightJoystickInfo(file.Joystick.InstanceName,
                 ParseUsbId(file.Joystick.VendorId), ParseUsbId(file.Joystick.ProductId), file.Joystick.Mode);
 
@@ -229,14 +226,14 @@ namespace MobiFlightCpFlight.Protocol
 
             List<string> problems = [];
             var values = BuildValues(file.Values, problems);
-            problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values));
-            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, keys, outputs, displays, inputAxes));
+            problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values, encoders));
+            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, outputs, displays));
             if (problems.Count > 0)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
             }
 
-            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values, inputAxes, joystick, timing);
+            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values, encoders, joystick, timing);
         }
 
         // Turns the "Values" entries into value objects. An entry that is neither a single offset nor a list of parts

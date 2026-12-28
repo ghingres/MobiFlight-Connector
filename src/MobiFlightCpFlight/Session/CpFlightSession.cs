@@ -37,16 +37,18 @@ namespace MobiFlightCpFlight.Session
 
     public sealed class CpFlightKeyEventArgs : EventArgs
     {
-        public int KeyId { get; }
-        public CpFlightKeyEventArgs(int keyId) { KeyId = keyId; }
+        /// <summary>The command the panel sent, for example "K021".</summary>
+        public string Command { get; }
+        public CpFlightKeyEventArgs(string command) { Command = command; }
     }
 
     public sealed class CpFlightValueEventArgs : EventArgs
     {
-        public int DisplayIndex { get; }
+        /// <summary>The start of the message, before the value, for example "V03".</summary>
+        public string Command { get; }
         /// <summary>The knob's absolute value; Mach arrives as 0.78.</summary>
         public double Value { get; }
-        public CpFlightValueEventArgs(int displayIndex, double value) { DisplayIndex = displayIndex; Value = value; }
+        public CpFlightValueEventArgs(string command, double value) { Command = command; Value = value; }
     }
 
     /// <summary>A value the panel reported at an FSUIPC style offset (an "E0" message).</summary>
@@ -63,9 +65,9 @@ namespace MobiFlightCpFlight.Session
     public sealed class CpFlightStateDumpEventArgs : EventArgs
     {
         public CpFlightDumpKind Kind { get; }
-        /// <summary>The switch key ids (17/18, 19/20, 37/38, 40/41) reported by the dump. A switch missing here was not reported.</summary>
-        public IReadOnlyCollection<int> SwitchKeys { get; }
-        public CpFlightStateDumpEventArgs(CpFlightDumpKind kind, IReadOnlyCollection<int> switchKeys) { Kind = kind; SwitchKeys = switchKeys; }
+        /// <summary>The commands of the switch positions (K017 or K018, and so on) reported by the dump. A switch missing here was not reported.</summary>
+        public IReadOnlyCollection<string> SwitchCommands { get; }
+        public CpFlightStateDumpEventArgs(CpFlightDumpKind kind, IReadOnlyCollection<string> switchCommands) { Kind = kind; SwitchCommands = switchCommands; }
     }
 
     /// <summary>
@@ -105,7 +107,7 @@ namespace MobiFlightCpFlight.Session
         private readonly bool resendQ001;
         private readonly CpFlightFrameDecoder decoder = new CpFlightFrameDecoder();
         private readonly byte[] readBuffer = new byte[256];
-        private readonly HashSet<int> dumpKeys = [];
+        private readonly HashSet<string> dumpKeys = [];
         // The panel description that says which keys are switch positions; null while probing an unknown port.
         private readonly CpFlightDeviceDescription device;
 
@@ -213,12 +215,6 @@ namespace MobiFlightCpFlight.Session
             if (State == CpFlightSessionState.Starting) CheckStartup();
             if (State == CpFlightSessionState.Ready) CheckDump();
         }
-
-        public bool SendLed(CpFlightLedAction action, int ledId)
-            => Send(CpFlightMcp737Protocol.Led(action, ledId));
-
-        public bool SendDisplay(int index, string payload)
-            => Send(CpFlightMcp737Protocol.Display(index, payload));
 
         /// <summary>Sends a command. Returns false before Ready, because the panel would drop it.</summary>
         public bool Send(string command)
@@ -343,10 +339,17 @@ namespace MobiFlightCpFlight.Session
         }
 
         private bool AllSwitchesReported()
-            => this.device is null || this.device.SwitchGroups.All(switchOnKey => dumpKeys.Contains(switchOnKey) || dumpKeys.Contains(switchOnKey + 1));
+            => this.device is null || this.device.SwitchGroups.All(group => dumpKeys.Contains(group.OnCommand) || dumpKeys.Contains(group.OffCommand));
 
         private void Handle(CpFlightMessage message)
         {
+            // The protocol only knows K messages as keys. The device file can list any other text as a key as well.
+            if (message.Kind == CpFlightMessageKind.Unknown && this.device?.FindKey(message.Raw) is not null)
+            {
+                message.Kind = CpFlightMessageKind.Key;
+                message.Command = message.Raw;
+            }
+
             // The serial number is masked before any subscriber sees the text.
             string rawText = message.Kind == CpFlightMessageKind.Serial
                 ? "CHIAVE" + new string('*', message.Payload.Length)
@@ -416,22 +419,22 @@ namespace MobiFlightCpFlight.Session
             switch (message.Kind)
             {
                 case CpFlightMessageKind.Key:
-                    bool isSwitch = (this.device?.GetSwitchGroup(message.Id) ?? -1) >= 0;
+                    bool isSwitch = this.device?.FindSwitchGroup(message.Command) is not null;
                     if (isSwitch && dumpKind != CpFlightDumpKind.None)
                     {
-                        dumpKeys.Add(message.Id);
+                        dumpKeys.Add(message.Command);
                         dumpLastRx = now;
                         return;
                     }
-                    RaiseGuarded(nameof(KeyReceived), () => KeyReceived?.Invoke(this, new CpFlightKeyEventArgs(message.Id)));
+                    RaiseGuarded(nameof(KeyReceived), () => KeyReceived?.Invoke(this, new CpFlightKeyEventArgs(message.Command)));
                     break;
 
                 case CpFlightMessageKind.DisplayValue:
                     if (dumpKind != CpFlightDumpKind.None) dumpLastRx = now;
                     // The startup dump's V message is not a current display value.
                     if (dumpKind == CpFlightDumpKind.Startup) return;
-                    if (CpFlightMcp737Protocol.TryParseDisplayValue(message.Id, message.Payload, out double value))
-                        RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, new CpFlightValueEventArgs(message.Id, value)));
+                    if (CpFlightMcp737Protocol.TryParseDisplayValue(message.Payload, out double value))
+                        RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, new CpFlightValueEventArgs(message.Command, value)));
                     break;
 
                 case CpFlightMessageKind.OffsetValue:
@@ -455,10 +458,14 @@ namespace MobiFlightCpFlight.Session
             dumpStartedAt = dumpLastRx = this.now();
         }
 
-        // L0195 makes the panel send a restore dump, every time (also when it is already on); L1195 cancels a pending one.
+        // The "on" command of the PanelPower output (L0195 on the MCP737) makes the panel send a restore dump, every time
+        // (also when it is already on); the "off" command (L1195) cancels a pending one.
         private void TrackBatteryCommand(string command)
         {
-            if (command == CpFlightMcp737Protocol.Led(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed))
+            var power = this.device?.PanelPowerOutput;
+            if (power is null) return;
+
+            if (command == power.ToCommand(CpFlightOutputInfo.OnState))
             {
                 if (dumpKind == CpFlightDumpKind.Startup)
                 {
@@ -470,7 +477,7 @@ namespace MobiFlightCpFlight.Session
                     BeginDump(CpFlightDumpKind.Restore);
                 }
             }
-            else if (command == CpFlightMcp737Protocol.Led(CpFlightLedAction.Off, CpFlightMcp737Protocol.BatteryLed)
+            else if (command == power.ToCommand(CpFlightOutputInfo.OffState)
                      && dumpKind == CpFlightDumpKind.Restore)
             {
                 dumpKind = CpFlightDumpKind.None;

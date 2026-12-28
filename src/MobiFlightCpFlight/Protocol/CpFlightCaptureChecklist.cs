@@ -52,10 +52,8 @@ namespace MobiFlightCpFlight.Protocol
     /// </summary>
     public static class CpFlightCaptureChecklist
     {
-        private const string SwitchOnSuffix = " ON";
-
         /// <summary>
-        /// The steps for a model, in this order: buttons by key id, then switches by key id, then windows by index.
+        /// The steps for a model, in this order: buttons by button number, then switches by button number, then windows by command.
         /// Never throws; a null description gives an empty list.
         /// </summary>
         /// <param name="device">The model's device description, or null when the model has none.</param>
@@ -65,30 +63,20 @@ namespace MobiFlightCpFlight.Protocol
 
             var buttons = device.Keys
                 .Where(key => key.Kind == CpFlightKeyKind.Momentary)
-                .OrderBy(key => key.KeyId)
+                .OrderBy(key => key.Button)
                 .Select(key => new CpFlightChecklistStep(CpFlightChecklistStepKind.Button, key.Label));
 
             // A switch has two keys, "on" and "off": the owner flips one switch, so one step covers both.
-            var switches = device.Keys
-                .Where(key => key.Kind == CpFlightKeyKind.SwitchOn)
-                .OrderBy(key => key.KeyId)
-                .Select(key => new CpFlightChecklistStep(CpFlightChecklistStepKind.Switch, SwitchName(key.Label)));
+            var switches = device.SwitchGroups
+                .OrderBy(group => group.Button)
+                .Select(group => new CpFlightChecklistStep(CpFlightChecklistStepKind.Switch, group.Label));
 
             var knobs = device.Displays
-                .OrderBy(display => display.DisplayIndex)
+                .OrderBy(display => display.Command, StringComparer.Ordinal)
                 .Select(display => new CpFlightChecklistStep(CpFlightChecklistStepKind.Knob, display.Label, display.DisplayId,
                     display.BeforeTest.Select(requirement => requirement.OutputId), display.StartValue));
 
             return buttons.Concat(switches).Concat(knobs).ToList();
-        }
-
-        /// <summary>The name of a switch from the label of its "on" key: "FD F/O ON" becomes "FD F/O".</summary>
-        private static string SwitchName(string onLabel)
-        {
-            var label = (onLabel ?? string.Empty).Trim();
-            return label.EndsWith(SwitchOnSuffix, StringComparison.OrdinalIgnoreCase) && label.Length > SwitchOnSuffix.Length
-                ? label[..^SwitchOnSuffix.Length].TrimEnd()
-                : label;
         }
     }
 }

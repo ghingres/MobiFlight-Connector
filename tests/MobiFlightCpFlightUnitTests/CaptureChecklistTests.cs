@@ -11,18 +11,18 @@ namespace MobiFlightCpFlight.Protocol.Tests
             "Test panel",
             keys:
             [
-                new CpFlightKeyInfo(30, "ALT HLD", CpFlightKeyKind.Momentary),
-                new CpFlightKeyInfo(17, "FD F/O ON", CpFlightKeyKind.SwitchOn),
-                new CpFlightKeyInfo(18, "FD F/O OFF", CpFlightKeyKind.SwitchOff),
-                new CpFlightKeyInfo(21, "N1", CpFlightKeyKind.Momentary),
-                new CpFlightKeyInfo(40, "A/P DISENGAGE (pulled)", CpFlightKeyKind.SwitchOn),
-                new CpFlightKeyInfo(41, "A/P DISENGAGE (normal)", CpFlightKeyKind.SwitchOff),
+                new CpFlightKeyInfo("K030", "ALT HLD", CpFlightKeyKind.Momentary, 30),
+                new CpFlightKeyInfo("K017", "FD F/O ON", CpFlightKeyKind.SwitchOn, 17, "FD F/O"),
+                new CpFlightKeyInfo("K018", "FD F/O OFF", CpFlightKeyKind.SwitchOff, groupLabel: "FD F/O"),
+                new CpFlightKeyInfo("K021", "N1", CpFlightKeyKind.Momentary, 21),
+                new CpFlightKeyInfo("K040", "A/P DISENGAGE (pulled)", CpFlightKeyKind.SwitchOn, 40, "A/P DISENGAGE"),
+                new CpFlightKeyInfo("K041", "A/P DISENGAGE (normal)", CpFlightKeyKind.SwitchOff, groupLabel: "A/P DISENGAGE"),
             ],
             outputs: [],
             displays:
             [
-                new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING"),
-                new CpFlightDisplayInfo(1, "LCD COURSE", "COURSE"),
+                new CpFlightDisplayInfo("V03", "LCD HEADING", "HEADING"),
+                new CpFlightDisplayInfo("V01", "LCD COURSE", "COURSE"),
             ]);
 
         [TestMethod]
@@ -45,7 +45,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             // Act
             var steps = CpFlightCaptureChecklist.Build(device);
 
-            // Assert: buttons by key id, switches by key id, windows by index.
+            // Assert: buttons by button number, switches by button number, windows by command. A switch has the name of its group.
             var summary = steps.Select(step => $"{step.Kind} {step.Label}").ToArray();
             CollectionAssert.AreEqual(
                 new[]
@@ -53,7 +53,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
                     "Button N1",
                     "Button ALT HLD",
                     "Switch FD F/O",
-                    "Switch A/P DISENGAGE (pulled)",
+                    "Switch A/P DISENGAGE",
                     "Knob COURSE",
                     "Knob HEADING",
                 },
@@ -85,24 +85,6 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.IsEmpty(steps);
-        }
-
-        [TestMethod]
-        [DataRow("FD F/O ON", "FD F/O")]
-        [DataRow("a/t arm on", "a/t arm")]
-        [DataRow("A/T ARM", "A/T ARM")]
-        [DataRow(" ON", "ON")]
-        public void Build_ShouldNameTheSwitchWithoutTheOnSuffix_WhenTheLabelEndsWithOn(string onLabel, string expected)
-        {
-            // Arrange
-            var device = new CpFlightDeviceDescription(
-                "SW", "Switch panel", [new CpFlightKeyInfo(5, onLabel, CpFlightKeyKind.SwitchOn)], outputs: [], displays: []);
-
-            // Act
-            var steps = CpFlightCaptureChecklist.Build(device);
-
-            // Assert
-            Assert.AreEqual(expected, steps.Single().Label);
         }
     }
 }

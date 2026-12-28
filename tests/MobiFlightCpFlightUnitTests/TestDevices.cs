@@ -31,6 +31,10 @@ namespace MobiFlightCpFlight.Tests
         public static string RepositoryRoot
             => Path.GetFullPath(Path.Combine(DeviceFolder, "..", "..", "..", ".."));
 
+        /// <summary>An output with the two commands of a plain LED, for example L1121 (off) and L0121 (on) for component 21.</summary>
+        public static CpFlightOutputInfo Led(string id, int component, bool verifyAfterSend = true)
+            => new(id, new Dictionary<int, string> { [0] = $"L11{component:D2}", [1] = $"L01{component:D2}" }, verifyAfterSend);
+
         /// <summary>The shipped MCP737EL description. Fails the test with the loader's problems when the file is broken.</summary>
         public static CpFlightDeviceDescription Mcp737el() => Load(CpFlightMcp737Models.El);
 

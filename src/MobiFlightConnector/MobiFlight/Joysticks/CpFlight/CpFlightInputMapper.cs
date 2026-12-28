@@ -13,7 +13,7 @@ namespace MobiFlight.Joysticks.CpFlight
     /// raised by the adapter outside its lock, which is why they are handed out as plain actions.
     /// <para>
     /// The mapper does not know the joystick lists of the adapter. The adapter tells it, while it enumerates its
-    /// devices, which button or axis index belongs to which key or display, and gives it two factories that build
+    /// devices, which button or axis index belongs to which button number or encoder command, and gives it two factories that build
     /// the event for an index.
     /// </para>
     /// <para>
@@ -32,12 +32,11 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly List<Action> events = [];
         private List<Action> releases = [];
 
-        // Which button of the adapter a momentary key, or a switch group, raises; and which axis a display window raises.
-        private readonly Dictionary<int, int> buttonIndexByKey = new();
-        private readonly Dictionary<int, int> switchButtonIndex = new();
-        private readonly Dictionary<int, int> axisIndexByDisplay = new();
+        // Which button of the adapter belongs to a button number of the device file, and which axis to an encoder command.
+        private readonly Dictionary<int, int> buttonIndexByNumber = new();
+        private readonly Dictionary<string, int> axisIndexByCommand = new();
 
-        // The last known position of each switch group.
+        // The last known position of each switch, by its button number.
         private readonly Dictionary<int, bool> switchState = new();
 
         private readonly HashSet<string> warned = [];
@@ -62,27 +61,25 @@ namespace MobiFlight.Joysticks.CpFlight
             this.axisEvent = axisEvent;
         }
 
-        /// <summary>Forgets which key and display belongs to which index. Called before the adapter enumerates its devices again.</summary>
+        /// <summary>Forgets which button and encoder belongs to which index. Called before the adapter enumerates its devices again.</summary>
         public void ResetMapping()
         {
-            buttonIndexByKey.Clear();
-            switchButtonIndex.Clear();
-            axisIndexByDisplay.Clear();
+            buttonIndexByNumber.Clear();
+            axisIndexByCommand.Clear();
         }
 
         /// <summary>Maps an input of the joystick definition to the adapter's button with that index.</summary>
-        /// <param name="inputId">The key id (a momentary button) or the switch group id (a switch).</param>
+        /// <param name="buttonNumber">The button number of a momentary key or a switch in the device file.</param>
         /// <param name="buttonIndex">The index of the button in the adapter's button list.</param>
-        public void MapButton(int inputId, int buttonIndex)
+        public void MapButton(int buttonNumber, int buttonIndex)
         {
-            if (device.SwitchGroups.Contains(inputId)) switchButtonIndex[inputId] = buttonIndex;
-            else buttonIndexByKey[inputId] = buttonIndex;
+            buttonIndexByNumber[buttonNumber] = buttonIndex;
         }
 
-        /// <summary>Maps a display window the panel reports values for to the adapter's axis with that index.</summary>
-        public void MapAxis(int displayIndex, int axisIndex)
+        /// <summary>Maps an encoder the panel reports values for to the adapter's axis with that index.</summary>
+        public void MapAxis(string encoderCommand, int axisIndex)
         {
-            axisIndexByDisplay[displayIndex] = axisIndex;
+            axisIndexByCommand[encoderCommand] = axisIndex;
         }
 
         /// <summary>
@@ -112,9 +109,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// </summary>
         public void QueueSwitchPresses()
         {
-            foreach (var (group, on) in switchState)
+            foreach (var (buttonNumber, on) in switchState)
             {
-                if (on && switchButtonIndex.TryGetValue(group, out int index))
+                if (on && buttonIndexByNumber.TryGetValue(buttonNumber, out int index))
                 {
                     events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
                 }
@@ -130,9 +127,9 @@ namespace MobiFlight.Joysticks.CpFlight
         public int QueueSwitchPositions()
         {
             var queued = 0;
-            foreach (var (group, on) in switchState)
+            foreach (var (buttonNumber, on) in switchState)
             {
-                if (!switchButtonIndex.TryGetValue(group, out int index)) continue;
+                if (!buttonIndexByNumber.TryGetValue(buttonNumber, out int index)) continue;
 
                 events.Add(buttonEvent(index, on ? MobiFlightButton.InputEvent.PRESS : MobiFlightButton.InputEvent.RELEASE));
                 queued++;
@@ -144,21 +141,21 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>A key was reported: a momentary button is pressed now and released on the next update, a switch position is applied.</summary>
         public void OnKeyReceived(object sender, CpFlightKeyEventArgs e)
         {
-            if (buttonIndexByKey.TryGetValue(e.KeyId, out int index))
+            var group = device.FindSwitchGroup(e.Command);
+            if (group is not null)
+            {
+                ApplySwitch(group, e.Command == group.OnCommand);
+                return;
+            }
+
+            if (device.FindKey(e.Command)?.Button is int buttonNumber && buttonIndexByNumber.TryGetValue(buttonNumber, out int index))
             {
                 events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
                 releases.Add(buttonEvent(index, MobiFlightButton.InputEvent.RELEASE));
                 return;
             }
 
-            var group = device.GetSwitchGroup(e.KeyId);
-            if (group >= 0)
-            {
-                ApplySwitch(group, device.IsSwitchOn(e.KeyId));
-                return;
-            }
-
-            Log.Instance.log($"{name}: ignoring unknown key K{e.KeyId:D3}.", LogSeverity.Debug);
+            Log.Instance.log($"{name}: ignoring unknown key {e.Command}.", LogSeverity.Debug);
         }
 
         /// <summary>The panel reported every switch position, after start-up or a restore.</summary>
@@ -166,27 +163,27 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             foreach (var group in device.SwitchGroups)
             {
-                if (e.SwitchKeys.Contains(group)) ApplySwitch(group, true);
-                else if (e.SwitchKeys.Contains(group + 1)) ApplySwitch(group, false);
+                if (e.SwitchCommands.Contains(group.OnCommand)) ApplySwitch(group, true);
+                else if (e.SwitchCommands.Contains(group.OffCommand)) ApplySwitch(group, false);
             }
 
-            Log.Instance.log($"{name}: {e.Kind} state dump with {e.SwitchKeys.Count} switch positions.", LogSeverity.Debug);
+            Log.Instance.log($"{name}: {e.Kind} state dump with {e.SwitchCommands.Count} switch positions.", LogSeverity.Debug);
 
-            if (e.Kind == CpFlightDumpKind.Restore && e.SwitchKeys.Count == 0 && warned.Add("battery"))
+            if (e.Kind == CpFlightDumpKind.Restore && e.SwitchCommands.Count == 0 && warned.Add("battery"))
             {
                 Log.Instance.log($"{name}: the panel did not answer the battery command. Cold and dark only works when the panel's own 'bAt' setting is On.", LogSeverity.Warn);
             }
         }
 
-        /// <summary>A display value was reported, which means a knob was turned.</summary>
+        /// <summary>A value was reported, which means a knob was turned.</summary>
         public void OnValueReceived(object sender, CpFlightValueEventArgs e)
         {
             // A value for a window this panel does not have (for example a chained EFIS reporting V10 to V13) is none
             // of this controller's business: it must not leave state behind that the display writer would act on.
-            var hasAxis = axisIndexByDisplay.TryGetValue(e.DisplayIndex, out int index);
-            if (!hasAxis && device.FindDisplay(e.DisplayIndex) is null) return;
+            var hasAxis = axisIndexByCommand.TryGetValue(e.Command, out int index);
+            if (!hasAxis && device.FindDisplay(e.Command) is null) return;
 
-            outputs.NoteKnobTurn(e.DisplayIndex, e.Value);
+            outputs.NoteKnobTurn(e.Command, e.Value);
 
             if (!hasAxis) return;
 
@@ -194,12 +191,12 @@ namespace MobiFlight.Joysticks.CpFlight
         }
 
         // The first position seen only raises a press when it is ON; after that, every change raises an event.
-        private void ApplySwitch(int group, bool on)
+        private void ApplySwitch(CpFlightSwitchGroup group, bool on)
         {
-            var known = switchState.TryGetValue(group, out bool previous);
-            switchState[group] = on;
+            var known = switchState.TryGetValue(group.Button, out bool previous);
+            switchState[group.Button] = on;
 
-            if (!switchButtonIndex.TryGetValue(group, out int index)) return;
+            if (!buttonIndexByNumber.TryGetValue(group.Button, out int index)) return;
 
             if (!known)
             {

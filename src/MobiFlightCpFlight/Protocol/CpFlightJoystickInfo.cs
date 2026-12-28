@@ -42,28 +42,4 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The instance name a model must have, for example "CPFlight MCP737NG" for "MCP737NG".</summary>
         public static string InstanceNameFor(string model) => InstanceNamePrefix + model;
     }
-
-    /// <summary>A value the panel reports with a <c>V</c> message that has no window the host can write, such as the bank angle selector (V09).</summary>
-    public sealed class CpFlightInputAxisInfo
-    {
-        /// <summary>The number after V in the panel message (9 for V09).</summary>
-        public int DisplayIndex { get; }
-
-        /// <summary>The name shown to the user.</summary>
-        public string Label { get; }
-
-        /// <summary>The axis id in the joystick definition.</summary>
-        public int AxisId { get; }
-
-        /// <summary>Optional longer explanation.</summary>
-        public string Description { get; }
-
-        public CpFlightInputAxisInfo(int displayIndex, string label, int axisId, string description = "")
-        {
-            DisplayIndex = displayIndex;
-            Label = label;
-            AxisId = axisId;
-            Description = description ?? string.Empty;
-        }
-    }
 }

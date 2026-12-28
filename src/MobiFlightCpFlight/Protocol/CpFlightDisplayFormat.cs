@@ -36,6 +36,15 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The highest Mach number sent, for example 0.99. Only used for a speed window.</summary>
         public double MachMax { get; }
 
+        /// <summary>How many characters a value takes in the window: three for degrees, four for a speed (0.78), the digits and the sign for a number.</summary>
+        public int Columns => Kind switch
+        {
+            CpFlightDisplayFormatKind.Degrees => 3,
+            CpFlightDisplayFormatKind.SpeedOrMach => 4,
+            CpFlightDisplayFormatKind.SignedNumber => Digits + 1,
+            _ => Digits
+        };
+
         public CpFlightDisplayFormat(CpFlightDisplayFormatKind kind, int min = 0, int max = 0, int digits = 0, int step = 1,
             double machMin = 0, double machMax = 0)
         {

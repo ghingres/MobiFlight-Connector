@@ -124,7 +124,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             var device = new CpFlightDeviceDescription(
-                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo(3, "LCD THREE", "THREE")]);
+                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo("V03", "LCD THREE", "THREE")]);
 
             // Act
             var steps = CpFlightDisplayTest.Build(device);
@@ -138,7 +138,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             var device = new CpFlightDeviceDescription(
-                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo(3, "LCD THREE", "THREE", testValues: ["359", "188", "270"],
+                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo("V03", "LCD THREE", "THREE", testValues: ["359", "188", "270"],
                     format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.Degrees))]);
 
             // Act
@@ -153,7 +153,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange: 359 is a fine heading value, but this file only lists 188 for the window.
             var device = new CpFlightDeviceDescription(
-                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo(3, "LCD THREE", "THREE", testValues: ["188"],
+                "TEST1", "Test panel", [], [], [new CpFlightDisplayInfo("V03", "LCD THREE", "THREE", testValues: ["188"],
                     format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.Degrees))]);
 
             // Act
@@ -172,11 +172,11 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var device = TestDevices.Mcp737el();
 
             // Act
-            bool found = CpFlightDisplayTest.TryGetStartCommand(device, "LCD VERTICAL SPEED", out int index, out string command);
+            bool found = CpFlightDisplayTest.TryGetStartCommand(device, "LCD VERTICAL SPEED", out string window, out string command);
 
             // Assert
             Assert.IsTrue(found);
-            Assert.AreEqual(5, index);
+            Assert.AreEqual("V05", window);
             Assert.AreEqual("V05+1800", command);
         }
 
@@ -203,11 +203,11 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var device = TestDevices.Mcp737el();
 
             // Act
-            bool found = CpFlightDisplayTest.TryGetCommand(device, "LCD HEADING", "188", out int index, out string command);
+            bool found = CpFlightDisplayTest.TryGetCommand(device, "LCD HEADING", "188", out string window, out string command);
 
             // Assert
             Assert.IsTrue(found);
-            Assert.AreEqual(3, index);
+            Assert.AreEqual("V03", window);
             Assert.AreEqual("V03 188", command);
         }
 

@@ -19,7 +19,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay(index), text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay($"V{index:D2}"), text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -40,7 +40,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay(2), text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay("V02"), text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -57,7 +57,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay(2), text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay("V02"), text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -78,7 +78,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay(4), text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay("V04"), text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -100,7 +100,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay(5), text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay("V05"), text, out string command);
 
             // Assert
             Assert.IsTrue(formatted);
@@ -122,7 +122,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay(index), text, out string command);
+            var formatted = CpFlightMcp737DisplayFormatter.TryFormat(TestDevices.Mcp737el().FindDisplay($"V{index:D2}"), text, out string command);
 
             // Assert
             Assert.IsFalse(formatted);

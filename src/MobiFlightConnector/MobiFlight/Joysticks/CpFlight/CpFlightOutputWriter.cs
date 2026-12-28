@@ -23,25 +23,25 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly CpFlightConnection connection;
         private readonly Func<DateTime> now;
 
-        // What the config wants and what the panel was last sent, per LED (by output id) and per display window (by display index).
+        // What the config wants and what the panel was last sent, per LED (by output id) and per display window (by its command, for example V03).
         private readonly Dictionary<string, int> desiredLeds = new();
         private readonly Dictionary<string, int> sentLeds = new();
-        private readonly Dictionary<int, string> desiredDisplays = new();
-        private readonly Dictionary<int, string> sentDisplays = new();
+        private readonly Dictionary<string, string> desiredDisplays = new();
+        private readonly Dictionary<string, string> sentDisplays = new();
 
         // Until when a display window is left alone after its knob was turned.
-        private readonly Dictionary<int, DateTime> knobHold = new();
+        private readonly Dictionary<string, DateTime> knobHold = new();
 
         // The windows a knob owns: a window is in here from the knob turn until the config wants a different value
         // than it wanted at the turn. The value is the command the config wanted at the turn, or null when it
         // wanted none. While the config still wants that same command, nothing is written to the window.
-        private readonly Dictionary<int, string> knobOwnedWindows = new();
+        private readonly Dictionary<string, string> knobOwnedWindows = new();
 
         // The number the config asked for, and the number the panel reported from its own knob, per window.
         // When they are equal the window already shows it: writing it back would only let the firmware change it
         // (it truncates altitude and V/S to hundreds, so a knob value of 250 would come back as 200).
-        private readonly Dictionary<int, double> desiredRaw = new();
-        private readonly Dictionary<int, double> knobValue = new();
+        private readonly Dictionary<string, double> desiredRaw = new();
+        private readonly Dictionary<string, double> knobValue = new();
 
         // A command of the output test or of a capture step (a test value for a window, or an output a window needs) that
         // waits its turn. The panel can drop a command sent right after another, so the commands are sent one at a time,
@@ -53,7 +53,7 @@ namespace MobiFlight.Joysticks.CpFlight
             public DateTime Due { get; set; }
 
             /// <summary>The window the command writes a value to, or null when it sets an output.</summary>
-            public int? DisplayIndex { get; set; }
+            public string DisplayCommand { get; set; }
 
             /// <summary>The output the command sets, or null when it writes a window value.</summary>
             public string OutputId { get; set; }
@@ -157,12 +157,12 @@ namespace MobiFlight.Joysticks.CpFlight
         /// be asked what a window showed before, so nothing is put back. The owner presses Reset panel (firmware
         /// defaults) or starts a config, which writes every value it wants.
         /// </summary>
-        /// <param name="displayIndex">The display window (V01, V02, and so on).</param>
+        /// <param name="displayCommand">The command of the display window without a value (V01, V02, and so on).</param>
         /// <param name="command">The ready-to-send command for the value.</param>
-        public void SetTestDisplay(int displayIndex, string command)
+        public void SetTestDisplay(string displayCommand, string command)
         {
-            testCommands.RemoveAll(queued => queued.DisplayIndex == displayIndex);
-            QueueTwice(new QueuedTestCommand { Command = command, DisplayIndex = displayIndex });
+            testCommands.RemoveAll(queued => queued.DisplayCommand == displayCommand);
+            QueueTwice(new QueuedTestCommand { Command = command, DisplayCommand = displayCommand });
         }
 
         /// <summary>
@@ -197,7 +197,7 @@ namespace MobiFlight.Joysticks.CpFlight
             testCommands.Add(new QueuedTestCommand
             {
                 Command = first.Command,
-                DisplayIndex = first.DisplayIndex,
+                DisplayCommand = first.DisplayCommand,
                 OutputId = first.OutputId,
                 OutputState = first.OutputState,
                 Due = due + device.Timing.CommandSettle,
@@ -224,17 +224,17 @@ namespace MobiFlight.Joysticks.CpFlight
         /// Remembers the command the config wants for a display window. It is sent on the next <see cref="Flush"/>
         /// unless the window already shows the value.
         /// </summary>
-        /// <param name="displayIndex">The display window (V01, V02, and so on).</param>
+        /// <param name="displayCommand">The command of the display window without a value (V01, V02, and so on).</param>
         /// <param name="command">The ready-to-send command for the value.</param>
         /// <param name="rawValue">The number the config asked for, or null when the text is not a plain number.</param>
         /// <param name="value">The text the config gave, only used for the log.</param>
-        public void SetDisplay(int displayIndex, string command, double? rawValue, string value)
+        public void SetDisplay(string displayCommand, string command, double? rawValue, string value)
         {
-            if (rawValue is not null) desiredRaw[displayIndex] = rawValue.Value;
+            if (rawValue is not null) desiredRaw[displayCommand] = rawValue.Value;
 
-            if (desiredDisplays.TryGetValue(displayIndex, out string current) && current == command) return;
+            if (desiredDisplays.TryGetValue(displayCommand, out string current) && current == command) return;
 
-            desiredDisplays[displayIndex] = command;
+            desiredDisplays[displayCommand] = command;
             Log.Instance.log($"{name} ({connectionText}) config wants {command} (value '{value}')", LogSeverity.Debug);
             RequiresUpdate = true;
         }
@@ -251,13 +251,13 @@ namespace MobiFlight.Joysticks.CpFlight
         /// not snap back to the simulator's.
         /// </para>
         /// </summary>
-        public void NoteKnobTurn(int displayIndex, double value)
+        public void NoteKnobTurn(string displayCommand, double value)
         {
-            sentDisplays.Remove(displayIndex);
+            sentDisplays.Remove(displayCommand);
             // The config gets this long to catch up (knob -> input config -> variable -> display config).
-            knobHold[displayIndex] = now() + device.Timing.KnobHold;
-            knobValue[displayIndex] = value;
-            knobOwnedWindows[displayIndex] = desiredDisplays.GetValueOrDefault(displayIndex);
+            knobHold[displayCommand] = now() + device.Timing.KnobHold;
+            knobValue[displayCommand] = value;
+            knobOwnedWindows[displayCommand] = desiredDisplays.GetValueOrDefault(displayCommand);
         }
 
         /// <summary>
@@ -306,33 +306,33 @@ namespace MobiFlight.Joysticks.CpFlight
 
             if (!SendNextTestCommand()) return;
 
-            foreach (var (index, command) in desiredDisplays.ToList())
+            foreach (var (window, command) in desiredDisplays.ToList())
             {
-                if (sentDisplays.TryGetValue(index, out string sent) && sent == command) continue;
-                if (knobHold.TryGetValue(index, out DateTime until) && now() < until) continue;
+                if (sentDisplays.TryGetValue(window, out string sent) && sent == command) continue;
+                if (knobHold.TryGetValue(window, out DateTime until) && now() < until) continue;
 
-                if (knobOwnedWindows.TryGetValue(index, out string commandAtTurn))
+                if (knobOwnedWindows.TryGetValue(window, out string commandAtTurn))
                 {
                     // The config still wants what it wanted when the knob was turned: the knob keeps the window.
                     if (command == commandAtTurn) continue;
 
                     // The config wants something new, so it takes the window back.
-                    knobOwnedWindows.Remove(index);
+                    knobOwnedWindows.Remove(window);
                 }
 
-                if (knobValue.TryGetValue(index, out double shown)
-                    && desiredRaw.TryGetValue(index, out double wanted)
+                if (knobValue.TryGetValue(window, out double shown)
+                    && desiredRaw.TryGetValue(window, out double wanted)
                     && Math.Abs(shown - wanted) < 0.0001)
                 {
                     // The knob already put this value on the window.
-                    sentDisplays[index] = command;
+                    sentDisplays[window] = command;
                     continue;
                 }
 
                 if (!Send(command)) return;
-                knobValue.Remove(index);
+                knobValue.Remove(window);
                 Log.Instance.log($"{name} ({connectionText}) sent {command}", LogSeverity.Debug);
-                sentDisplays[index] = command;
+                sentDisplays[window] = command;
             }
 
             VerifyLeds();
@@ -399,9 +399,9 @@ namespace MobiFlight.Joysticks.CpFlight
                 // The device file links the IAS/MACH MODE output to the speed window (RewritesDisplay). The panel keeps one value for IAS and another for Mach, and switching mode shows the stored value of
                 // the new mode (".40" if none was ever written). Forget what was sent to the speed window so the wanted
                 // value is written straight after this command, in the same update.
-                sentDisplays.Remove(rewrittenDisplay.DisplayIndex);
-                knobValue.Remove(rewrittenDisplay.DisplayIndex);
-                knobOwnedWindows.Remove(rewrittenDisplay.DisplayIndex);
+                sentDisplays.Remove(rewrittenDisplay.Command);
+                knobValue.Remove(rewrittenDisplay.Command);
+                knobOwnedWindows.Remove(rewrittenDisplay.Command);
             }
 
             // Outputs whose description turns VerifyAfterSend off (lamp test, backlight) are left out:

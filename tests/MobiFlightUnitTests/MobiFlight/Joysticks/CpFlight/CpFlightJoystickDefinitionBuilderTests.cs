@@ -40,12 +40,13 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         private static JoystickDefinition LoadSavedDefinition(string fileName)
             => JsonConvert.DeserializeObject<JoystickDefinition>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assets", "CpFlight", fileName)));
 
-        // One line per entry with every field, so a failing test shows the field that differs.
+        // One line per entry with every field, so a failing test shows the field that differs. The Byte of an output is left
+        // out: the generated definition numbers the outputs itself, and nothing refers to a CPFlight output by its byte.
         private static string Describe(JoystickInput input)
             => $"Id={input.Id} Type={input.Type} Name={input.Name} Label={input.Label}";
 
         private static string Describe(JoystickOutput output)
-            => $"Id={output.Id} Type={output.Type ?? "(none)"} Label={output.Label} Byte={output.Byte} Bit={output.Bit} Cols={output.Cols} Lines={output.Lines}";
+            => $"Id={output.Id} Type={output.Type ?? "(none)"} Label={output.Label} Bit={output.Bit} Cols={output.Cols} Lines={output.Lines}";
 
         #region Shipped device files
 
@@ -68,6 +69,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Assert.AreEqual(saved.ProductId, generated.ProductId);
             Assert.AreEqual(string.Join("\n", saved.Inputs.Select(Describe)), string.Join("\n", generated.Inputs.Select(Describe)));
             Assert.AreEqual(string.Join("\n", saved.Outputs.Select(Describe)), string.Join("\n", generated.Outputs.Select(Describe)));
+            CollectionAssert.AreEqual(Enumerable.Range(1, generated.Outputs.Count).ToArray(), generated.Outputs.Select(output => (int)output.Byte).Order().ToArray());
         }
 
         #endregion
@@ -97,17 +99,17 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
-        public void Build_ShouldUseTheNormalLabelAndComponentAndSkipAWindowWithoutKnob_WhenNoJoystickFieldsAreGiven()
+        public void Build_ShouldNameASwitchByItsGroupAndSkipAWindowWithoutKnob_WhenThereAreNoEncoders()
         {
             // Arrange
             var device = new CpFlightDeviceDescription("TEST1", "Test panel",
                 [
-                    new CpFlightKeyInfo(17, "SWITCH ON", CpFlightKeyKind.SwitchOn),
-                    new CpFlightKeyInfo(18, "SWITCH OFF", CpFlightKeyKind.SwitchOff),
-                    new CpFlightKeyInfo(21, "N1", CpFlightKeyKind.Momentary)
+                    new CpFlightKeyInfo("K017", "SWITCH ON", CpFlightKeyKind.SwitchOn, 17, "SWITCH"),
+                    new CpFlightKeyInfo("K018", "SWITCH OFF", CpFlightKeyKind.SwitchOff, groupLabel: "SWITCH"),
+                    new CpFlightKeyInfo("K021", "N1", CpFlightKeyKind.Momentary, 21)
                 ],
-                [new CpFlightOutputInfo("N1", 21, CpFlightOutputKind.Led)],
-                [new CpFlightDisplayInfo(3, "LCD THREE", "THREE", columns: 3)],
+                [new CpFlightOutputInfo("N1", new Dictionary<int, string> { [0] = "L1121", [1] = "L0121" })],
+                [new CpFlightDisplayInfo("V03", "LCD THREE", "THREE", format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.Degrees))],
                 joystick: new CpFlightJoystickInfo("CPFlight TEST1", 0x0403, 0x6001));
 
             // Act
@@ -115,10 +117,12 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             CollectionAssert.AreEqual(new[] { "Button 21", "Button 17" }, definition.Inputs.Select(input => input.Name).ToArray());
-            CollectionAssert.AreEqual(new[] { "N1", "SWITCH ON" }, definition.Inputs.Select(input => input.Label).ToArray());
+            CollectionAssert.AreEqual(new[] { "N1", "SWITCH" }, definition.Inputs.Select(input => input.Label).ToArray());
             Assert.AreEqual("N1", definition.Outputs[0].Label);
-            Assert.AreEqual((byte)21, definition.Outputs[0].Byte);
+            Assert.AreEqual((byte)2, definition.Outputs[0].Byte);
             Assert.AreEqual("LCD THREE", definition.Outputs[1].Id);
+            Assert.AreEqual((byte)1, definition.Outputs[1].Byte);
+            Assert.AreEqual((byte)3, definition.Outputs[1].Cols);
         }
 
         #endregion

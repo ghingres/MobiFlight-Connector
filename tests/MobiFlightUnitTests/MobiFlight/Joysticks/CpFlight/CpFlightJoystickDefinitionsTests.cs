@@ -16,9 +16,9 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
         private readonly List<(string Message, LogSeverity Severity)> logged = [];
 
-        private static CpFlightDeviceDescription Device(CpFlightJoystickMode mode, string model = "TEST1", int outputByte = 21)
+        private static CpFlightDeviceDescription Device(CpFlightJoystickMode mode, string model = "TEST1", int outputCount = 1)
             => new(model, "Test panel", [],
-                [new CpFlightOutputInfo("N1", 21, CpFlightOutputKind.Led, joystickByte: outputByte)], [],
+                Enumerable.Range(1, outputCount).Select(number => new CpFlightOutputInfo($"OUTPUT {number}", new Dictionary<int, string> { [1] = $"L{number}" })), [],
                 joystick: new CpFlightJoystickInfo(CpFlightJoystickInfo.InstanceNameFor(model), 0x0403, 0x6001, mode));
 
         private void AddTo(List<JoystickDefinition> definitions, Dictionary<JoystickDefinition, string> sourceFiles, params CpFlightDeviceDescription[] devices)
@@ -94,11 +94,11 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         [TestMethod]
         public void AddTo_ShouldLogTheErrorAndAddTheNextDevice_WhenOneDeviceCannotBeBuilt()
         {
-            // Arrange: a byte above 255 does not fit in a definition (the schema refuses it in a real file).
+            // Arrange: more than 255 outputs do not fit in a definition (the validator refuses them in a real file).
             List<JoystickDefinition> definitions = [];
 
             // Act
-            AddTo(definitions, [], Device(CpFlightJoystickMode.Use, "BROKEN", outputByte: 300), Device(CpFlightJoystickMode.Use));
+            AddTo(definitions, [], Device(CpFlightJoystickMode.Use, "BROKEN", outputCount: 300), Device(CpFlightJoystickMode.Use));
 
             // Assert
             Assert.AreEqual(PanelName, definitions.Single().InstanceName);

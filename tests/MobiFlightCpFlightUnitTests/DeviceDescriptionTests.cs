@@ -8,9 +8,9 @@ namespace MobiFlightCpFlight.Protocol.Tests
     [TestClass]
     public class DeviceDescriptionTests
     {
-        private const string MinimalOutputs = "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\"}]";
-        private const string MinimalDisplays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"}}]";
-        private const string MinimalKeys = "[{\"Id\":10,\"Label\":\"SPD INTV\",\"Kind\":\"Momentary\"}]";
+        private const string MinimalOutputs = "[{\"Id\":\"N1\",\"States\":{\"0\":\"L1121\",\"1\":\"L0121\"}}]";
+        private const string MinimalDisplays = "[{\"Command\":\"V01\",\"Id\":\"LCD ONE\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"}}]";
+        private const string MinimalKeys = "[{\"Command\":\"K010\",\"Button\":10,\"Label\":\"SPD INTV\",\"Kind\":\"Momentary\"}]";
 
         private static JSchema LoadShippedSchema()
             => CpFlightDeviceDescriptionLoader.LoadSchema(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName));
@@ -27,13 +27,13 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #region Display test fields
 
-        private const string WindowOutputs = "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\"},{\"Id\":\"WIN\",\"Component\":5,\"Kind\":\"DisplayWindow\"}]";
+        private const string WindowOutputs = "[{\"Id\":\"N1\",\"States\":{\"0\":\"L1121\",\"1\":\"L0121\"}},{\"Id\":\"WIN\",\"States\":{\"0\":\"X1005\",\"1\":\"X1105\"}}]";
 
         [TestMethod]
         public void Parse_ShouldReadTheTestFieldsOfADisplay_WhenTheFileGivesThem()
         {
             // Arrange
-            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},"
+            string displays = "[{\"Command\":\"V05\",\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},"
                 + "\"TestValues\":[\"1800\",\"-5800\"],\"StartValue\":\"1800\","
                 + "\"BeforeTest\":[{\"Output\":\"WIN\",\"State\":1},{\"Output\":\"N1\",\"State\":1}],"
                 + "\"AfterTest\":[{\"Output\":\"N1\",\"State\":0},{\"Output\":\"WIN\",\"State\":0}]}]";
@@ -42,7 +42,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: WindowOutputs, displays: displays), LoadShippedSchema(), "test.cpflight.json");
 
             // Assert: the order of the lists is the order they are applied in.
-            var display = device.FindDisplay(5);
+            var display = device.FindDisplay("V05");
             CollectionAssert.AreEqual(new[] { "1800", "-5800" }, display.TestValues.ToArray());
             Assert.AreEqual("1800", display.StartValue);
             CollectionAssert.AreEqual(new[] { "WIN", "N1" }, display.BeforeTest.Select(requirement => requirement.OutputId).ToArray());
@@ -58,7 +58,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(), LoadShippedSchema(), "test.cpflight.json");
 
             // Assert
-            var display = device.FindDisplay(1);
+            var display = device.FindDisplay("V01");
             Assert.IsEmpty(display.TestValues);
             Assert.IsEmpty(display.BeforeTest);
             Assert.IsEmpty(display.AfterTest);
@@ -71,7 +71,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldNameTheDisplayAndTheOutput_WhenAListPointsAtAnUnknownOutput(string listName)
         {
             // Arrange
-            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},\"" + listName + "\":[{\"Output\":\"NO SUCH\",\"State\":1}]}]";
+            string displays = "[{\"Command\":\"V05\",\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},\"" + listName + "\":[{\"Output\":\"NO SUCH\",\"State\":1}]}]";
 
             // Act
             var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
@@ -88,7 +88,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldNameTheDisplayAndTheValue_WhenTheWindowCannotShowIt(string field, string json)
         {
             // Arrange
-            string displays = "[{\"Index\":3,\"Id\":\"LCD THREE\",\"Label\":\"THREE\",\"Format\":{\"Kind\":\"Degrees\"},\"" + field + "\":" + json + "}]";
+            string displays = "[{\"Command\":\"V03\",\"Id\":\"LCD THREE\",\"Label\":\"THREE\",\"Format\":{\"Kind\":\"Degrees\"},\"" + field + "\":" + json + "}]";
 
             // Act
             var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
@@ -101,7 +101,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldRefuseAStateOtherThanZeroOrOne_WhenAListEntryHasOne()
         {
             // Arrange
-            string displays = "[{\"Index\":5,\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},\"BeforeTest\":[{\"Output\":\"N1\",\"State\":2}]}]";
+            string displays = "[{\"Command\":\"V05\",\"Id\":\"LCD FIVE\",\"Label\":\"FIVE\",\"Format\":{\"Kind\":\"SignedNumber\",\"Min\":-6000,\"Max\":6000,\"Digits\":4},\"BeforeTest\":[{\"Output\":\"N1\",\"State\":2}]}]";
 
             // Act
             // Assert
@@ -176,7 +176,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldFail_WhenTheFormatOfADisplayIsWrong(string format, string expectedInMessage)
         {
             // Arrange
-            string displays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"W\",\"Format\":" + format + "}]";
+            string displays = "[{\"Command\":\"V01\",\"Id\":\"LCD ONE\",\"Label\":\"W\",\"Format\":" + format + "}]";
 
             // Act
             var exception = ParseExpectingFailure(DescriptionJson(displays: displays));
@@ -190,7 +190,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             // Act
-            var exception = ParseExpectingFailure(DescriptionJson(displays: "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"W\"}]"));
+            var exception = ParseExpectingFailure(DescriptionJson(displays: "[{\"Command\":\"V01\",\"Id\":\"LCD ONE\",\"Label\":\"W\"}]"));
 
             // Assert
             StringAssert.Contains(exception.Message, "Format");
@@ -205,11 +205,11 @@ namespace MobiFlightCpFlight.Protocol.Tests
         {
             // Arrange
             string format = "{\"Kind\":\"SignedNumber\",\"Min\":-2000,\"Max\":999,\"Digits\":4,\"Step\":" + step + "}";
-            string displays = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"W\",\"Format\":" + format + "}]";
+            string displays = "[{\"Command\":\"V01\",\"Id\":\"LCD ONE\",\"Label\":\"W\",\"Format\":" + format + "}]";
             var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(displays: displays), LoadShippedSchema(), "device.test.json");
 
             // Act
-            CpFlightMcp737DisplayFormatter.TryFormat(device.FindDisplay(1), text, out string command);
+            CpFlightMcp737DisplayFormatter.TryFormat(device.FindDisplay("V01"), text, out string command);
 
             // Assert
             Assert.AreEqual(expected, command);
@@ -275,7 +275,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldReadTheStartFields_WhenAnOutputHasThem(string startEntries, int? expectedState, bool expectedFirst)
         {
             // Arrange
-            string outputs = "[{\"Id\":\"LAMP\",\"Component\":21,\"Kind\":\"Led\"" + startEntries + "}]";
+            string outputs = "[{\"Id\":\"LAMP\",\"States\":{\"0\":\"L1121\",\"1\":\"L0121\"}" + startEntries + "}]";
 
             // Act
             var output = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: outputs), LoadShippedSchema(), "device.test.json").FindOutput("LAMP");
@@ -285,17 +285,37 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.AreEqual(expectedFirst, output.SendFirst);
         }
 
+        private const string PowerOutput = "{\"Id\":\"BATTERY\",\"States\":{\"0\":\"L1195\",\"1\":\"L0195\"},\"StateAfterStart\":1,\"PanelPower\":true}";
+
         [TestMethod]
-        public void Parse_ShouldFail_WhenABatteryOutputHasNoStateAfterStart()
+        public void Parse_ShouldReadPanelPower_WhenAnOutputHasIt()
         {
             // Arrange
-            string outputs = "[{\"Id\":\"BATTERY\",\"Component\":95,\"Kind\":\"Battery\"}]";
+            string outputs = "[{\"Id\":\"N1\",\"States\":{\"1\":\"L0121\"}}," + PowerOutput + "]";
 
             // Act
-            var exception = ParseExpectingFailure(DescriptionJson(outputs: outputs));
+            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: outputs), LoadShippedSchema(), "device.test.json");
 
             // Assert
-            StringAssert.Contains(exception.Message, "needs StateAfterStart");
+            Assert.AreEqual("BATTERY", device.PanelPowerOutput.Id);
+            Assert.IsFalse(device.FindOutput("N1").PanelPower);
+        }
+
+        [TestMethod]
+        [DataRow(",\"StateAfterStart\":1", "", "needs StateAfterStart")]
+        [DataRow("\"0\":\"L1195\",", "", "a command for 0 (off) and for 1 (on)")]
+        [DataRow("}", "},{\"Id\":\"SECOND\",\"States\":{\"0\":\"L1194\",\"1\":\"L0194\"},\"StateAfterStart\":1,\"PanelPower\":true}", "but a panel has one")]
+        public void Parse_ShouldFail_WhenThePanelPowerIsNotComplete(string oldText, string newText, string expectedInMessage)
+        {
+            // Arrange: only the last place of the old text is replaced, because a brace also closes the States.
+            var position = PowerOutput.LastIndexOf(oldText, StringComparison.Ordinal);
+            string output = PowerOutput.Remove(position, oldText.Length).Insert(position, newText);
+
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(outputs: "[" + output + "]"));
+
+            // Assert
+            StringAssert.Contains(exception.Message, expectedInMessage);
         }
 
         [TestMethod]
@@ -312,7 +332,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.HasCount(1, marked);
-            Assert.AreEqual(CpFlightOutputKind.Battery, marked[0].Kind);
+            Assert.AreSame(device.PanelPowerOutput, marked[0]);
+            Assert.AreEqual("L0195", marked[0].ToCommand(1));
             Assert.AreEqual(1, marked[0].StateAfterStart);
             Assert.IsTrue(marked[0].SendFirst);
         }
@@ -321,7 +342,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #region RewritesDisplay
 
-        private const string MachModeOutput = "[{\"Id\":\"MODE\",\"Component\":55,\"Kind\":\"MachMode\"REWRITES}]";
+        private const string MachModeOutput = "[{\"Id\":\"MODE\",\"States\":{\"0\":\"L1155\",\"1\":\"L1055\"}REWRITES}]";
 
         [TestMethod]
         public void Parse_ShouldReadRewritesDisplay_WhenTheOutputNamesADisplay()
@@ -330,25 +351,23 @@ namespace MobiFlightCpFlight.Protocol.Tests
             string outputs = MachModeOutput.Replace("REWRITES", ",\"RewritesDisplay\":\"LCD ONE\"");
 
             // Act
-            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: outputs, displays: DisplayWithColumns), LoadShippedSchema(), "device.test.json");
+            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: outputs), LoadShippedSchema(), "device.test.json");
 
             // Assert
             Assert.AreEqual("LCD ONE", device.FindOutput("MODE").RewritesDisplay);
         }
 
         [TestMethod]
-        [DataRow("", "needs RewritesDisplay")]
-        [DataRow(",\"RewritesDisplay\":\"LCD NONE\"", "LCD NONE")]
-        public void Parse_ShouldFail_WhenAMachModeOutputNamesNoKnownDisplay(string rewritesEntry, string expectedInMessage)
+        public void Parse_ShouldFail_WhenRewritesDisplayNamesNoKnownDisplay()
         {
             // Arrange
-            string outputs = MachModeOutput.Replace("REWRITES", rewritesEntry);
+            string outputs = MachModeOutput.Replace("REWRITES", ",\"RewritesDisplay\":\"LCD NONE\"");
 
             // Act
-            var exception = ParseExpectingFailure(DescriptionJson(outputs: outputs, displays: DisplayWithColumns));
+            var exception = ParseExpectingFailure(DescriptionJson(outputs: outputs));
 
             // Assert
-            StringAssert.Contains(exception.Message, expectedInMessage);
+            StringAssert.Contains(exception.Message, "LCD NONE");
         }
 
         [TestMethod]
@@ -365,8 +384,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.HasCount(1, linked);
-            Assert.AreEqual(CpFlightOutputKind.MachMode, linked[0].Kind);
-            Assert.AreEqual(2, device.FindDisplayById(linked[0].RewritesDisplay).DisplayIndex);
+            Assert.AreEqual("IAS/MACH MODE", linked[0].Id);
+            Assert.AreEqual("V02", device.FindDisplayById(linked[0].RewritesDisplay).Command);
         }
 
         #endregion
@@ -374,8 +393,6 @@ namespace MobiFlightCpFlight.Protocol.Tests
         #region Joystick block
 
         private const string JoystickBlock = "\"Joystick\":{\"InstanceName\":\"CPFlight TEST1\",\"VendorId\":\"0x0403\",\"ProductId\":\"0x6001\"},";
-        private const string DisplayWithColumns = "[{\"Index\":1,\"Id\":\"LCD ONE\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"},\"AxisId\":48,\"Columns\":3}]";
-
         /// <summary>Puts extra top-level entries (each ending with a comma) in front of the text of a description file.</summary>
         private static string WithEntries(string entries, string json) => "{" + entries + json.Substring(1);
 
@@ -389,19 +406,17 @@ namespace MobiFlightCpFlight.Protocol.Tests
             string block = JoystickBlock.Replace("\"0x6001\"", "\"0x6001\"" + modeEntry);
 
             // Act
-            var device = CpFlightDeviceDescriptionLoader.Parse(WithEntries(block, DescriptionJson(displays: DisplayWithColumns)), LoadShippedSchema(), "device.test.json");
+            var device = CpFlightDeviceDescriptionLoader.Parse(WithEntries(block, DescriptionJson()), LoadShippedSchema(), "device.test.json");
 
             // Assert
             Assert.AreEqual("CPFlight TEST1", device.Joystick.InstanceName);
             Assert.AreEqual(0x0403, device.Joystick.VendorId);
             Assert.AreEqual(0x6001, device.Joystick.ProductId);
             Assert.AreEqual(expectedMode, device.Joystick.Mode);
-            Assert.AreEqual(48, device.FindDisplay(1).AxisId);
-            Assert.AreEqual(3, device.FindDisplay(1).Columns);
         }
 
         [TestMethod]
-        public void Parse_ShouldGiveNoJoystickAndNoInputAxes_WhenTheFileLeavesThemOut()
+        public void Parse_ShouldGiveNoJoystickAndNoEncoders_WhenTheFileLeavesThemOut()
         {
             // Arrange
             // Act
@@ -409,7 +424,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.IsNull(device.Joystick);
-            Assert.IsEmpty(device.InputAxes);
+            Assert.IsEmpty(device.Encoders);
         }
 
         [TestMethod]
@@ -422,60 +437,44 @@ namespace MobiFlightCpFlight.Protocol.Tests
             string block = JoystickBlock.Replace(oldText, newText);
 
             // Act
-            var exception = ParseExpectingFailure(WithEntries(block, DescriptionJson(displays: DisplayWithColumns)));
+            var exception = ParseExpectingFailure(WithEntries(block, DescriptionJson()));
 
             // Assert
             StringAssert.Contains(exception.Message, expectedInMessage);
         }
 
         [TestMethod]
-        public void Parse_ShouldFail_WhenADisplayHasNoColumnsAndTheFileHasAJoystickBlock()
+        public void Parse_ShouldFail_WhenTheOutputsDoNotFitInAJoystickDefinition()
         {
-            // Arrange
+            // Arrange: 255 outputs and one display, each of which needs its own byte.
+            string outputs = "[" + string.Join(",", Enumerable.Range(1, 255).Select(number => "{\"Id\":\"O" + number + "\",\"States\":{\"1\":\"C" + number + "\"}}")) + "]";
+
             // Act
-            var exception = ParseExpectingFailure(WithEntries(JoystickBlock, DescriptionJson()));
+            var exception = ParseExpectingFailure(WithEntries(JoystickBlock, DescriptionJson(outputs: outputs)));
 
             // Assert
-            StringAssert.Contains(exception.Message, "LCD ONE");
-            StringAssert.Contains(exception.Message, "Columns");
+            StringAssert.Contains(exception.Message, "can hold 255");
         }
 
-        [TestMethod]
-        [DataRow("", true)]
-        [DataRow(",\"JoystickByte\":101", false)]
-        public void Parse_ShouldFailOnlyWithoutAJoystickByte_WhenAnOutputComponentEqualsADisplayIndex(string byteEntry, bool expectFailure)
-        {
-            // Arrange
-            string outputs = "[{\"Id\":\"WIN\",\"Component\":1,\"Kind\":\"DisplayWindow\"" + byteEntry + "}]";
-            string json = WithEntries(JoystickBlock, DescriptionJson(outputs: outputs, displays: DisplayWithColumns));
-            string message = string.Empty;
+        #endregion
 
-            // Act
-            try
-            {
-                CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "device.test.json");
-            }
-            catch (CpFlightDeviceDescriptionException ex)
-            {
-                message = ex.Message;
-            }
+        #region Encoders
 
-            // Assert
-            Assert.AreEqual(expectFailure, message.Contains("joystick byte"), message);
-            Assert.AreEqual(expectFailure, message.Length > 0, message);
-        }
+        /// <summary>The top-level entry of a file with the given encoders.</summary>
+        private static string EncodersEntry(string encoders) => "\"Encoders\":[" + encoders + "],";
 
         [TestMethod]
-        [DataRow(9, 48, "axis id")]
-        [DataRow(1, 54, "which a display uses")]
-        [DataRow(9, 56, "AxisId")]
-        public void Parse_ShouldFail_WhenAnInputAxisClashesOrIsOutOfRange(int index, int axisId, string expectedInMessage)
+        [DataRow("V01", 48, "V09", 48, "Duplicate axis id 48")]
+        [DataRow("V01", 48, "V01", 49, "Duplicate encoder command V01")]
+        [DataRow("V01", 48, "V09", 56, "AxisId")]
+        [DataRow("V01", 48, "K009", 49, "Command")]
+        public void Parse_ShouldFail_WhenEncodersClashOrAreOutOfRange(string firstCommand, int firstAxisId, string secondCommand, int secondAxisId, string expectedInMessage)
         {
             // Arrange
-            string axes = "\"InputAxes\":[{\"Index\":" + index + ",\"Label\":\"BANK\",\"AxisId\":" + axisId + "}],";
+            string encoders = $"{{\"Command\":\"{firstCommand}\",\"Label\":\"A\",\"AxisId\":{firstAxisId}}},{{\"Command\":\"{secondCommand}\",\"Label\":\"B\",\"AxisId\":{secondAxisId}}}";
 
             // Act
-            var exception = ParseExpectingFailure(WithEntries(axes, DescriptionJson(displays: DisplayWithColumns)));
+            var exception = ParseExpectingFailure(WithEntries(EncodersEntry(encoders), DescriptionJson()));
 
             // Assert
             StringAssert.Contains(exception.Message, expectedInMessage);
@@ -485,52 +484,63 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("MCP737EL")]
         [DataRow("MCP737NG")]
         [DataRow("MCP737PRO")]
-        public void FindDisplayIndexByAxisId_ShouldGiveTheSameMessagesAsBefore_WhenAShippedFileIsUsed(string model)
+        public void FindEncoderByAxisId_ShouldGiveTheSameMessagesAsBefore_WhenAShippedFileIsUsed(string model)
         {
             // Arrange: 48 to 53 are the windows V01 to V06, 54 is the bank angle selector (V09), 55 is not used.
             int[] axisIds = [48, 49, 50, 51, 52, 53, 54, 55];
-            int?[] expected = [1, 2, 3, 4, 5, 6, 9, null];
+            string[] expected = ["V01", "V02", "V03", "V04", "V05", "V06", "V09", null];
             var device = TestDevices.Load(model);
 
             // Act
-            var displayIndexes = axisIds.Select(device.FindDisplayIndexByAxisId).ToArray();
+            var commands = axisIds.Select(axisId => device.FindEncoderByAxisId(axisId)?.Command).ToArray();
 
             // Assert
-            CollectionAssert.AreEqual(expected, displayIndexes);
+            CollectionAssert.AreEqual(expected, commands);
         }
 
         [TestMethod]
-        public void FindDisplayIndexByAxisId_ShouldFollowTheFile_WhenTheAxisIdsHaveAnotherOrder()
+        public void FindEncoderByAxisId_ShouldFollowTheFile_WhenTheAxisIdsHaveAnotherOrder()
         {
             // Arrange
-            string displays = DisplayWithColumns.Replace("48", "55");
-            string axes = "\"InputAxes\":[{\"Index\":12,\"Label\":\"BANK\",\"AxisId\":48}],";
+            string encoders = EncodersEntry("{\"Command\":\"V01\",\"Label\":\"ONE\",\"AxisId\":55},{\"Command\":\"V12\",\"Label\":\"BANK\",\"AxisId\":48}");
 
             // Act
-            var device = CpFlightDeviceDescriptionLoader.Parse(WithEntries(axes, DescriptionJson(displays: displays)), LoadShippedSchema(), "device.test.json");
+            var device = CpFlightDeviceDescriptionLoader.Parse(WithEntries(encoders, DescriptionJson()), LoadShippedSchema(), "device.test.json");
 
             // Assert
-            Assert.AreEqual(1, device.FindDisplayIndexByAxisId(55));
-            Assert.AreEqual(12, device.FindDisplayIndexByAxisId(48));
-            Assert.IsNull(device.FindDisplayIndexByAxisId(54));
+            Assert.AreEqual("V01", device.FindEncoderByAxisId(55).Command);
+            Assert.AreEqual("V12", device.FindEncoderByAxisId(48).Command);
+            Assert.IsNull(device.FindEncoderByAxisId(54));
         }
 
+        #endregion
+
+        #region Columns
+
         [TestMethod]
-        public void Parse_ShouldFail_WhenASwitchOffKeyHasAJoystickLabel()
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        [DataRow("MCP737PRO")]
+        public void Columns_ShouldBeWhatTheFilesSaidBefore_WhenTheyFollowFromTheFormat(string model)
         {
             // Arrange
-            string keys = "[{\"Id\":17,\"Label\":\"FD ON\",\"Kind\":\"SwitchOn\"},{\"Id\":18,\"Label\":\"FD OFF\",\"JoystickLabel\":\"FD\",\"Kind\":\"SwitchOff\"}]";
+            var device = TestDevices.Load(model);
 
             // Act
-            var exception = ParseExpectingFailure(DescriptionJson(keys: keys));
+            var columns = device.Displays.Select(display => display.Columns).ToArray();
 
             // Assert
-            StringAssert.Contains(exception.Message, "FD OFF");
+            CollectionAssert.AreEqual(new[] { 3, 4, 3, 5, 5, 3 }, columns);
         }
 
         #endregion
 
         #region Shipped device files
+
+        /// <summary>Everything of an output that changes what the panel is sent, on one line.</summary>
+        private static string DescribeOutput(CpFlightOutputInfo output)
+            => $"{output.Id} {string.Join(",", output.States.OrderBy(state => state.Key).Select(state => state.Key + "=" + state.Value))} "
+                + $"{output.VerifyAfterSend} {output.ClearAtStop} {output.RewritesDisplay} {output.StateAfterStart} {output.SendFirst} {output.PanelPower}";
 
         [TestMethod]
         public void ShippedFiles_ShouldLoadWithoutProblems_WhenTheFolderIsRead()
@@ -558,9 +568,10 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var device = TestDevices.Load(model);
 
             // Assert
-            CollectionAssert.AreEqual(el.Keys.Select(key => (key.KeyId, key.Label, key.Kind)).ToList(), device.Keys.Select(key => (key.KeyId, key.Label, key.Kind)).ToList());
-            CollectionAssert.AreEqual(el.Outputs.Select(output => (output.Id, output.Component, output.Kind)).ToList(), device.Outputs.Select(output => (output.Id, output.Component, output.Kind)).ToList());
-            CollectionAssert.AreEqual(el.Displays.Select(display => (display.DisplayIndex, display.DisplayId)).ToList(), device.Displays.Select(display => (display.DisplayIndex, display.DisplayId)).ToList());
+            CollectionAssert.AreEqual(el.Keys.Select(key => (key.Command, key.Button, key.Label, key.Kind, key.GroupLabel)).ToList(), device.Keys.Select(key => (key.Command, key.Button, key.Label, key.Kind, key.GroupLabel)).ToList());
+            CollectionAssert.AreEqual(el.Outputs.Select(DescribeOutput).ToList(), device.Outputs.Select(DescribeOutput).ToList());
+            CollectionAssert.AreEqual(el.Encoders.Select(encoder => (encoder.Command, encoder.Label, encoder.AxisId)).ToList(), device.Encoders.Select(encoder => (encoder.Command, encoder.Label, encoder.AxisId)).ToList());
+            CollectionAssert.AreEqual(el.Displays.Select(display => (display.Command, display.DisplayId)).ToList(), device.Displays.Select(display => (display.Command, display.DisplayId)).ToList());
         }
 
         [TestMethod]
@@ -589,7 +600,10 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.HasCount(26, device.Keys);
             Assert.HasCount(24, device.Outputs);
             Assert.HasCount(6, device.Displays);
-            CollectionAssert.AreEqual(new[] { 17, 19, 37, 40 }, device.SwitchGroups.ToArray());
+            Assert.HasCount(7, device.Encoders);
+            CollectionAssert.AreEqual(
+                new[] { "FD F/O 17 K017 K018", "A/T ARM 19 K019 K020", "FD CAPT 37 K037 K038", "A/P DISENGAGE 40 K040 K041" },
+                device.SwitchGroups.Select(group => $"{group.Label} {group.Button} {group.OnCommand} {group.OffCommand}").ToArray());
         }
 
         [TestMethod]
@@ -607,6 +621,25 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.IsFalse(lampTest.VerifyAfterSend);
             Assert.IsFalse(backlight.VerifyAfterSend);
             Assert.IsTrue(lnav.VerifyAfterSend);
+        }
+
+        [TestMethod]
+        [DataRow("IAS/MACH MODE")]
+        [DataRow("SPEED LETTER")]
+        [DataRow("A/T DISENGAGE")]
+        [DataRow("BATTERY")]
+        [DataRow("SPEED WINDOW")]
+        [DataRow("V/S WINDOW")]
+        public void Mcp737el_ShouldNotRepeatAnOutputThatChangesThePanel_WhenLoaded(string outputId)
+        {
+            // Arrange
+            var device = TestDevices.Mcp737el();
+
+            // Act
+            var repeats = device.FindOutput(outputId).VerifyAfterSend;
+
+            // Assert
+            Assert.IsFalse(repeats);
         }
 
         [TestMethod]
@@ -646,8 +679,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
             // Assert
             Assert.AreEqual("TEST1", device.Model);
             Assert.AreEqual("N1", device.FindOutput("N1").Id);
-            Assert.AreEqual("SPD INTV", device.FindKey(10).Label);
-            Assert.AreEqual("ONE", device.FindDisplay(1).Label);
+            Assert.AreEqual("SPD INTV", device.FindKey("K010").Label);
+            Assert.AreEqual("ONE", device.FindDisplay("V01").Label);
         }
 
         [TestMethod]
@@ -667,7 +700,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldFail_WhenKeyKindIsUnknown()
         {
             // Arrange
-            var json = DescriptionJson(keys: "[{\"Id\":10,\"Label\":\"SPD INTV\",\"Kind\":\"Toggle\"}]");
+            var json = DescriptionJson(keys: "[{\"Command\":\"K010\",\"Button\":10,\"Label\":\"SPD INTV\",\"Kind\":\"Toggle\"}]");
 
             // Act
             var failure = ParseExpectingFailure(json);
@@ -680,7 +713,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldFail_WhenRequiredFieldIsMissing()
         {
             // Arrange
-            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"Kind\":\"Led\"}]");
+            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\"}]");
 
             // Act
             var failure = ParseExpectingFailure(json);
@@ -693,7 +726,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldFail_WhenFieldIsNotInTheSchema()
         {
             // Arrange
-            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\",\"Colour\":\"red\"}]");
+            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"States\":{\"0\":\"L1121\",\"1\":\"L0121\"},\"Colour\":\"red\"}]");
 
             // Act
             var failure = ParseExpectingFailure(json);
@@ -702,95 +735,100 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.IsNotEmpty(failure.Problems);
         }
 
+        private const string OnKey = "{\"Command\":\"K017\",\"Button\":17,\"Label\":\"FD ON\",\"Kind\":\"SwitchOn\",\"GroupLabel\":\"FD\"}";
+        private const string OffKey = "{\"Command\":\"K099\",\"Label\":\"FD OFF\",\"Kind\":\"SwitchOff\",\"GroupLabel\":\"FD\"}";
+
         [TestMethod]
-        public void Parse_ShouldFail_WhenSwitchOnKeyHasNoOffKey()
+        public void Parse_ShouldPairTheKeysByGroupLabel_WhenTheirNumbersDoNotFollowEachOther()
         {
             // Arrange
-            var json = DescriptionJson(keys: "[{\"Id\":17,\"Label\":\"FD ON\",\"Kind\":\"SwitchOn\"}]");
+            var json = DescriptionJson(keys: "[" + OffKey + "," + OnKey + "]");
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "device.test.json");
+
+            // Assert
+            var group = device.FindSwitchGroup("K099");
+            Assert.AreSame(group, device.FindSwitchGroup("K017"));
+            Assert.AreEqual("FD", group.Label);
+            Assert.AreEqual(17, group.Button);
+            Assert.AreEqual("K017", group.OnCommand);
+            Assert.AreEqual("K099", group.OffCommand);
+            Assert.AreEqual("FD", device.FindKey("K017").ButtonLabel);
+        }
+
+        [TestMethod]
+        [DataRow(OnKey, "1 SwitchOn and 0 SwitchOff")]
+        [DataRow(OffKey, "0 SwitchOn and 1 SwitchOff")]
+        [DataRow(OnKey + "," + OffKey + ",{\"Command\":\"K100\",\"Label\":\"X\",\"Kind\":\"SwitchOff\",\"GroupLabel\":\"FD\"}", "1 SwitchOn and 2 SwitchOff")]
+        [DataRow("{\"Command\":\"K100\",\"Label\":\"X\",\"Kind\":\"SwitchOff\"}", "needs the GroupLabel")]
+        [DataRow("{\"Command\":\"K100\",\"Button\":1,\"Label\":\"X\",\"Kind\":\"Momentary\",\"GroupLabel\":\"FD\"}", "cannot have a GroupLabel")]
+        [DataRow("{\"Command\":\"K100\",\"Label\":\"X\",\"Kind\":\"Momentary\"}", "needs a Button")]
+        [DataRow(OnKey + ",{\"Command\":\"K099\",\"Button\":18,\"Label\":\"X\",\"Kind\":\"SwitchOff\",\"GroupLabel\":\"FD\"}", "cannot have a Button")]
+        [DataRow("{\"Command\":\"K010\",\"Button\":10,\"Label\":\"A\",\"Kind\":\"Momentary\"},{\"Command\":\"K010\",\"Button\":11,\"Label\":\"B\",\"Kind\":\"Momentary\"}", "Duplicate key command K010")]
+        [DataRow("{\"Command\":\"K010\",\"Button\":10,\"Label\":\"A\",\"Kind\":\"Momentary\"},{\"Command\":\"K011\",\"Button\":10,\"Label\":\"B\",\"Kind\":\"Momentary\"}", "Duplicate button number 10")]
+        public void Parse_ShouldGiveOneProblem_WhenAKeyBreaksARule(string keys, string expectedInMessage)
+        {
+            // Arrange
+            var json = DescriptionJson(keys: "[" + keys + "]");
 
             // Act
             var failure = ParseExpectingFailure(json);
 
             // Assert
             Assert.HasCount(1, failure.Problems);
-            StringAssert.Contains(failure.Problems[0], "key 18");
+            StringAssert.Contains(failure.Problems[0], expectedInMessage);
         }
 
         [TestMethod]
-        public void Parse_ShouldFail_WhenSwitchOffKeyHasNoOnKey()
+        [DataRow("{\"Id\":\"A\",\"States\":{\"1\":\"L0121\"}},{\"Id\":\"B\",\"States\":{\"1\":\"L0121\"}}", "Duplicate output command L0121")]
+        [DataRow("{\"Id\":\"A\",\"States\":{}}", "States")]
+        [DataRow("{\"Id\":\"A\",\"States\":{\"on\":\"L0121\"}}", "States")]
+        [DataRow("{\"Id\":\"A\",\"States\":{\"1\":\" L0121\"}}", "States")]
+        public void Parse_ShouldFail_WhenTheStatesOfAnOutputAreWrong(string outputs, string expectedInMessage)
         {
             // Arrange
-            var json = DescriptionJson(keys: "[{\"Id\":18,\"Label\":\"FD OFF\",\"Kind\":\"SwitchOff\"}]");
+            var json = DescriptionJson(outputs: "[" + outputs + "]");
 
             // Act
             var failure = ParseExpectingFailure(json);
 
             // Assert
-            Assert.HasCount(1, failure.Problems);
-            StringAssert.Contains(failure.Problems[0], "key 17");
+            StringAssert.Contains(failure.Message, expectedInMessage);
         }
 
         [TestMethod]
-        public void Parse_ShouldFail_WhenKeyIdIsUsedTwice()
+        public void Parse_ShouldAccept_WhenTwoStatesOfOneOutputHaveTheSameCommand()
         {
             // Arrange
-            var json = DescriptionJson(keys: "[{\"Id\":10,\"Label\":\"A\",\"Kind\":\"Momentary\"},{\"Id\":10,\"Label\":\"B\",\"Kind\":\"Momentary\"}]");
+            var json = DescriptionJson(outputs: "[{\"Id\":\"A\",\"States\":{\"0\":\"OFF\",\"1\":\"ON\",\"2\":\"ON\"}}]");
 
             // Act
-            var failure = ParseExpectingFailure(json);
+            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "device.test.json");
 
             // Assert
-            Assert.HasCount(1, failure.Problems);
-            StringAssert.Contains(failure.Problems[0], "Duplicate key id 10");
+            Assert.AreEqual("ON", device.FindOutput("A").ToCommand(2));
         }
 
         [TestMethod]
-        public void Parse_ShouldFail_WhenOutputComponentIsUsedTwice()
+        public void Parse_ShouldFail_WhenAWindowNeedsAStateTheOutputDoesNotHave()
         {
             // Arrange
-            var json = DescriptionJson(outputs: "[{\"Id\":\"A\",\"Component\":21,\"Kind\":\"Led\"},{\"Id\":\"B\",\"Component\":21,\"Kind\":\"Led\"}]");
+            string outputs = "[{\"Id\":\"N1\",\"States\":{\"1\":\"L0121\"}}]";
+            string displays = MinimalDisplays.Replace("}}]", "},\"AfterTest\":[{\"Output\":\"N1\",\"State\":0}]}]");
 
             // Act
-            var failure = ParseExpectingFailure(json);
+            var failure = ParseExpectingFailure(DescriptionJson(outputs: outputs, displays: displays));
 
             // Assert
-            Assert.HasCount(1, failure.Problems);
-            StringAssert.Contains(failure.Problems[0], "Duplicate output component number 21");
-        }
-
-        [TestMethod]
-        public void Parse_ShouldAccept_WhenWindowComponentEqualsLedComponent()
-        {
-            // Arrange
-            var json = DescriptionJson(outputs: "[{\"Id\":\"LED\",\"Component\":2,\"Kind\":\"Led\"},{\"Id\":\"WINDOW\",\"Component\":2,\"Kind\":\"DisplayWindow\"}]");
-
-            // Act
-            var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
-
-            // Assert
-            Assert.AreEqual("L0102", device.FindOutput("LED").ToCommand(1));
-            Assert.AreEqual("X1102", device.FindOutput("WINDOW").ToCommand(1));
-        }
-
-        [TestMethod]
-        public void Parse_ShouldFail_WhenWindowComponentIsUsedTwice()
-        {
-            // Arrange
-            var json = DescriptionJson(outputs: "[{\"Id\":\"A\",\"Component\":2,\"Kind\":\"DisplayWindow\"},{\"Id\":\"B\",\"Component\":2,\"Kind\":\"DisplayWindow\"}]");
-
-            // Act
-            var failure = ParseExpectingFailure(json);
-
-            // Assert
-            Assert.HasCount(1, failure.Problems);
-            StringAssert.Contains(failure.Problems[0], "Duplicate display window component number 2");
+            StringAssert.Contains(failure.Message, "has no such state");
         }
 
         [TestMethod]
         public void Parse_ShouldFail_WhenDisplayIdClashesWithOutputId()
         {
             // Arrange
-            var json = DescriptionJson(displays: "[{\"Index\":1,\"Id\":\"N1\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"}}]");
+            var json = DescriptionJson(displays: "[{\"Command\":\"V01\",\"Id\":\"N1\",\"Label\":\"ONE\",\"Format\":{\"Kind\":\"Degrees\"}}]");
 
             // Act
             var failure = ParseExpectingFailure(json);
@@ -804,7 +842,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Parse_ShouldHonourExplicitFlags_WhenFileSetsThem()
         {
             // Arrange
-            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"Component\":21,\"Kind\":\"Led\",\"VerifyAfterSend\":false,\"ClearAtStop\":false}]");
+            var json = DescriptionJson(outputs: "[{\"Id\":\"N1\",\"States\":{\"0\":\"L1121\",\"1\":\"L0121\"},\"VerifyAfterSend\":false,\"ClearAtStop\":false}]");
 
             // Act
             var device = CpFlightDeviceDescriptionLoader.Parse(json, LoadShippedSchema(), "test.cpflight.json");
@@ -947,9 +985,13 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var markdown = CpFlightDeviceDocumentation.ToMarkdown(device);
 
             // Assert
-            foreach (var key in device.Keys) StringAssert.Contains(markdown, "| K" + key.KeyId.ToString("D3") + " |");
-            foreach (var output in device.Outputs) StringAssert.Contains(markdown, "| " + output.Id + " | " + output.Component.ToString("D2") + " |");
-            foreach (var display in device.Displays) StringAssert.Contains(markdown, "| V" + display.DisplayIndex.ToString("D2") + " |");
+            foreach (var key in device.Keys) StringAssert.Contains(markdown, "| " + key.Command + " | " + key.Button + " | " + key.Label + " |");
+            foreach (var output in device.Outputs) StringAssert.Contains(markdown, "| " + output.Id + " | 0 = ");
+            StringAssert.Contains(markdown, "| SPEED LETTER | 0 = L1196, 1 = L0196, 2 = L2196 |");
+            StringAssert.Contains(markdown, "| A/T DISENGAGE | 0 = nothing sent, 1 = L0097 |");
+            StringAssert.Contains(markdown, "| V03 | HEADING | 50 | LCD HEADING |");
+            StringAssert.Contains(markdown, "| V09 | BANK ANGLE | 54 | none |");
+            foreach (var display in device.Displays) StringAssert.Contains(markdown, "| " + display.Command + " | " + display.DisplayId + " |");
         }
 
         [TestMethod]

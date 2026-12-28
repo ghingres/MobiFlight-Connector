@@ -16,8 +16,8 @@ namespace MobiFlight.Joysticks.CpFlight
 
         /// <summary>
         /// The definition the device file describes, or null when the file has no Joystick block. The inputs are the
-        /// momentary keys, the switches (one button each, with the id of the "on" key), the knobs of the windows and the
-        /// input axes; the outputs are the LEDs and functions, then the windows. Each group keeps the order of the file.
+        /// momentary keys, the switches (one button each, the one of the "on" key) and the encoders; the outputs are the
+        /// LEDs and functions, then the windows. Each group keeps the order of the file.
         /// </summary>
         public static JoystickDefinition Build(CpFlightDeviceDescription device)
         {
@@ -39,34 +39,32 @@ namespace MobiFlight.Joysticks.CpFlight
             [
                 .. ButtonsOfKind(device, CpFlightKeyKind.Momentary),
                 .. ButtonsOfKind(device, CpFlightKeyKind.SwitchOn),
-                .. device.Displays.Where(display => display.AxisId is not null).Select(display => Axis(display.AxisId.Value, display.Label)),
-                .. device.InputAxes.Select(axis => Axis(axis.AxisId, axis.Label))
+                .. device.Encoders.Select(encoder => new JoystickInput { Id = encoder.AxisId, Type = JoystickDeviceType.Axis, Label = encoder.Label })
             ];
 
         // The "off" key of a switch has no button of its own: it is the release of the "on" key's button.
         private static IEnumerable<JoystickInput> ButtonsOfKind(CpFlightDeviceDescription device, CpFlightKeyKind kind)
             => device.Keys.Where(key => key.Kind == kind)
-                .Select(key => new JoystickInput { Id = key.KeyId, Type = JoystickDeviceType.Button, Label = key.JoystickLabel });
+                .Select(key => new JoystickInput { Id = key.Button.Value, Type = JoystickDeviceType.Button, Label = key.ButtonLabel });
 
-        private static JoystickInput Axis(int axisId, string label)
-            => new() { Id = axisId, Type = JoystickDeviceType.Axis, Label = label };
-
-        // The schema limits every number below to what fits in a byte; checked makes a mistake there fail loudly.
+        // A definition gives every output its own byte. A CPFlight panel is never sent bytes, and saved configs refer to an
+        // output by its label and to a window by its id, so the numbers only have to differ: the windows get 1 and up, the
+        // outputs follow. The validator limits the count to what fits in a byte; checked makes a mistake there fail loudly.
         private static List<JoystickOutput> BuildOutputs(CpFlightDeviceDescription device)
             =>
             [
-                .. device.Outputs.Select(output => new JoystickOutput
+                .. device.Outputs.Select((output, index) => new JoystickOutput
                 {
                     Id = output.Id,
-                    Label = output.JoystickLabel,
-                    Byte = checked((byte)output.JoystickByte)
+                    Label = output.Label,
+                    Byte = checked((byte)(device.Displays.Count + index + 1))
                 }),
-                .. device.Displays.Select(display => new JoystickOutput
+                .. device.Displays.Select((display, index) => new JoystickOutput
                 {
                     Id = display.DisplayId,
                     Type = DisplayOutputType,
                     Label = display.Label,
-                    Byte = checked((byte)display.DisplayIndex),
+                    Byte = checked((byte)(index + 1)),
                     Cols = checked((byte)display.Columns),
                     Lines = 1
                 })

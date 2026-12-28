@@ -112,7 +112,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
                 if (value is not null)
                 {
-                    if (!CpFlightDisplayTest.TryGetCommand(device, outputId, value, out int displayIndex, out string command))
+                    if (!CpFlightDisplayTest.TryGetCommand(device, outputId, value, out string displayCommand, out string command))
                         return CpFlightTestOutputResult.NotAllowed;
 
                     // The previous window's test is over: its AfterTest outputs are set, then this window's BeforeTest
@@ -121,7 +121,7 @@ namespace MobiFlight.Joysticks.CpFlight
                     ClearOtherTestWindows(display.DisplayId);
                     var setFirst = PrepareTestWindow(display, includeStartValue: false);
 
-                    outputs.SetTestDisplay(displayIndex, command);
+                    outputs.SetTestDisplay(displayCommand, command);
 
                     var after = setFirst.Count == 0 ? string.Empty : $" (after setting {string.Join(", ", setFirst)})";
                     connection.NoteInCapture($"Output test: {outputId} shows {value}{after}.");
@@ -202,9 +202,9 @@ namespace MobiFlight.Joysticks.CpFlight
                 }
             }
 
-            if (includeStartValue && CpFlightDisplayTest.TryGetStartCommand(device, display.DisplayId, out int displayIndex, out string command))
+            if (includeStartValue && CpFlightDisplayTest.TryGetStartCommand(device, display.DisplayId, out string displayCommand, out string command))
             {
-                outputs.SetTestDisplay(displayIndex, command);
+                outputs.SetTestDisplay(displayCommand, command);
             }
 
             return setOutputs;
@@ -447,10 +447,9 @@ namespace MobiFlight.Joysticks.CpFlight
                 {
                     Axes.Add(new JoystickDevice { Name = input.Name, Label = input.Label, Type = DeviceType.AnalogInput, JoystickDeviceType = JoystickDeviceType.Axis });
 
-                    // The device file says which V message belongs to the axis: the AxisId of a display window, or of an
-                    // entry in InputAxes for a value without a window (the bank angle selector, V09).
-                    var displayIndex = device.FindDisplayIndexByAxisId(input.Id);
-                    if (displayIndex is null)
+                    // The device file says which message belongs to the axis: the Command of the encoder with this AxisId.
+                    var encoder = device.FindEncoderByAxisId(input.Id);
+                    if (encoder is null)
                     {
                         // Only a joystick file someone wrote by hand can name such an axis. It stays in the list, so a
                         // config that uses it still shows it, but the panel never reports a value for it.
@@ -458,7 +457,7 @@ namespace MobiFlight.Joysticks.CpFlight
                         return;
                     }
 
-                    inputs.MapAxis(displayIndex.Value, Axes.Count - 1);
+                    inputs.MapAxis(encoder.Command, Axes.Count - 1);
                 }
             });
         }
@@ -627,7 +626,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 if (Lights.Find(l => l.Name == address) is JoystickOutputDisplay lcd) lcd.Text = value;
 
                 double? raw = CpFlightMcp737DisplayFormatter.TryParseNumber(value, out double number) ? number : null;
-                outputs.SetDisplay(display.DisplayIndex, command, raw, value);
+                outputs.SetDisplay(display.Command, command, raw, value);
                 RequiresOutputUpdate = outputs.RequiresUpdate;
             }
         }

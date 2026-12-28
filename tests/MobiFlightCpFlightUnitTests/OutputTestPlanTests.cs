@@ -7,19 +7,19 @@ namespace MobiFlightCpFlight.Protocol.Tests
     [TestClass]
     public class OutputTestPlanTests
     {
-        /// <summary>A device with one output of each kind that matters to the test, listed in a fixed order.</summary>
+        /// <summary>A device with an output of every sort that matters to the test, listed in a fixed order.</summary>
         private static CpFlightDeviceDescription SmallDevice() => new(
             "TEST1",
             "Test panel",
             keys: [],
             outputs:
             [
-                new CpFlightOutputInfo("N1", 21, CpFlightOutputKind.Led),
-                new CpFlightOutputInfo("LAMP TEST", 90, CpFlightOutputKind.Led, verifyAfterSend: false),
-                new CpFlightOutputInfo("SPEED", 22, CpFlightOutputKind.Led),
-                new CpFlightOutputInfo("BATTERY", 95, CpFlightOutputKind.Battery),
-                new CpFlightOutputInfo("IAS/MACH MODE", 96, CpFlightOutputKind.MachMode),
-                new CpFlightOutputInfo("SPEED WINDOW", 2, CpFlightOutputKind.DisplayWindow),
+                TestDevices.Led("N1", 21),
+                TestDevices.Led("LAMP TEST", 90, verifyAfterSend: false),
+                TestDevices.Led("SPEED", 22),
+                TestDevices.Led("BATTERY", 95, verifyAfterSend: false),
+                new CpFlightOutputInfo("NO OFF COMMAND", new Dictionary<int, string> { [1] = "L0097" }),
+                new CpFlightOutputInfo("SPEED WINDOW", new Dictionary<int, string> { [0] = "X1002", [1] = "X1102" }, verifyAfterSend: false),
             ],
             displays: []);
 
@@ -43,7 +43,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             // Act
             var outputs = CpFlightOutputTest.Build(device);
 
-            // Assert: the lamp test (a repeat restarts it), the battery, the mode and the window are left out.
+            // Assert: the outputs that are not repeated, and the one that cannot be switched off, are left out.
             CollectionAssert.AreEqual(new[] { "N1", "SPEED" }, outputs.ToArray());
         }
 
@@ -53,6 +53,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("LAMP TEST", false)]
         [DataRow("BATTERY", false)]
         [DataRow("SPEED WINDOW", false)]
+        [DataRow("NO OFF COMMAND", false)]
         [DataRow("NO SUCH OUTPUT", false)]
         [DataRow(null, false)]
         public void IsTestable_ShouldAllowOnlyPlainLeds_WhenAskedForAnId(string outputId, bool expected)

@@ -587,7 +587,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         {
             // Arrange
             var device = new CpFlightDeviceDescription(deviceDescription.Model, deviceDescription.Label, deviceDescription.Keys,
-                deviceDescription.Outputs, deviceDescription.Displays, inputAxes: deviceDescription.InputAxes, timing: new CpFlightTimingInfo(knobHoldMs: knobHoldMs));
+                deviceDescription.Outputs, deviceDescription.Displays, encoders: deviceDescription.Encoders, timing: new CpFlightTimingInfo(knobHoldMs: knobHoldMs));
             var endpoint = new CpFlightEndpoint { Name = "1", Model = CpFlightMcp737Models.El, Port = "COM5" };
             panelUnderTest = new CpFlightMcp737(joystickDefinition, endpoint, fakePort, () => currentTime, device);
             StartUntilDumpComplete();
@@ -614,11 +614,12 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Assert.AreEqual("CPFlight MCP737NG", panel.Name);
         }
 
-        /// <summary>A panel whose device file has one window (V02) on the given axis id, with the definition as it is given.</summary>
+        /// <summary>A panel whose device file has one window (V02) with a knob on the given axis id, with the definition as it is given.</summary>
         private void UsePanelWithOneAxis(int axisId, JoystickDefinition definition)
         {
-            var display = new CpFlightDisplayInfo(2, "LCD SPEED", "IAS/MACH", axisId: axisId, columns: 4);
-            var device = new CpFlightDeviceDescription(deviceDescription.Model, deviceDescription.Label, deviceDescription.Keys, [], [display]);
+            var display = new CpFlightDisplayInfo("V02", "LCD SPEED", "IAS/MACH");
+            var encoder = new CpFlightEncoderInfo("V02", "IAS/MACH", axisId);
+            var device = new CpFlightDeviceDescription(deviceDescription.Model, deviceDescription.Label, deviceDescription.Keys, [], [display], encoders: [encoder]);
             var endpoint = new CpFlightEndpoint { Name = "1", Model = CpFlightMcp737Models.El, Port = "COM5" };
             joystickDefinition = definition;
             panelUnderTest = new CpFlightMcp737(definition, endpoint, fakePort, () => currentTime, device);
@@ -1351,7 +1352,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Assert.AreEqual(6, steps.Count(step => step.Kind == CpFlightChecklistStepKind.Knob));
             Assert.AreEqual("SPD INTV", steps[0].Label);
             CollectionAssert.AreEqual(
-                new[] { "FD F/O", "A/T ARM", "FD CAPT", "A/P DISENGAGE (pulled)" },
+                new[] { "FD F/O", "A/T ARM", "FD CAPT", "A/P DISENGAGE" },
                 steps.Where(step => step.Kind == CpFlightChecklistStepKind.Switch).Select(step => step.Label).ToArray());
         }
 

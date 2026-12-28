@@ -60,12 +60,12 @@ namespace MobiFlightCpFlight.Protocol
         /// <param name="device">The model's device description.</param>
         /// <param name="displayId">The id of the display in the device file.</param>
         /// <param name="value">The test value of the step.</param>
-        /// <param name="displayIndex">The number of the window, when found.</param>
+        /// <param name="displayCommand">The command of the window without a value (for example "V03"), when found.</param>
         /// <param name="command">The V command to send, when found.</param>
         public static bool TryGetCommand(CpFlightDeviceDescription device, string displayId, string value,
-            out int displayIndex, out string command)
+            out string displayCommand, out string command)
         {
-            displayIndex = 0;
+            displayCommand = null;
             command = null;
 
             var display = device?.FindDisplayById(displayId);
@@ -73,7 +73,7 @@ namespace MobiFlightCpFlight.Protocol
             if (!display.TestValues.Contains(value)) return false;
             if (!CpFlightMcp737DisplayFormatter.TryFormat(display, value, out command)) return false;
 
-            displayIndex = display.DisplayIndex;
+            displayCommand = display.Command;
             return true;
         }
 
@@ -83,19 +83,19 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         /// <param name="device">The model's device description.</param>
         /// <param name="displayId">The id of the display in the device file.</param>
-        /// <param name="displayIndex">The number of the window, when found.</param>
+        /// <param name="displayCommand">The command of the window without a value (for example "V03"), when found.</param>
         /// <param name="command">The V command to send, when found.</param>
         public static bool TryGetStartCommand(CpFlightDeviceDescription device, string displayId,
-            out int displayIndex, out string command)
+            out string displayCommand, out string command)
         {
-            displayIndex = 0;
+            displayCommand = null;
             command = null;
 
             var display = device?.FindDisplayById(displayId);
             if (display is null || string.IsNullOrEmpty(display.StartValue)) return false;
             if (!CpFlightMcp737DisplayFormatter.TryFormat(display, display.StartValue, out command)) return false;
 
-            displayIndex = display.DisplayIndex;
+            displayCommand = display.Command;
             return true;
         }
 

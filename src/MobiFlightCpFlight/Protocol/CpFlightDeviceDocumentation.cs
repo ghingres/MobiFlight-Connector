@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -26,35 +27,39 @@ namespace MobiFlightCpFlight.Protocol
             text.Append("Generated from `").Append(sourceFileName).Append("`. Do not edit this page; edit the JSON file and generate it again.\n");
 
             text.Append("\n## Keys\n\n");
-            text.Append("Messages the panel sends as `K<id>`. A momentary key is reported when it is released. ");
-            text.Append("A two-position switch sends its \"on\" key or its \"off\" key; the off key id is always the on key id plus one.\n\n");
-            text.Append("| Message | Label | Kind | Notes |\n");
-            text.Append("|---|---|---|---|\n");
+            text.Append("Commands the panel sends. A momentary key is reported when it is released. ");
+            text.Append("A two-position switch has one command for each position; both belong to the same switch, which is one button in MobiFlight: ");
+            text.Append("on is a press, off is the release.\n\n");
+            text.Append("| Command | Button | Label | Kind | Switch | Notes |\n");
+            text.Append("|---|---|---|---|---|---|\n");
             foreach (var key in device.Keys)
             {
-                text.Append("| K").Append(key.KeyId.ToString("D3")).Append(" | ").Append(Cell(key.Label)).Append(" | ")
-                    .Append(key.Kind).Append(" | ").Append(Cell(key.Description)).Append(" |\n");
+                text.Append("| ").Append(Cell(key.Command)).Append(" | ").Append(key.Button?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(" | ")
+                    .Append(Cell(key.Label)).Append(" | ").Append(key.Kind).Append(" | ").Append(Cell(key.GroupLabel)).Append(" | ")
+                    .Append(Cell(key.Description)).Append(" |\n");
             }
 
             text.Append("\n## Outputs\n\n");
-            text.Append("LEDs and functions the host sets with an `L` command, or an `X` command for display windows. \"Repeat\" means the command is sent a second time shortly after, ");
+            text.Append("LEDs and functions the host sets, with the command for each state. \"Repeat\" means the command is sent a second time shortly after, ");
             text.Append("to cover a command the panel missed. \"Clear at stop\" means the output is turned off when the config stops.\n\n");
-            text.Append("| Id | Component | State to command | Repeat | Clear at stop | Notes |\n");
-            text.Append("|---|---|---|---|---|---|\n");
+            text.Append("| Id | State to command | Repeat | Clear at stop | Notes |\n");
+            text.Append("|---|---|---|---|---|\n");
             foreach (var output in device.Outputs)
             {
-                text.Append("| ").Append(Cell(output.Id)).Append(" | ").Append(output.Component.ToString("D2")).Append(" | ")
-                    .Append(DescribeStates(output)).Append(" | ").Append(output.VerifyAfterSend ? "yes" : "no").Append(" | ")
-                    .Append(output.ClearAtStop ? "yes" : "no").Append(" | ").Append(Cell(output.Description)).Append(" |\n");
+                text.Append("| ").Append(Cell(output.Id)).Append(" | ").Append(Cell(DescribeStates(output))).Append(" | ")
+                    .Append(output.VerifyAfterSend ? "yes" : "no").Append(" | ").Append(output.ClearAtStop ? "yes" : "no").Append(" | ")
+                    .Append(Cell(output.Description)).Append(" |\n");
             }
 
+            AppendEncoders(text, device);
+
             text.Append("\n## Displays\n\n");
-            text.Append("Numeric windows, written with a `V` command. Turning the matching knob on the panel reports the new value.\n\n");
-            text.Append("| Message | Id | Label | Notes |\n");
+            text.Append("Numeric windows. The host writes one by sending the command followed by the value.\n\n");
+            text.Append("| Command | Id | Label | Notes |\n");
             text.Append("|---|---|---|---|\n");
             foreach (var display in device.Displays)
             {
-                text.Append("| V").Append(display.DisplayIndex.ToString("D2")).Append(" | ").Append(Cell(display.DisplayId)).Append(" | ")
+                text.Append("| ").Append(Cell(display.Command)).Append(" | ").Append(Cell(display.DisplayId)).Append(" | ")
                     .Append(Cell(display.Label)).Append(" | ").Append(Cell(display.Description)).Append(" |\n");
             }
 
@@ -92,11 +97,31 @@ namespace MobiFlightCpFlight.Protocol
             return string.Join("; ", parts);
         }
 
-        // Lists the command sent for each state the output distinguishes, for example "0 = L1127, 1 = L0127".
+        // Knobs and selectors with the window each one drives: the display that has the same command.
+        private static void AppendEncoders(StringBuilder text, CpFlightDeviceDescription device)
+        {
+            if (device.Encoders.Count == 0) return;
+
+            text.Append("\n## Encoders\n\n");
+            text.Append("Knobs and selectors that report a number: the panel sends the command followed by the value (not a number of clicks). ");
+            text.Append("A knob drives the window that has the same command.\n\n");
+            text.Append("| Command | Label | Axis | Window | Notes |\n");
+            text.Append("|---|---|---|---|---|\n");
+            foreach (var encoder in device.Encoders)
+            {
+                text.Append("| ").Append(Cell(encoder.Command)).Append(" | ").Append(Cell(encoder.Label)).Append(" | ")
+                    .Append(encoder.AxisId.ToString(CultureInfo.InvariantCulture)).Append(" | ")
+                    .Append(Cell(device.FindDisplay(encoder.Command)?.DisplayId ?? "none")).Append(" | ")
+                    .Append(Cell(encoder.Description)).Append(" |\n");
+            }
+        }
+
+        // Lists the command of each state, for example "0 = L1127, 1 = L0127". Off is always shown, because an output
+        // without an off command sends nothing for it.
         private static string DescribeStates(CpFlightOutputInfo output)
         {
-            var statesToShow = output.Kind == CpFlightOutputKind.SpeedLetter ? new[] { 0, 1, 2 } : new[] { 0, 1 };
-            var parts = statesToShow.Select(state => state + " = " + (output.ToCommand(state) ?? "nothing sent"));
+            var parts = output.States.Keys.Append(CpFlightOutputInfo.OffState).Distinct().Order()
+                .Select(state => state + " = " + (output.ToCommand(state) ?? "nothing sent"));
             return string.Join(", ", parts);
         }
 

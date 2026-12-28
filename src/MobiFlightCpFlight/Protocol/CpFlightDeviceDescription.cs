@@ -5,47 +5,6 @@ using MobiFlightCpFlight.Session;
 
 namespace MobiFlightCpFlight.Protocol
 {
-    /// <summary>How a key behaves, which decides how its K message is turned into a button event.</summary>
-    public enum CpFlightKeyKind
-    {
-        /// <summary>One message per press-and-release; the panel reports it on release.</summary>
-        Momentary,
-        /// <summary>The "on" position of a two-position switch.</summary>
-        SwitchOn,
-        /// <summary>The "off" position of a two-position switch. Its id is always the "on" key id plus one.</summary>
-        SwitchOff
-    }
-
-    /// <summary>One key (button or switch position) the panel reports as <c>K&lt;id&gt;</c>.</summary>
-    public sealed class CpFlightKeyInfo
-    {
-        /// <summary>The number after K in the panel message.</summary>
-        public int KeyId { get; }
-
-        /// <summary>The name shown to the user.</summary>
-        public string Label { get; }
-
-        public CpFlightKeyKind Kind { get; }
-
-        /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
-        public string Description { get; }
-
-        /// <summary>
-        /// The label of the button in the joystick definition. The normal label, unless the device file gives another one:
-        /// a switch is one button there, so its "on" key carries the name of the whole switch.
-        /// </summary>
-        public string JoystickLabel { get; }
-
-        public CpFlightKeyInfo(int keyId, string label, CpFlightKeyKind kind, string description = "", string joystickLabel = null)
-        {
-            KeyId = keyId;
-            Label = label;
-            JoystickLabel = joystickLabel ?? label;
-            Kind = kind;
-            Description = description ?? string.Empty;
-        }
-    }
-
     /// <summary>An output of the device file with the state a display window's test needs it in (before the test) or leaves it in (after the test).</summary>
     public sealed class CpFlightOutputRequirement
     {
@@ -65,8 +24,8 @@ namespace MobiFlightCpFlight.Protocol
     /// <summary>A numeric window (V01 to V06 on the MCP737EL) as MobiFlight sees it: an LcdDisplay output and an analog input.</summary>
     public sealed class CpFlightDisplayInfo
     {
-        /// <summary>The number after V in the panel message (1 for V01).</summary>
-        public int DisplayIndex { get; }
+        /// <summary>The start of the command that writes the window, before the value, for example "V03". An encoder with the same command is its knob.</summary>
+        public string Command { get; }
 
         /// <summary>Unique id, also the LcdDisplay address of the output in the joystick definition.</summary>
         public string DisplayId { get; }
@@ -101,21 +60,17 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public string StartValue { get; }
 
-        /// <summary>The axis id of the window's knob in the joystick definition, or null for a window without a knob.</summary>
-        public int? AxisId { get; }
-
-        /// <summary>How many characters the window shows, or 0 when the device file does not say.</summary>
-        public int Columns { get; }
+        /// <summary>How many characters the window shows, which follows from its format; 0 without a format.</summary>
+        public int Columns => Format?.Columns ?? 0;
 
         /// <summary>How a value is written to the window, or null when nothing can be written to it. A device file always gives one.</summary>
         public CpFlightDisplayFormat Format { get; }
 
-        public CpFlightDisplayInfo(int displayIndex, string displayId, string label, string description = "",
+        public CpFlightDisplayInfo(string command, string displayId, string label, string description = "",
             IEnumerable<CpFlightOutputRequirement> beforeTest = null, IEnumerable<CpFlightOutputRequirement> afterTest = null,
-            IEnumerable<string> testValues = null, string startValue = null, int? axisId = null, int columns = 0,
-            CpFlightDisplayFormat format = null)
+            IEnumerable<string> testValues = null, string startValue = null, CpFlightDisplayFormat format = null)
         {
-            DisplayIndex = displayIndex;
+            Command = command;
             DisplayId = displayId;
             Label = label;
             Description = description ?? string.Empty;
@@ -123,8 +78,6 @@ namespace MobiFlightCpFlight.Protocol
             AfterTest = (afterTest ?? []).ToList();
             TestValues = (testValues ?? []).ToList();
             StartValue = startValue ?? string.Empty;
-            AxisId = axisId;
-            Columns = columns;
             Format = format;
         }
     }
@@ -136,13 +89,13 @@ namespace MobiFlightCpFlight.Protocol
     /// </summary>
     public sealed class CpFlightDeviceDescription
     {
-        private readonly Dictionary<int, CpFlightKeyInfo> keysById;
-        private readonly Dictionary<int, CpFlightDisplayInfo> displaysByIndex;
+        private readonly Dictionary<string, CpFlightKeyInfo> keysByCommand;
+        private readonly Dictionary<string, CpFlightSwitchGroup> switchGroupsByCommand;
+        private readonly Dictionary<string, CpFlightDisplayInfo> displaysByCommand;
         private readonly Dictionary<string, CpFlightDisplayInfo> displaysById;
         private readonly Dictionary<string, CpFlightOutputInfo> outputsById;
         private readonly Dictionary<string, CpFlightValueInfo> valuesById;
-        // The number after V in the panel message, by the axis id of the joystick definition.
-        private readonly Dictionary<int, int> displayIndexesByAxisId;
+        private readonly Dictionary<int, CpFlightEncoderInfo> encodersByAxisId;
 
         /// <summary>The model name the panel reports, for example "MCP737EL".</summary>
         public string Model { get; }
@@ -163,8 +116,8 @@ namespace MobiFlightCpFlight.Protocol
 
         public IReadOnlyList<CpFlightDisplayInfo> Displays { get; }
 
-        /// <summary>The values the panel reports that have no window the host can write, such as the bank angle selector.</summary>
-        public IReadOnlyList<CpFlightInputAxisInfo> InputAxes { get; }
+        /// <summary>The knobs and selectors that report a number, with or without a window.</summary>
+        public IReadOnlyList<CpFlightEncoderInfo> Encoders { get; }
 
         /// <summary>The head of the MobiFlight joystick definition of this model, or null when it is not offered as a joystick.</summary>
         public CpFlightJoystickInfo Joystick { get; }
@@ -178,8 +131,11 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public IReadOnlyList<CpFlightValueInfo> Values { get; }
 
-        /// <summary>The "on" key id of each two-position switch; the "off" key is the next id.</summary>
-        public IReadOnlyList<int> SwitchGroups { get; }
+        /// <summary>The two-position switches, in the order of their "on" keys in the file.</summary>
+        public IReadOnlyList<CpFlightSwitchGroup> SwitchGroups { get; }
+
+        /// <summary>The output that switches the power of the panel (the battery), or null when the file marks none with PanelPower.</summary>
+        public CpFlightOutputInfo PanelPowerOutput { get; }
 
         /// <summary>Where the description was read from (a file path), for error messages and logs.</summary>
         public string SourceName { get; }
@@ -191,13 +147,13 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         /// <param name="connections">How the model can be connected; null or empty means USB (serial) only.</param>
         /// <param name="values">The named values of the model; null means none.</param>
-        /// <param name="inputAxes">The reported values without a window; null means none.</param>
+        /// <param name="encoders">The knobs and selectors that report a number; null means none.</param>
         /// <param name="joystick">The head of the joystick definition; null means the model is not offered as a joystick.</param>
         /// <param name="timing">The waiting times; null means the defaults.</param>
         public CpFlightDeviceDescription(string model, string label, IEnumerable<CpFlightKeyInfo> keys,
             IEnumerable<CpFlightOutputInfo> outputs, IEnumerable<CpFlightDisplayInfo> displays, string sourceName = "",
             IEnumerable<CpFlightEndpointType> connections = null, IEnumerable<CpFlightValueInfo> values = null,
-            IEnumerable<CpFlightInputAxisInfo> inputAxes = null, CpFlightJoystickInfo joystick = null,
+            IEnumerable<CpFlightEncoderInfo> encoders = null, CpFlightJoystickInfo joystick = null,
             CpFlightTimingInfo timing = null)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
@@ -208,32 +164,39 @@ namespace MobiFlightCpFlight.Protocol
             Keys = keys.ToList();
             Outputs = outputs.ToList();
             Displays = displays.ToList();
-            InputAxes = (inputAxes ?? []).ToList();
+            Encoders = (encoders ?? []).ToList();
             Joystick = joystick;
             Timing = timing ?? new CpFlightTimingInfo();
             Values = (values ?? Enumerable.Empty<CpFlightValueInfo>()).ToList();
 
-            keysById = Keys.ToDictionary(key => key.KeyId);
-            displaysByIndex = Displays.ToDictionary(display => display.DisplayIndex);
+            keysByCommand = Keys.ToDictionary(key => key.Command);
+            displaysByCommand = Displays.ToDictionary(display => display.Command);
             displaysById = Displays.ToDictionary(display => display.DisplayId);
             outputsById = Outputs.ToDictionary(output => output.Id);
             valuesById = Values.ToDictionary(value => value.Id);
-            displayIndexesByAxisId = Displays.Where(display => display.AxisId is not null)
-                .Select(display => (AxisId: display.AxisId.Value, display.DisplayIndex))
-                .Concat(InputAxes.Select(axis => (axis.AxisId, axis.DisplayIndex)))
-                .ToDictionary(entry => entry.AxisId, entry => entry.DisplayIndex);
+            encodersByAxisId = Encoders.ToDictionary(encoder => encoder.AxisId);
+            PanelPowerOutput = Outputs.FirstOrDefault(output => output.PanelPower);
 
-            SwitchGroups = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOn).Select(key => key.KeyId).ToList();
+            // The validator guarantees that every group has one "on" and one "off" key, and that the "on" key has a button.
+            var offCommands = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOff).ToDictionary(key => key.GroupLabel, key => key.Command);
+            SwitchGroups = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOn)
+                .Select(key => new CpFlightSwitchGroup(key.GroupLabel, key.Button.Value, key.Command, offCommands[key.GroupLabel]))
+                .ToList();
+            switchGroupsByCommand = SwitchGroups
+                .SelectMany(group => new[] { (Command: group.OnCommand, Group: group), (Command: group.OffCommand, Group: group) })
+                .ToDictionary(entry => entry.Command, entry => entry.Group);
         }
 
         /// <summary>True when the model can be connected the given way.</summary>
         public bool SupportsConnection(CpFlightEndpointType connection) => Connections.Contains(connection);
 
-        public CpFlightKeyInfo FindKey(int keyId)
-            => keysById.TryGetValue(keyId, out var key) ? key : null;
+        /// <summary>The key the panel reports with this command (for example "K021"), or null when the file has none.</summary>
+        public CpFlightKeyInfo FindKey(string command)
+            => command is not null && keysByCommand.TryGetValue(command, out var key) ? key : null;
 
-        public CpFlightDisplayInfo FindDisplay(int displayIndex)
-            => displaysByIndex.TryGetValue(displayIndex, out var display) ? display : null;
+        /// <summary>The window that is written with this command (for example "V03"), or null when the file has none.</summary>
+        public CpFlightDisplayInfo FindDisplay(string command)
+            => command is not null && displaysByCommand.TryGetValue(command, out var display) ? display : null;
 
         public CpFlightDisplayInfo FindDisplayById(string displayId)
             => displayId is not null && displaysById.TryGetValue(displayId, out var display) ? display : null;
@@ -245,25 +208,12 @@ namespace MobiFlightCpFlight.Protocol
         public CpFlightValueInfo FindValue(string valueId)
             => valueId is not null && valuesById.TryGetValue(valueId, out var value) ? value : null;
 
-        /// <summary>
-        /// The number after V the panel reports for an axis of the joystick definition: the index of the display or of the
-        /// input axis that has this <c>AxisId</c> in the device file. Null when the file gives the axis id to neither.
-        /// </summary>
-        /// <param name="axisId">The axis id in the joystick definition, for example 48.</param>
-        public int? FindDisplayIndexByAxisId(int axisId)
-            => displayIndexesByAxisId.TryGetValue(axisId, out var displayIndex) ? displayIndex : null;
+        /// <summary>The knob or selector that has this axis id in the joystick definition (for example 48), or null when the file gives the id to none.</summary>
+        public CpFlightEncoderInfo FindEncoderByAxisId(int axisId)
+            => encodersByAxisId.TryGetValue(axisId, out var encoder) ? encoder : null;
 
-        /// <summary>The "on" key id of the switch this key belongs to, or -1 for a momentary or unknown key.</summary>
-        public int GetSwitchGroup(int keyId)
-        {
-            var key = FindKey(keyId);
-            if (key is null) return -1;
-            if (key.Kind == CpFlightKeyKind.SwitchOn) return keyId;
-            // The validator guarantees that the "off" key of a switch follows its "on" key.
-            if (key.Kind == CpFlightKeyKind.SwitchOff) return keyId - 1;
-            return -1;
-        }
-
-        public bool IsSwitchOn(int keyId) => FindKey(keyId)?.Kind == CpFlightKeyKind.SwitchOn;
+        /// <summary>The switch one of whose two positions the panel reports with this command, or null for a momentary or unknown key.</summary>
+        public CpFlightSwitchGroup FindSwitchGroup(string command)
+            => command is not null && switchGroupsByCommand.TryGetValue(command, out var group) ? group : null;
     }
 }

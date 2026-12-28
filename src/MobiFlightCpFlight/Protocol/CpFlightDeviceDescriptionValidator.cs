@@ -16,36 +16,30 @@ namespace MobiFlightCpFlight.Protocol
         /// are reported instead of throwing.
         /// </summary>
         /// <param name="values">The named values of the file; null means the file has none.</param>
+        /// <param name="encoders">The knobs and selectors of the file; null means the file has none.</param>
         public static List<string> Validate(IReadOnlyList<CpFlightKeyInfo> keys,
             IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays,
-            IReadOnlyList<CpFlightValueInfo> values = null)
+            IReadOnlyList<CpFlightValueInfo> values = null, IReadOnlyList<CpFlightEncoderInfo> encoders = null)
         {
             List<string> problems = [];
 
-            ReportDuplicates(problems, keys.Select(key => key.KeyId), "key id");
+            ReportDuplicates(problems, keys.Select(key => key.Command), "key command");
+            ReportDuplicates(problems, keys.Where(key => key.Button is not null).Select(key => key.Button.Value), "button number");
             ReportDuplicates(problems, outputs.Select(output => output.Id), "output id");
-            // L and X commands are separate families, so a window component (X) may equal an LED component (L).
-            ReportDuplicates(problems, outputs.Where(output => output.Kind != CpFlightOutputKind.DisplayWindow).Select(output => output.Component), "output component number");
-            ReportDuplicates(problems, outputs.Where(output => output.Kind == CpFlightOutputKind.DisplayWindow).Select(output => output.Component), "display window component number");
-            ReportDuplicates(problems, displays.Select(display => display.DisplayIndex), "display index");
+            // Once per output: an output may use one command for two of its own states.
+            ReportDuplicates(problems, outputs.SelectMany(output => output.States.Values.Distinct()), "output command");
+            ReportDuplicates(problems, displays.Select(display => display.Command), "display command");
             ReportDuplicates(problems, displays.Select(display => display.DisplayId), "display id");
 
-            foreach (var key in keys)
-            {
-                if (key.Kind == CpFlightKeyKind.SwitchOn && !IsKind(keys, key.KeyId + 1, CpFlightKeyKind.SwitchOff))
-                {
-                    problems.Add($"Key {key.KeyId} ('{key.Label}') is a SwitchOn key, so key {key.KeyId + 1} must exist and be its SwitchOff key.");
-                }
+            encoders ??= [];
+            ReportDuplicates(problems, encoders.Select(encoder => encoder.Command), "encoder command");
+            ReportDuplicates(problems, encoders.Select(encoder => encoder.AxisId), "axis id");
 
-                if (key.Kind == CpFlightKeyKind.SwitchOff && !IsKind(keys, key.KeyId - 1, CpFlightKeyKind.SwitchOn))
-                {
-                    problems.Add($"Key {key.KeyId} ('{key.Label}') is a SwitchOff key, so key {key.KeyId - 1} must exist and be its SwitchOn key.");
-                }
-            }
+            ValidateKeys(problems, keys);
 
             // An output id and a display id end up in the same MobiFlight definition, so they must not clash.
-            var outputIds = new HashSet<string>(outputs.Select(output => output.Id));
-            foreach (var display in displays.Where(display => outputIds.Contains(display.DisplayId)))
+            var outputsById = outputs.GroupBy(output => output.Id).ToDictionary(group => group.Key, group => group.First());
+            foreach (var display in displays.Where(display => outputsById.ContainsKey(display.DisplayId)))
             {
                 problems.Add($"Display id '{display.DisplayId}' is also used by an output; ids must be unique across outputs and displays.");
             }
@@ -53,16 +47,12 @@ namespace MobiFlightCpFlight.Protocol
             foreach (var display in displays)
             {
                 ValidateDisplayFormat(problems, display);
-                ValidateDisplayTest(problems, display, outputIds);
+                ValidateDisplayTest(problems, display, outputsById);
             }
 
             ValidateRewrittenDisplays(problems, outputs, displays);
 
-            // Without the state after the start, "lit" would be sent to a panel that is lit already.
-            foreach (var output in outputs.Where(output => output.Kind == CpFlightOutputKind.Battery && output.StateAfterStart is null))
-            {
-                problems.Add($"Output '{output.Id}' is a Battery output, so it needs StateAfterStart: the state the panel has when a session starts.");
-            }
+            ValidatePanelPower(problems, outputs);
 
             ValidateValues(problems, values ?? []);
 
@@ -70,31 +60,16 @@ namespace MobiFlightCpFlight.Protocol
         }
 
         /// <summary>
-        /// Checks what the generated MobiFlight joystick definition needs: one use of every axis id and byte, a column
-        /// count for every window, and the instance name the program looks for. The byte, column and name rules only
-        /// apply to a file with a Joystick block. Returns one readable sentence per problem.
+        /// Checks what the generated MobiFlight joystick definition needs, for a file with a Joystick block: the instance
+        /// name the program looks for, and no more outputs than the definition can number. Returns one readable sentence
+        /// per problem.
         /// </summary>
         /// <param name="model">The model name of the file.</param>
         /// <param name="joystick">The Joystick block, or null when the file has none.</param>
-        public static List<string> ValidateJoystick(string model, CpFlightJoystickInfo joystick, IReadOnlyList<CpFlightKeyInfo> keys,
-            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays, IReadOnlyList<CpFlightInputAxisInfo> inputAxes)
+        public static List<string> ValidateJoystick(string model, CpFlightJoystickInfo joystick,
+            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays)
         {
             List<string> problems = [];
-
-            ReportDuplicates(problems, displays.Where(display => display.AxisId is not null).Select(display => display.AxisId.Value)
-                .Concat(inputAxes.Select(axis => axis.AxisId)), "axis id");
-            ReportDuplicates(problems, inputAxes.Select(axis => axis.DisplayIndex), "input axis index");
-
-            foreach (var axis in inputAxes.Where(axis => displays.Any(display => display.DisplayIndex == axis.DisplayIndex)))
-            {
-                problems.Add($"Input axis '{axis.Label}' has the index {axis.DisplayIndex}, which a display uses; give that display the AxisId instead.");
-            }
-
-            foreach (var key in keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOff && key.JoystickLabel != key.Label))
-            {
-                problems.Add($"Key {key.KeyId} ('{key.Label}') is a SwitchOff key, so its JoystickLabel is never shown; put it on key {key.KeyId - 1}.");
-            }
-
             if (joystick is null) return problems;
 
             var expectedName = CpFlightJoystickInfo.InstanceNameFor(model);
@@ -103,34 +78,86 @@ namespace MobiFlightCpFlight.Protocol
                 problems.Add($"The Joystick block has the InstanceName '{joystick.InstanceName}', but it must be '{expectedName}'.");
             }
 
-            ReportDuplicates(problems, outputs.Select(output => output.JoystickByte).Concat(displays.Select(display => display.DisplayIndex)),
-                "joystick byte (an output's Component or JoystickByte, or a display's Index)");
-
-            foreach (var display in displays.Where(display => display.Columns == 0))
+            // The definition gives every output and window its own number, which has to fit in a byte.
+            if (outputs.Count + displays.Count > byte.MaxValue)
             {
-                problems.Add($"Display '{display.DisplayId}' needs Columns, because the file has a Joystick block.");
+                problems.Add($"The file has {outputs.Count + displays.Count} outputs and displays together, but a joystick definition can hold {byte.MaxValue}.");
             }
 
             return problems;
         }
 
-        // RewritesDisplay must name a display of the file. A MachMode output needs one: without it the speed window would
-        // keep showing the value the panel stored for the other mode, and nothing would say why.
+        // A momentary key is a button of its own. A switch is two keys with one group label: the "on" key gives the button,
+        // the "off" key is its release, so a button number there would never be used.
+        private static void ValidateKeys(List<string> problems, IReadOnlyList<CpFlightKeyInfo> keys)
+        {
+            foreach (var key in keys)
+            {
+                var isMomentary = key.Kind == CpFlightKeyKind.Momentary;
+
+                if (key.Kind == CpFlightKeyKind.SwitchOff && key.Button is not null)
+                {
+                    problems.Add($"Key {key.Command} ('{key.Label}') is a SwitchOff key, so it cannot have a Button; the switch uses the Button of its SwitchOn key.");
+                }
+
+                if (key.Kind != CpFlightKeyKind.SwitchOff && key.Button is null)
+                {
+                    problems.Add($"Key {key.Command} ('{key.Label}') is a {key.Kind} key, so it needs a Button number.");
+                }
+
+                if (isMomentary && key.GroupLabel is not null)
+                {
+                    problems.Add($"Key {key.Command} ('{key.Label}') is a Momentary key, so it cannot have a GroupLabel; only the positions of a switch have one.");
+                }
+
+                if (!isMomentary && key.GroupLabel is null)
+                {
+                    problems.Add($"Key {key.Command} ('{key.Label}') is a {key.Kind} key, so it needs the GroupLabel of its switch.");
+                }
+            }
+
+            var switches = keys.Where(key => key.Kind != CpFlightKeyKind.Momentary && key.GroupLabel is not null).GroupBy(key => key.GroupLabel);
+            foreach (var positions in switches)
+            {
+                var onCount = positions.Count(key => key.Kind == CpFlightKeyKind.SwitchOn);
+                var offCount = positions.Count(key => key.Kind == CpFlightKeyKind.SwitchOff);
+                if (onCount == 1 && offCount == 1) continue;
+
+                problems.Add($"The switch with the GroupLabel '{positions.Key}' has {onCount} SwitchOn and {offCount} SwitchOff key(s), but it needs exactly one of each.");
+            }
+        }
+
+        // The session waits for the switch positions the panel reports after the "on" command of its power output, so that
+        // output needs an on and an off command. Without the state after the start, "on" would be sent to a panel that is
+        // on already.
+        private static void ValidatePanelPower(List<string> problems, IReadOnlyList<CpFlightOutputInfo> outputs)
+        {
+            var powerOutputs = outputs.Where(output => output.PanelPower).ToList();
+            if (powerOutputs.Count > 1)
+            {
+                problems.Add($"{powerOutputs.Count} outputs have PanelPower ({string.Join(", ", powerOutputs.Select(output => $"'{output.Id}'"))}), but a panel has one.");
+            }
+
+            foreach (var output in powerOutputs)
+            {
+                if (output.StateAfterStart is null)
+                {
+                    problems.Add($"Output '{output.Id}' has PanelPower, so it needs StateAfterStart: the state the panel has when a session starts.");
+                }
+
+                if (!output.States.ContainsKey(CpFlightOutputInfo.OffState) || !output.States.ContainsKey(CpFlightOutputInfo.OnState))
+                {
+                    problems.Add($"Output '{output.Id}' has PanelPower, so its States need a command for 0 (off) and for 1 (on).");
+                }
+            }
+        }
+
+        // RewritesDisplay must name a display of the file.
         private static void ValidateRewrittenDisplays(List<string> problems, IReadOnlyList<CpFlightOutputInfo> outputs,
             IReadOnlyList<CpFlightDisplayInfo> displays)
         {
-            foreach (var output in outputs)
+            foreach (var output in outputs.Where(output => output.RewritesDisplay is not null))
             {
-                if (output.RewritesDisplay is null)
-                {
-                    if (output.Kind == CpFlightOutputKind.MachMode)
-                    {
-                        problems.Add($"Output '{output.Id}' is a MachMode output, so it needs RewritesDisplay with the id of the speed display.");
-                    }
-
-                    continue;
-                }
-
                 if (!displays.Any(display => display.DisplayId == output.RewritesDisplay))
                 {
                     problems.Add($"Output '{output.Id}' has the display '{output.RewritesDisplay}' in RewritesDisplay, which the file does not declare.");
@@ -171,17 +198,21 @@ namespace MobiFlightCpFlight.Protocol
             }
         }
 
-        // The test fields of a display: every output a list names must exist, and every value must be one the window can
+        // The test fields of a display: every output a list names must exist and have the state, and every value must be one the window can
         // show, so a mistake in the file is reported when it loads and not while a panel is being tested.
-        private static void ValidateDisplayTest(List<string> problems, CpFlightDisplayInfo display, HashSet<string> outputIds)
+        private static void ValidateDisplayTest(List<string> problems, CpFlightDisplayInfo display, Dictionary<string, CpFlightOutputInfo> outputsById)
         {
             var listed = display.BeforeTest.Select(requirement => ("BeforeTest", requirement))
                 .Concat(display.AfterTest.Select(requirement => ("AfterTest", requirement)));
             foreach (var (listName, requirement) in listed)
             {
-                if (!outputIds.Contains(requirement.OutputId))
+                if (!outputsById.TryGetValue(requirement.OutputId, out var output))
                 {
                     problems.Add($"Display '{display.DisplayId}' lists output '{requirement.OutputId}' in {listName}, which the file does not declare.");
+                }
+                else if (!output.States.ContainsKey(requirement.State))
+                {
+                    problems.Add($"Display '{display.DisplayId}' lists output '{requirement.OutputId}' with state {requirement.State} in {listName}, but that output has no such state.");
                 }
             }
 
@@ -241,9 +272,6 @@ namespace MobiFlightCpFlight.Protocol
                 }
             }
         }
-
-        private static bool IsKind(IReadOnlyList<CpFlightKeyInfo> keys, int keyId, CpFlightKeyKind expectedKind)
-            => keys.Any(key => key.KeyId == keyId && key.Kind == expectedKind);
 
         private static void ReportDuplicates<T>(List<string> problems, IEnumerable<T> values, string what)
         {

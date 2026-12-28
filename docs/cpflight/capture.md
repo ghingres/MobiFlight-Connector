@@ -27,10 +27,10 @@ my panel)** if the control does not exist on your unit. **Previous** goes back a
 to the capture file, for example `STEP 3/28 Button C/O: done`, so the traffic just before the note belongs to that control.
 
 The steps are built from the device file (`device.mcp737el.json` and its siblings), in this order:
-1. every **button** (momentary key), by key id: press and release it;
-2. every **switch** (a pair of "on" and "off" keys counts as one), by key id: flip it, wait, flip it back. The name is
-   the label of the "on" key without a trailing " ON";
-3. every **numeric window** (display), by index: turn its knob one click right, then one click left. When the window's
+1. every **button** (momentary key), by button number: press and release it;
+2. every **switch** (a pair of "on" and "off" keys counts as one), by button number: flip it, wait, flip it back. The name is
+   the `GroupLabel` of the two keys;
+3. every **numeric window** (display), by command: turn its knob one click right, then one click left. When the window's
    entry lists `BeforeTest` outputs or a `StartValue` (the V/S window does), MobiFlight sets them when the step comes up:
    the V/S window and LED go on and the window shows 1800, and the step says so. You only turn the knob. **Done**,
    **Skip** or **Previous** set the entry's `AfterTest` outputs (V/S LED and window off). Closing the dialog clears the

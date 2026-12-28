@@ -634,6 +634,10 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             failingHandler.Handle(new CommandOpenCpFlightCaptureFolder());
         }
 
+        /// <summary>An output that can be switched off and on with the given commands.</summary>
+        private static CpFlightOutputInfo TwoStates(string id, string offCommand, string onCommand, bool verifyAfterSend = true)
+            => new(id, new Dictionary<int, string> { [0] = offCommand, [1] = onCommand }, verifyAfterSend);
+
         [TestMethod]
         public void Handle_ShouldPublishTheChecklistOfTheModel_WhenItIsRequested()
         {
@@ -642,12 +646,12 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var device = new CpFlightDeviceDescription(
                 "MCP737EL", "MCP737EL panel",
                 [
-                    new CpFlightKeyInfo(21, "N1", CpFlightKeyKind.Momentary),
-                    new CpFlightKeyInfo(17, "FD F/O ON", CpFlightKeyKind.SwitchOn),
-                    new CpFlightKeyInfo(18, "FD F/O OFF", CpFlightKeyKind.SwitchOff),
+                    new CpFlightKeyInfo("K021", "N1", CpFlightKeyKind.Momentary, 21),
+                    new CpFlightKeyInfo("K017", "FD F/O ON", CpFlightKeyKind.SwitchOn, 17, "FD F/O"),
+                    new CpFlightKeyInfo("K018", "FD F/O OFF", CpFlightKeyKind.SwitchOff, groupLabel: "FD F/O"),
                 ],
                 [],
-                [new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING")]);
+                [new CpFlightDisplayInfo("V03", "LCD HEADING", "HEADING")]);
             var checklistHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object, publishChecklist: published.Add,
                 findDevice: model => model == "MCP737EL" ? device : null);
@@ -723,9 +727,9 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                 "MCP737EL", "MCP737EL panel",
                 [],
                 [
-                    new CpFlightOutputInfo("N1", 21, CpFlightOutputKind.Led),
-                    new CpFlightOutputInfo("BATTERY", 95, CpFlightOutputKind.Battery),
-                    new CpFlightOutputInfo("SPEED", 22, CpFlightOutputKind.Led),
+                    TwoStates("N1", "L1121", "L0121"),
+                    TwoStates("BATTERY", "L1195", "L0195", verifyAfterSend: false),
+                    TwoStates("SPEED", "L1122", "L0122"),
                 ],
                 []);
             var checklistHandler = new CpFlightSettingsHandler(
@@ -751,9 +755,9 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                 [],
                 [],
                 [
-                    new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING", testValues: ["188", "359"],
+                    new CpFlightDisplayInfo("V03", "LCD HEADING", "HEADING", testValues: ["188", "359"],
                         format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.Degrees)),
-                    new CpFlightDisplayInfo(9, "LCD UNKNOWN", "UNKNOWN", testValues: ["188", "359"]),
+                    new CpFlightDisplayInfo("V09", "LCD UNKNOWN", "UNKNOWN", testValues: ["188", "359"]),
                 ]);
             var checklistHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);
@@ -776,8 +780,8 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var device = new CpFlightDeviceDescription(
                 "MCP737EL", "MCP737EL panel",
                 [],
-                [new CpFlightOutputInfo("V/S WINDOW", 5, CpFlightOutputKind.DisplayWindow)],
-                [new CpFlightDisplayInfo(5, "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
+                [TwoStates("V/S WINDOW", "X1005", "X1105", verifyAfterSend: false)],
+                [new CpFlightDisplayInfo("V05", "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
                     beforeTest: [new CpFlightOutputRequirement("V/S WINDOW", 1)], testValues: ["1800", "-5800"], startValue: "1800",
                     format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.SignedNumber, min: -6000, max: 6000, digits: 4))]);
             var checklistHandler = new CpFlightSettingsHandler(
@@ -1057,12 +1061,12 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                 "MCP737EL", "MCP737EL panel",
                 [],
                 [
-                    new CpFlightOutputInfo("V/S WINDOW", 5, CpFlightOutputKind.DisplayWindow),
-                    new CpFlightOutputInfo("V/S", 31, CpFlightOutputKind.Led),
+                    TwoStates("V/S WINDOW", "X1005", "X1105", verifyAfterSend: false),
+                    TwoStates("V/S", "L1131", "L0131"),
                 ],
                 [
-                    new CpFlightDisplayInfo(3, "LCD HEADING", "HEADING"),
-                    new CpFlightDisplayInfo(5, "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
+                    new CpFlightDisplayInfo("V03", "LCD HEADING", "HEADING"),
+                    new CpFlightDisplayInfo("V05", "LCD VERTICAL SPEED", "VERTICAL SPEED", "",
                         beforeTest: [new CpFlightOutputRequirement("V/S WINDOW", 1), new CpFlightOutputRequirement("V/S", 1)],
                         afterTest: [new CpFlightOutputRequirement("V/S", 0), new CpFlightOutputRequirement("V/S WINDOW", 0)],
                         startValue: "1800",

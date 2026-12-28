@@ -12,8 +12,8 @@ namespace MobiFlightCpFlight.Session.Tests
         private FakeClock clock;
         private CpFlightSession sessionUnderTest;
         private List<CpFlightStateDumpEventArgs> dumps;
-        private List<int> keys;
-        private List<(int Display, double Value)> values;
+        private List<string> keys;
+        private List<(string Command, double Value)> values;
         private List<(int Offset, int Size, long Value)> offsetValues;
 
         [TestInitialize]
@@ -23,12 +23,12 @@ namespace MobiFlightCpFlight.Session.Tests
             clock = new FakeClock();
             sessionUnderTest = new CpFlightSession(port, clock.Read, device: TestDevices.Mcp737el());
             dumps = new List<CpFlightStateDumpEventArgs>();
-            keys = new List<int>();
-            values = new List<(int, double)>();
+            keys = new List<string>();
+            values = new List<(string, double)>();
             offsetValues = new List<(int, int, long)>();
             sessionUnderTest.StateDump += (s, e) => dumps.Add(e);
-            sessionUnderTest.KeyReceived += (s, e) => keys.Add(e.KeyId);
-            sessionUnderTest.ValueReceived += (s, e) => values.Add((e.DisplayIndex, e.Value));
+            sessionUnderTest.KeyReceived += (s, e) => keys.Add(e.Command);
+            sessionUnderTest.ValueReceived += (s, e) => values.Add((e.Command, e.Value));
             sessionUnderTest.OffsetValueReceived += (s, e) => offsetValues.Add((e.Offset, e.Size, e.Value));
         }
 
@@ -157,7 +157,7 @@ namespace MobiFlightCpFlight.Session.Tests
             // Assert
             Assert.HasCount(1, dumps);
             Assert.AreEqual(CpFlightDumpKind.Startup, dumps[0].Kind);
-            CollectionAssert.AreEquivalent(new[] { 38, 41, 20, 17 }, dumps[0].SwitchKeys.ToArray());
+            CollectionAssert.AreEquivalent(new[] { "K038", "K041", "K020", "K017" }, dumps[0].SwitchCommands.ToArray());
             Assert.IsEmpty(keys);
         }
 
@@ -182,10 +182,10 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(2000, "K032", "V03 090", "V02 .78");
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 32 }, keys);
+            CollectionAssert.AreEqual(new[] { "K032" }, keys);
             Assert.HasCount(2, values);
-            Assert.AreEqual((3, 90.0), values[0]);
-            Assert.AreEqual(2, values[1].Display);
+            Assert.AreEqual(("V03", 90.0), values[0]);
+            Assert.AreEqual("V02", values[1].Command);
             Assert.AreEqual(0.78, values[1].Value, 0.0001);
         }
 
@@ -203,7 +203,7 @@ namespace MobiFlightCpFlight.Session.Tests
             sessionUnderTest.Poll();
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 32 }, keys);
+            CollectionAssert.AreEqual(new[] { "K032" }, keys);
         }
 
         [TestMethod]
@@ -301,7 +301,7 @@ namespace MobiFlightCpFlight.Session.Tests
             var writesBefore = port.Written.Count;
 
             // Act
-            var sent = sessionUnderTest.SendLed(CpFlightLedAction.On, 21);
+            var sent = sessionUnderTest.Send("L0121");
 
             // Assert
             Assert.IsFalse(sent);
@@ -315,8 +315,8 @@ namespace MobiFlightCpFlight.Session.Tests
             PlayStartupUntilReady();
 
             // Act
-            var led = sessionUnderTest.SendLed(CpFlightLedAction.On, 21);
-            var display = sessionUnderTest.SendDisplay(3, " 090");
+            var led = sessionUnderTest.Send("L0121");
+            var display = sessionUnderTest.Send("V03 090");
 
             // Assert
             Assert.IsTrue(led);
@@ -335,7 +335,7 @@ namespace MobiFlightCpFlight.Session.Tests
             port.ThrowOnWrite = true;
 
             // Act
-            var sent = sessionUnderTest.SendLed(CpFlightLedAction.On, 21);
+            var sent = sessionUnderTest.Send("L0121");
 
             // Assert
             Assert.IsFalse(sent);
@@ -533,7 +533,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
         private void SendBatteryOnAndPlayRestoreDump(params string[] dump)
         {
-            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
+            sessionUnderTest.Send("L0195");
             Step(540, dump);
         }
 
@@ -550,7 +550,7 @@ namespace MobiFlightCpFlight.Session.Tests
             // Assert
             Assert.HasCount(1, dumps);
             Assert.AreEqual(CpFlightDumpKind.Restore, dumps[0].Kind);
-            CollectionAssert.AreEquivalent(new[] { 38, 41, 20, 17 }, dumps[0].SwitchKeys.ToArray());
+            CollectionAssert.AreEquivalent(new[] { "K038", "K041", "K020", "K017" }, dumps[0].SwitchCommands.ToArray());
             Assert.IsEmpty(keys);
         }
 
@@ -562,7 +562,7 @@ namespace MobiFlightCpFlight.Session.Tests
             dumps.Clear();
 
             // Act
-            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
+            sessionUnderTest.Send("L0195");
             Step(400);
 
             // Assert
@@ -581,7 +581,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, values);
-            Assert.AreEqual((3, 105.0), values[0]);
+            Assert.AreEqual(("V03", 105.0), values[0]);
             Assert.HasCount(1, dumps);
         }
 
@@ -598,7 +598,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.HasCount(1, dumps);
-            CollectionAssert.AreEqual(new[] { 38 }, dumps[0].SwitchKeys.ToArray());
+            CollectionAssert.AreEqual(new[] { "K038" }, dumps[0].SwitchCommands.ToArray());
         }
 
         [TestMethod]
@@ -609,12 +609,12 @@ namespace MobiFlightCpFlight.Session.Tests
             dumps.Clear();
 
             // Act
-            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
+            sessionUnderTest.Send("L0195");
             Step(1600);
 
             // Assert
             Assert.HasCount(1, dumps);
-            Assert.IsEmpty(dumps[0].SwitchKeys);
+            Assert.IsEmpty(dumps[0].SwitchCommands);
         }
 
         [TestMethod]
@@ -622,13 +622,13 @@ namespace MobiFlightCpFlight.Session.Tests
         {
             // Arrange
             PlayStartupUntilDumpComplete();
-            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
+            sessionUnderTest.Send("L0195");
 
             // Act
             Step(100, "K032");
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 32 }, keys);
+            CollectionAssert.AreEqual(new[] { "K032" }, keys);
         }
 
         [TestMethod]
@@ -637,14 +637,50 @@ namespace MobiFlightCpFlight.Session.Tests
             // Arrange
             PlayStartupUntilDumpComplete();
             dumps.Clear();
-            sessionUnderTest.SendLed(CpFlightLedAction.On, CpFlightMcp737Protocol.BatteryLed);
+            sessionUnderTest.Send("L0195");
 
             // Act
-            sessionUnderTest.SendLed(CpFlightLedAction.Off, CpFlightMcp737Protocol.BatteryLed);
+            sessionUnderTest.Send("L1195");
             Step(2000);
 
             // Assert
             Assert.IsEmpty(dumps);
+        }
+
+        [TestMethod]
+        public void Send_ShouldExpectNoRestoreDump_WhenTheDeviceFileHasNoPanelPower()
+        {
+            // Arrange: the same command, but no output of this model is marked as the power of the panel.
+            var el = TestDevices.Mcp737el();
+            var device = new CpFlightDeviceDescription("TEST1", "Test panel", el.Keys, [TestDevices.Led("BATTERY", 95)], []);
+            sessionUnderTest = new CpFlightSession(port, clock.Read, device: device);
+            sessionUnderTest.StateDump += (s, e) => dumps.Add(e);
+            PlayStartupUntilDumpComplete();
+            dumps.Clear();
+
+            // Act
+            SendBatteryOnAndPlayRestoreDump("K038", "K041", "K020", "K017");
+            Step(1600);
+
+            // Assert
+            Assert.IsEmpty(dumps);
+        }
+
+        [TestMethod]
+        public void Poll_ShouldReportAKeyThatIsNotAKMessage_WhenTheDeviceFileListsItsText()
+        {
+            // Arrange
+            var device = new CpFlightDeviceDescription("TEST1", "Test panel", [new CpFlightKeyInfo("B001", "WXR", CpFlightKeyKind.Momentary, 1)], [], []);
+            sessionUnderTest = new CpFlightSession(port, clock.Read, device: device);
+            sessionUnderTest.KeyReceived += (s, e) => keys.Add(e.Command);
+            PlayStartupUntilDumpComplete();
+            keys.Clear();
+
+            // Act: B002 is not in the file, so it is not a key.
+            Step(500, "B001", "B002");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "B001" }, keys);
         }
 
         [TestMethod]
@@ -672,7 +708,7 @@ namespace MobiFlightCpFlight.Session.Tests
             Step(3000, "K019");
 
             // Assert
-            CollectionAssert.AreEqual(new[] { 19 }, keys);
+            CollectionAssert.AreEqual(new[] { "K019" }, keys);
         }
 
         #endregion
@@ -804,7 +840,7 @@ namespace MobiFlightCpFlight.Session.Tests
             Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
             Assert.HasCount(1, faults);
             StringAssert.Contains(faults[0], "OffsetValueReceived");
-            CollectionAssert.Contains(keys, 21);
+            CollectionAssert.Contains(keys, "K021");
         }
 
         #endregion
@@ -828,7 +864,7 @@ namespace MobiFlightCpFlight.Session.Tests
             Assert.HasCount(1, faults);
             StringAssert.Contains(faults[0], "KeyReceived");
             StringAssert.Contains(faults[0], "handler bug");
-            CollectionAssert.Contains(keys, 21);
+            CollectionAssert.Contains(keys, "K021");
         }
 
         [TestMethod]
@@ -843,7 +879,7 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.AreEqual(CpFlightSessionState.Ready, sessionUnderTest.State);
-            CollectionAssert.Contains(keys, 21);
+            CollectionAssert.Contains(keys, "K021");
         }
 
         [TestMethod]

@@ -13,68 +13,75 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Connections` (optional, top level) | way the model can be connected | `Serial` (USB or RS232 COM port) and/or `Tcp` (Ethernet). Missing means `Serial` only. The dialog and the backend refuse any other combination. |
 | `Joystick` (optional, top level) | file | `InstanceName`, `VendorId`, `ProductId`, optional `Mode`. The head of the MobiFlight joystick definition; see [json-files.md](json-files.md#what-the-joystick-definition-needs). |
 | `Timing` (optional, top level) | file | Waiting times in milliseconds: `KnobHoldMs` (500: a window is left alone this long after a knob turn), `LedVerifyMs` (300: changed LEDs are sent again after this), `CommandSettleMs` (300, also the minimum: the gap between output test commands, because the panel drops commands that come faster), `SwitchResendMs` (5000: the switch positions are sent to the simulator again this long after it loaded an aircraft; raise it when a slow aircraft ignores them), `WriteStallMs` (2000: a serial port that takes longer to accept one command counts as lost and is opened again), `CloseWaitMs` (1000: closing the serial port waits at most this long for the last commands). A missing field gets the value shown here. |
-| `Keys` | `K<id>` message the panel can send | `Id`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), optional `JoystickLabel`, `Description` |
-| `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `JoystickLabel`, `JoystickByte`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `StateAfterStart`, `SendFirst`, `Description` |
-| `InputAxes` (optional) | value reported with a `V` message that has no window | `Index`, `Label`, `AxisId`, optional `Description` |
-| `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, `Format` (see below), `Columns` (required with a `Joystick` block), optional `AxisId`, `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
+| `Keys` | button, or position of a switch | `Command`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), `Button` (not on `SwitchOff`), `GroupLabel` (switches only), optional `Description` |
+| `Outputs` | LED or function the program can set | `Id`, `States`, optional `Label`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `StateAfterStart`, `SendFirst`, `PanelPower`, `Description` |
+| `Encoders` (optional) | knob or selector that reports a number | `Command`, `Label`, `AxisId`, optional `Description` |
+| `Displays` | numeric window | `Command`, `Id`, `Label`, `Format` (see below), optional `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
 | `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
 
 ## How the panel's messages map to the file
 
-The panel and the program exchange short text messages. The first letter says which part of the device file describes one:
+The panel and the program exchange short text messages. The device file holds them as they are in CPFlight's command
+lists, in a field that is called `Command` for a key, an encoder and a display, and in the `States` of an output:
 
-| Message | Direction | Part of the file | Which number is the link |
+| Message | Direction | Part of the file | Example |
 |---|---|---|---|
-| `Knnn` | panel to program | `Keys` | `nnn` is the `Id`: `K021` is `"Id": 21` (N1) |
-| `Laann` | program to panel | `Outputs` | `nn` is the `Component`; `aa` is the action and follows from the `Kind` and the state |
-| `Xaann` | program to panel | `Outputs` with `Kind` `DisplayWindow` | the same, for blanking or showing a window |
-| `Vnn` + value | both | `Displays`, or `InputAxes` for a value without a window | `nn` is the `Index`: `V03` is `"Index": 3` (heading) |
-| `E0` + offset, size, value | panel to program | `Values` | the offset |
+| `K021` | panel to program | `Keys`: `Command` is the whole message | N1 pressed |
+| `L0121`, `X1102` | program to panel | `Outputs`: one whole command for each state in `States` | N1 LED on, speed window shown |
+| `V03` + value | panel to program | `Encoders`: `Command` is the part before the value | heading knob turned to 090: `V03 090` |
+| `V03` + value | program to panel | `Displays`: `Command` is the part before the value | show 090 in the heading window |
+| `E0` + offset, size, value | panel to program | `Values`: the offset | see [Values](#values) |
 
-`K999` (ends the session) and `Q001` (starts it) are commands from the program, not keys. They are not in the file.
+A command is given by the panel; it cannot be chosen. `K999` (ends the session) and `Q001` (starts it) are commands from the
+program, not keys. They are not in the file. A key does not have to start with `K`: any fixed text the panel sends for a
+button can be a `Command`.
 
-### How an `L` or `X` command is made
-
-The command is not written in the file as a whole. The file gives the last two digits (`Component`), the config gives
-the state, and the `Kind` picks the action, the two digits in the middle:
-
-| `Kind` | State 0 | State 1 | State 2 or more |
-|---|---|---|---|
-| `Led` | `L11nn` off | `L01nn` on | as 1 |
-| `Battery` | `L11nn` cold and dark | `L01nn` lit | as 1 |
-| `MachMode` | `L11nn` IAS | `L10nn` Mach | as 1 |
-| `SpeedLetter` | `L11nn` no letter | `L01nn` flashing A | `L21nn` flashing B |
-| `AutoThrottleDisengage` | nothing is sent | `L00nn` disengage | as 1 |
-| `DisplayWindow` | `X10nn` blank | `X11nn` shown | as 1 |
-
-For example, the speed letter of the MCP737EL is this entry (shortened):
+### Keys
 
 ```json
-{"Id": "SPEED LETTER", "Component": 96, "Kind": "SpeedLetter"}
+{ "Command": "K021", "Button": 21, "Label": "N1", "Kind": "Momentary" },
+{ "Command": "K037", "Button": 37, "Label": "FD CAPT ON", "Kind": "SwitchOn", "GroupLabel": "FD CAPT" },
+{ "Command": "K038", "Label": "FD CAPT OFF", "Kind": "SwitchOff", "GroupLabel": "FD CAPT" }
 ```
 
-`Component` 96 gives `L..96` and `SpeedLetter` fills in the action, so state 0 sends `L1196`, 1 sends `L0196` and 2 sends
-`L2196`. The `Description` of an entry repeats the commands for the reader only: changing it does not change what is
-sent.
+- `Button` is the number of the button in MobiFlight. The MCP737 files use the digits of the command, but any free number will
+  do. Saved configs refer to a button by this number, so do not change it on a panel in use.
+- A two-position switch is **one** button in MobiFlight: on is a press, off is the release. Its two keys have the same
+  `GroupLabel`, which is the name MobiFlight shows. Only the `SwitchOn` key has a `Button`.
 
-The action numbers are the panel's own wire protocol, which is why they are in the code and not in the file: the numbers
-in `CpFlightLedAction` (`CpFlightMcp737Protocol.cs`), the choice per `Kind` in `CpFlightOutputInfo.ToCommand`. The
-**Outputs** table of each generated page (for example [mcp737el.md](mcp737el.md#outputs)) lists the finished commands of
-every output.
+### Outputs
 
-### The output kinds
+`States` lists the complete command for every state a config can set. The number is what the config sends to the output:
 
-Output `Kind` values: `Led` (0 = off, anything else = on), `MachMode`, `SpeedLetter`, `AutoThrottleDisengage`,
-`Battery` and `DisplayWindow` (an `X` command that blanks or shows the speed or V/S window). The last five are special cases that are implemented in code; a new kind of behaviour needs a code change,
-a new LED does not.
+```json
+{ "Id": "N1", "States": { "0": "L1121", "1": "L0121" } },
+{ "Id": "SPEED LETTER", "States": { "0": "L1196", "1": "L0196", "2": "L2196" } },
+{ "Id": "A/T DISENGAGE", "States": { "1": "L0097" } }
+```
 
-`RewritesDisplay` names a display (its `Id`) whose value is written again after every change of the output. A `MachMode`
-output must have it, with the id of the speed window: the panel keeps one value for IAS and one for Mach, and shows the
-stored one after a change.
+(The last two are shortened.) 0 is off, blank or normal, 1 is on or shown, and higher numbers mean what the panel makes of
+them. A number above the highest state counts as the highest, a negative one as 0. A state that is not listed sends
+nothing: `A/T DISENGAGE` has no command for 0. A new sort of output with fixed commands therefore needs no C# code. The
+`Description` is for the reader only: changing it does not change what is sent.
 
-`StateAfterStart` is the state the panel itself has when a session starts; nothing is sent while the config wants that same
-state. A `Battery` output must have it (the MCP737 starts lit, so `1`). `SendFirst` sends an output before all others; the
-battery has it, so the other outputs land in the right panel state.
+| Field | Default | Meaning |
+|---|---|---|
+| `Label` | the `Id` | The name in MobiFlight. Saved configs refer to an output by it, so do not change it on a panel in use. |
+| `VerifyAfterSend` | `true` | Send the command a second time shortly after, in case the panel missed it. `false` for a command that must not be repeated (lamp test, backlight) and for an output that changes how the panel behaves. The guided output test only offers outputs that have it on. |
+| `ClearAtStop` | `true` | Send state 0 when the config stops. `false` for an output that keeps its state. |
+| `RewritesDisplay` | none | The `Id` of a display whose value is written again after every change of the output. `IAS/MACH MODE` needs it for the speed window: the panel keeps one value for IAS and one for Mach, and shows the stored one after a change. |
+| `StateAfterStart` | none | The state the panel itself has when a session starts. Nothing is sent while the config wants that same state. |
+| `SendFirst` | `false` | Send this output before all others, so they land in the right panel state. |
+| `PanelPower` | `false` | The output is the power of the panel: after its command for state 1 the panel reports every switch position again, and the program waits for them. Only the battery has it. It needs `StateAfterStart` (the MCP737 starts lit, so `1`) and commands for 0 and 1. |
+
+### Encoders and displays
+
+An encoder is a knob or selector that reports a number, a display is a window the program can write. They belong together
+when they have the same `Command`: turning the `V03` knob drives the `V03` window. The bank angle selector (`V09`) has no
+window, so it is only in `Encoders`. The value is absolute (the heading), not a number of clicks.
+
+`AxisId` is the axis in MobiFlight, 48 to 55, each used once. Saved configs refer to an axis by a name made from it, so do not
+change it on a panel in use.
 
 ## How a window shows a value
 
@@ -135,17 +142,19 @@ value 5152), the program writes it to the store. Writing offsets to a panel is a
 The JSON schema `cpflight-device.schema.json` checks every entry on its own: required fields, number ranges, allowed
 kinds, no unknown fields. The C# validator then checks the rules that span entries:
 
-- key ids, output ids, output component numbers, display indexes and display ids are each unique;
-- every `SwitchOn` key has a `SwitchOff` key with the next id, and the other way round;
+- key commands, button numbers, output ids, display ids, display commands, encoder commands and axis ids are each unique, and
+  no two outputs share a command;
+- a `Momentary` or `SwitchOn` key has a `Button`, a `SwitchOff` key has none;
+- a `SwitchOn` or `SwitchOff` key has a `GroupLabel`, a `Momentary` key has none, and every `GroupLabel` has exactly one key of
+  each of the two kinds;
 - an output id and a display id never clash, because both end up in the MobiFlight joystick definition;
-- axis ids are unique across displays and input axes, and an input axis never has the index of a display;
-- `RewritesDisplay` of an output names a display of the file, and every `MachMode` output has one;
-- every `Battery` output has a `StateAfterStart`;
+- `RewritesDisplay` of an output names a display of the file;
+- at most one output has `PanelPower`, and it has a `StateAfterStart` and commands for the states 0 and 1;
+- an output that `BeforeTest` or `AfterTest` names exists and has that state;
 - in the `Format` of a display, `Min` is below `Max`, `MachMin` below `MachMax`, the limits fit `Digits`, and a `Number` has no
   `Min` below 0;
-- a `SwitchOff` key has no `JoystickLabel`;
-- with a `Joystick` block: the `InstanceName` is `CPFlight ` and the model name, every display has `Columns`, and no two
-  outputs or displays have the same joystick byte (`JoystickByte` or `Component` of an output, `Index` of a display);
+- with a `Joystick` block: the `InstanceName` is `CPFlight ` and the model name, and there are at most 255 outputs and displays
+  together;
 - value ids are unique, and the part names inside a multi-part value are unique and present;
 - a `Scaled` value has a `Scale`, and no other encoding has one;
 - no two values (or parts) overlap: a 4 byte value at `0350` also covers `0351` to `0353`;
@@ -159,7 +168,7 @@ same `Model`, the first one found wins and the second is reported.
 
 ## Adding or changing an entry
 
-1. Edit the `device.<name>.json` file. Take ids and component numbers from the vendor's serial documentation.
+1. Edit the `device.<name>.json` file. Take the commands from the vendor's serial documentation.
 2. Give the file a `Joystick` block, so MobiFlight offers the buttons, axes and outputs. The joystick definition is
    generated from the device file; there is no `*.joystick.json` file to write. See
    [json-files.md](json-files.md#the-mobiflight-joystick-definition).

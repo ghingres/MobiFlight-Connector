@@ -41,7 +41,7 @@ namespace MobiFlightCpFlight.Protocol
                     return false;
             }
 
-            command = CpFlightMcp737Protocol.Display(display.DisplayIndex, payload);
+            command = display.Command + payload;
             return true;
         }
 

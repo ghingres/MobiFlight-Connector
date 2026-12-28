@@ -17,8 +17,8 @@ namespace MobiFlightCpFlight.Protocol
         public CpFlightMessageKind Kind { get; set; }
         public string Raw { get; set; } = string.Empty;
 
-        /// <summary>Key number (Key) or display index (DisplayValue).</summary>
-        public int Id { get; set; }
+        /// <summary>Key: the whole message, for example "K021". DisplayValue: the start before the value, for example "V03". Empty for the rest.</summary>
+        public string Command { get; set; } = string.Empty;
 
         /// <summary>
         /// Model: model name. Serial: the serial. Manifest: the text after "MOD485" (module list, empty on a stand-alone EL).

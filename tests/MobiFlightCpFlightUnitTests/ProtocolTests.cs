@@ -59,10 +59,10 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        [DataRow("K038", 38)]
-        [DataRow("K010", 10)]
-        [DataRow("K121", 121)]
-        public void Parse_ShouldReturnKeyId_WhenMessageIsKey(string line, int id)
+        [DataRow("K038")]
+        [DataRow("K010")]
+        [DataRow("K121")]
+        public void Parse_ShouldReturnTheWholeCommand_WhenMessageIsKey(string line)
         {
             // Arrange
             // Act
@@ -70,15 +70,15 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.Key, message.Kind);
-            Assert.AreEqual(id, message.Id);
+            Assert.AreEqual(line, message.Command);
         }
 
         [TestMethod]
-        [DataRow("V03 090", 3, "090")]
-        [DataRow("V02 .78", 2, ".78")]
-        [DataRow("V05+1500", 5, "+1500")]
-        [DataRow("V0412300", 4, "12300")]
-        public void Parse_ShouldReturnDisplayValue_WhenMessageIsKnobReport(string line, int index, string payload)
+        [DataRow("V03 090", "V03", "090")]
+        [DataRow("V02 .78", "V02", ".78")]
+        [DataRow("V05+1500", "V05", "+1500")]
+        [DataRow("V0412300", "V04", "12300")]
+        public void Parse_ShouldReturnDisplayValue_WhenMessageIsKnobReport(string line, string command, string payload)
         {
             // Arrange
             // Act
@@ -86,7 +86,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.AreEqual(CpFlightMessageKind.DisplayValue, message.Kind);
-            Assert.AreEqual(index, message.Id);
+            Assert.AreEqual(command, message.Command);
             Assert.AreEqual(payload, message.Payload);
         }
 
@@ -95,6 +95,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("   ")]
         [DataRow("garbage")]
         [DataRow("K0")]
+        [DataRow("K02A")]
+        [DataRow("VX1")]
         public void Parse_ShouldReturnUnknown_WhenMessageIsNotRecognised(string line)
         {
             // Arrange
@@ -178,17 +180,17 @@ namespace MobiFlightCpFlight.Protocol.Tests
         #region TryParseDisplayValue
 
         [TestMethod]
-        [DataRow(3, "090", 90.0)]
-        [DataRow(2, ".78", 0.78)]
-        [DataRow(2, "250", 250.0)]
-        [DataRow(5, "+1500", 1500.0)]
-        [DataRow(5, "-0050", -50.0)]
-        [DataRow(4, "12300", 12300.0)]
-        public void TryParseDisplayValue_ShouldReturnValue_WhenPayloadIsNumeric(int index, string payload, double expected)
+        [DataRow("090", 90.0)]
+        [DataRow(".78", 0.78)]
+        [DataRow("250", 250.0)]
+        [DataRow("+1500", 1500.0)]
+        [DataRow("-0050", -50.0)]
+        [DataRow("12300", 12300.0)]
+        public void TryParseDisplayValue_ShouldReturnValue_WhenPayloadIsNumeric(string payload, double expected)
         {
             // Arrange
             // Act
-            var parsed = CpFlightMcp737Protocol.TryParseDisplayValue(index, payload, out double value);
+            var parsed = CpFlightMcp737Protocol.TryParseDisplayValue(payload, out double value);
 
             // Assert
             Assert.IsTrue(parsed);
@@ -196,14 +198,14 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        [DataRow(3, "")]
-        [DataRow(3, "abc")]
-        [DataRow(2, ".xx")]
-        public void TryParseDisplayValue_ShouldReturnFalse_WhenPayloadIsNotNumeric(int index, string payload)
+        [DataRow("")]
+        [DataRow("abc")]
+        [DataRow(".xx")]
+        public void TryParseDisplayValue_ShouldReturnFalse_WhenPayloadIsNotNumeric(string payload)
         {
             // Arrange
             // Act
-            var parsed = CpFlightMcp737Protocol.TryParseDisplayValue(index, payload, out _);
+            var parsed = CpFlightMcp737Protocol.TryParseDisplayValue(payload, out _);
 
             // Assert
             Assert.IsFalse(parsed);
@@ -212,21 +214,6 @@ namespace MobiFlightCpFlight.Protocol.Tests
         #endregion
 
         #region Commands
-
-        [TestMethod]
-        public void Led_ShouldUseTwoDigitActionAndComponent_WhenBuildingCommand()
-        {
-            // Arrange
-            // Act
-            var on = CpFlightMcp737Protocol.Led(CpFlightLedAction.On, 21);
-            var off = CpFlightMcp737Protocol.Led(CpFlightLedAction.Off, 21);
-            var battery = CpFlightMcp737Protocol.Led(CpFlightLedAction.Off, CpFlightMcp737Protocol.BatteryLed);
-
-            // Assert
-            Assert.AreEqual("L0121", on);
-            Assert.AreEqual("L1121", off);
-            Assert.AreEqual("L1195", battery);
-        }
 
         [TestMethod]
         public void ControlToWire_ShouldAppendNul_WhenSendingQ001()
@@ -342,39 +329,39 @@ namespace MobiFlightCpFlight.Protocol.Tests
         #region Model
 
         [TestMethod]
-        [DataRow(17, 17, true)]
-        [DataRow(18, 17, false)]
-        [DataRow(19, 19, true)]
-        [DataRow(20, 19, false)]
-        [DataRow(37, 37, true)]
-        [DataRow(38, 37, false)]
-        [DataRow(40, 40, true)]
-        [DataRow(41, 40, false)]
-        public void GetSwitchGroup_ShouldReturnOnKey_WhenKeyBelongsToSwitch(int key, int group, bool isOn)
+        [DataRow("K017", 17, true)]
+        [DataRow("K018", 17, false)]
+        [DataRow("K019", 19, true)]
+        [DataRow("K020", 19, false)]
+        [DataRow("K037", 37, true)]
+        [DataRow("K038", 37, false)]
+        [DataRow("K040", 40, true)]
+        [DataRow("K041", 40, false)]
+        public void FindSwitchGroup_ShouldReturnTheSwitch_WhenTheCommandIsOneOfItsPositions(string command, int button, bool isOn)
         {
             // Arrange
             // Act
-            var actualGroup = TestDevices.Mcp737el().GetSwitchGroup(key);
-            var actualIsOn = TestDevices.Mcp737el().IsSwitchOn(key);
+            var group = TestDevices.Mcp737el().FindSwitchGroup(command);
 
             // Assert
-            Assert.AreEqual(group, actualGroup);
-            Assert.AreEqual(isOn, actualIsOn);
+            Assert.AreEqual(button, group.Button);
+            Assert.AreEqual(command, isOn ? group.OnCommand : group.OffCommand);
         }
 
         [TestMethod]
-        [DataRow(10)]
-        [DataRow(21)]
-        [DataRow(121)]
-        [DataRow(99)]
-        public void GetSwitchGroup_ShouldReturnMinusOne_WhenKeyIsMomentaryOrUnknown(int key)
+        [DataRow("K010")]
+        [DataRow("K021")]
+        [DataRow("K121")]
+        [DataRow("K099")]
+        [DataRow(null)]
+        public void FindSwitchGroup_ShouldReturnNull_WhenKeyIsMomentaryOrUnknown(string command)
         {
             // Arrange
             // Act
-            var group = TestDevices.Mcp737el().GetSwitchGroup(key);
+            var group = TestDevices.Mcp737el().FindSwitchGroup(command);
 
             // Assert
-            Assert.AreEqual(-1, group);
+            Assert.IsNull(group);
         }
 
         #endregion

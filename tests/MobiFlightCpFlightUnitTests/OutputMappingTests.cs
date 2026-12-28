@@ -53,6 +53,9 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         [TestMethod]
         [DataRow("N1", 7, 1)]
+        [DataRow("N1", -1, 0)]
+        [DataRow("A/T DISENGAGE", 0, 0)]
+        [DataRow("A/T DISENGAGE", 3, 1)]
         [DataRow("N1", 0, 0)]
         [DataRow("SPEED LETTER", 0, 0)]
         [DataRow("SPEED LETTER", 1, 1)]
@@ -70,17 +73,38 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        public void All_ShouldHaveUniqueIdsAndComponents_WhenListed()
+        public void All_ShouldHaveUniqueIdsAndCommands_WhenListed()
         {
             // Arrange
             // Act
             var ids = TestDevices.Mcp737el().Outputs.Select(o => o.Id).ToList();
-            // L and X commands are separate families, so only the LED components must be unique among themselves.
-            var components = TestDevices.Mcp737el().Outputs.Where(o => o.Kind != CpFlightOutputKind.DisplayWindow).Select(o => o.Component).ToList();
+            var commands = TestDevices.Mcp737el().Outputs.SelectMany(o => o.States.Values).ToList();
 
             // Assert
             Assert.HasCount(ids.Distinct().Count(), ids);
-            Assert.HasCount(components.Distinct().Count(), components);
+            Assert.HasCount(commands.Distinct().Count(), commands);
+        }
+
+        [TestMethod]
+        public void ToCommand_ShouldSendNothing_WhenAStateInTheMiddleIsNotListed()
+        {
+            // Arrange
+            var output = new CpFlightOutputInfo("LIGHT", new Dictionary<int, string> { [0] = "OFF", [2] = "BLINK" });
+
+            // Act
+            var command = output.ToCommand(1);
+
+            // Assert
+            Assert.IsNull(command);
+        }
+
+        [TestMethod]
+        public void Constructor_ShouldThrow_WhenThereIsNoState()
+        {
+            // Arrange
+            // Act
+            // Assert
+            Assert.ThrowsExactly<ArgumentException>(() => new CpFlightOutputInfo("LIGHT", new Dictionary<int, string>()));
         }
 
         [TestMethod]
