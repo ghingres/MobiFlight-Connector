@@ -19,6 +19,51 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, `Format` (see below), `Columns` (required with a `Joystick` block), optional `AxisId`, `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
 | `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
 
+## How the panel's messages map to the file
+
+The panel and the program exchange short text messages. The first letter says which part of the device file describes one:
+
+| Message | Direction | Part of the file | Which number is the link |
+|---|---|---|---|
+| `Knnn` | panel to program | `Keys` | `nnn` is the `Id`: `K021` is `"Id": 21` (N1) |
+| `Laann` | program to panel | `Outputs` | `nn` is the `Component`; `aa` is the action and follows from the `Kind` and the state |
+| `Xaann` | program to panel | `Outputs` with `Kind` `DisplayWindow` | the same, for blanking or showing a window |
+| `Vnn` + value | both | `Displays`, or `InputAxes` for a value without a window | `nn` is the `Index`: `V03` is `"Index": 3` (heading) |
+| `E0` + offset, size, value | panel to program | `Values` | the offset |
+
+`K999` (ends the session) and `Q001` (starts it) are commands from the program, not keys. They are not in the file.
+
+### How an `L` or `X` command is made
+
+The command is not written in the file as a whole. The file gives the last two digits (`Component`), the config gives
+the state, and the `Kind` picks the action, the two digits in the middle:
+
+| `Kind` | State 0 | State 1 | State 2 or more |
+|---|---|---|---|
+| `Led` | `L11nn` off | `L01nn` on | as 1 |
+| `Battery` | `L11nn` cold and dark | `L01nn` lit | as 1 |
+| `MachMode` | `L11nn` IAS | `L10nn` Mach | as 1 |
+| `SpeedLetter` | `L11nn` no letter | `L01nn` flashing A | `L21nn` flashing B |
+| `AutoThrottleDisengage` | nothing is sent | `L00nn` disengage | as 1 |
+| `DisplayWindow` | `X10nn` blank | `X11nn` shown | as 1 |
+
+For example, the speed letter of the MCP737EL is this entry (shortened):
+
+```json
+{"Id": "SPEED LETTER", "Component": 96, "Kind": "SpeedLetter"}
+```
+
+`Component` 96 gives `L..96` and `SpeedLetter` fills in the action, so state 0 sends `L1196`, 1 sends `L0196` and 2 sends
+`L2196`. The `Description` of an entry repeats the commands for the reader only: changing it does not change what is
+sent.
+
+The action numbers are the panel's own wire protocol, which is why they are in the code and not in the file: the numbers
+in `CpFlightLedAction` (`CpFlightMcp737Protocol.cs`), the choice per `Kind` in `CpFlightOutputInfo.ToCommand`. The
+**Outputs** table of each generated page (for example [mcp737el.md](mcp737el.md#outputs)) lists the finished commands of
+every output.
+
+### The output kinds
+
 Output `Kind` values: `Led` (0 = off, anything else = on), `MachMode`, `SpeedLetter`, `AutoThrottleDisengage`,
 `Battery` and `DisplayWindow` (an `X` command that blanks or shows the speed or V/S window). The last five are special cases that are implemented in code; a new kind of behaviour needs a code change,
 a new LED does not.

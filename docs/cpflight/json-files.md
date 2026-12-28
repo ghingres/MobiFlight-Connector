@@ -29,6 +29,10 @@ the file is wrong or when two files that belong together disagree, so run the CP
 
 ## The device file
 
+Which message of the panel belongs to which entry (`K021` to `Keys`, `L0121` to `Outputs`), and how a command such as
+`L2196` is made from an entry, is explained in
+[adding-a-device.md](adding-a-device.md#how-the-panels-messages-map-to-the-file).
+
 `device.<name>.json` says what a model has: its keys, LEDs, display windows, the connections it supports and,
 optionally, named values at offsets. It is the one place to describe the hardware. A page for each model
 ([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md)) is generated from it, and a test

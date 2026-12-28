@@ -19,7 +19,8 @@ The maintenance instructions are in the `docs` folder next to this file:
 
 - `docs/json-files.md`: every JSON file, field by field, and which file to change for what.
 - `docs/config-file.md`: the configuration file: families, device links, connection defaults and module ids.
-- `docs/adding-a-device.md`: step by step, how to add or change a device.
+- `docs/adding-a-device.md`: step by step, how to add or change a device, and how the panel's messages (`K021`,
+  `L0121`, `V03`) map to the entries of the file.
 - `docs/mcp737el.md`, `docs/mcp737ng.md`, `docs/mcp737pro.md`: a reference page per model, generated from its device file.
 - `docs/capture.md`: the traffic capture, the guided checklist and the output test that these files drive.
 
