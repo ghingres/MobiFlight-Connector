@@ -18,7 +18,11 @@ namespace MobiFlightCpFlight.Session
     /// <summary>One CPFlight device the user added: a serial port now, an IP address and port later.</summary>
     public sealed class CpFlightEndpoint
     {
-        public const string DefaultModel = Protocol.CpFlightMcp737Models.El;
+        /// <summary>
+        /// The model of a new panel, and of a stored one that names none: the DefaultModel of <c>cpflight.config.json</c>.
+        /// </summary>
+        public static string DefaultModel => Protocol.CpFlightFamilyCatalog.DefaultModel;
+
         public const int DefaultTcpPort = 4500;
 
         /// <summary>How long a TCP/IP connection may take to be made (name lookup and connect together), in seconds.</summary>

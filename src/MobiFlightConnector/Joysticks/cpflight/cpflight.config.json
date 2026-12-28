@@ -1,6 +1,7 @@
 {
   "$schema": "cpflight-config.schema.json",
   "$comment": "How to maintain this file: see the docs folder next to it (docs/config-file.md and docs/json-files.md).",
+  "DefaultModel": "MCP737EL",
   "Families": [
     {
       "Id": "MCP",

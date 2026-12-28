@@ -327,6 +327,18 @@ namespace MobiFlightCpFlight.Session.Tests
             => new() { Name = "1", Model = CpFlightEndpoint.DefaultModel, Type = CpFlightEndpointType.Tcp, Host = "192.168.1.40", TcpPort = 4500, ConnectTimeoutSeconds = seconds };
 
         [TestMethod]
+        public void Parse_ShouldUseTheDefaultModelOfTheConfiguration_WhenTheStoredEntryNamesNone()
+        {
+            // Arrange
+            // Act
+            var endpoint = CpFlightEndpointList.Parse("[{\"Name\":\"1\",\"Port\":\"COM5\"}]").Single();
+
+            // Assert
+            Assert.AreEqual("MCP737EL", endpoint.Model);
+            Assert.AreEqual("JS-CPFLIGHT-MCP737EL-1", endpoint.ControllerSerial);
+        }
+
+        [TestMethod]
         public void ConnectTimeoutSeconds_ShouldBeFiveSeconds_WhenNothingWasSet()
         {
             // Arrange

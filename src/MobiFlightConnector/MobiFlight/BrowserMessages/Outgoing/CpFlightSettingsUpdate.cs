@@ -56,6 +56,9 @@ namespace MobiFlight.BrowserMessages.Outgoing
         /// <summary>The device models that can be added and how each can be connected, read from the device description files.</summary>
         public List<CpFlightModelOption> Models { get; set; } = [];
 
+        /// <summary>The model the form for a new panel starts with; empty when the configuration file could not be read.</summary>
+        public string DefaultModel { get; set; } = string.Empty;
+
         /// <summary>The TCP port suggested for a new TCP/IP endpoint.</summary>
         public int DefaultTcpPort { get; set; }
 

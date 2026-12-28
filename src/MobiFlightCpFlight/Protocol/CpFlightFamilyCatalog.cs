@@ -29,11 +29,13 @@ namespace MobiFlightCpFlight.Protocol
 
         private static readonly object Gate = new object();
         private static List<CpFlightFamilyInfo> loadedFamilies;
+        private static string loadedDefaultModel = string.Empty;
         private static List<string> loadProblems = [];
 
         // The shapes of the file, read by Newtonsoft. The schema has already checked them.
         private sealed class CatalogFile
         {
+            public string DefaultModel { get; set; }
             public List<FamilyEntry> Families { get; set; } = [];
             public List<ModuleEntry> Modules { get; set; } = [];
         }
@@ -94,6 +96,22 @@ namespace MobiFlightCpFlight.Protocol
             }
         }
 
+        /// <summary>
+        /// The model a new panel starts with (see <see cref="CpFlightConfig.DefaultModel"/>). Empty when the file is missing
+        /// or unusable.
+        /// </summary>
+        public static string DefaultModel
+        {
+            get
+            {
+                lock (Gate)
+                {
+                    EnsureLoaded();
+                    return loadedDefaultModel;
+                }
+            }
+        }
+
         /// <summary>The family a model belongs to, or null when the catalogue does not list the model.</summary>
         public static CpFlightFamilyInfo FindFamilyOf(string model)
         {
@@ -119,20 +137,21 @@ namespace MobiFlightCpFlight.Protocol
         {
             lock (Gate)
             {
-                List<string> problems = [];
-                loadedFamilies = LoadFolder(folder, problems);
-                loadProblems = problems;
+                LoadFrom(folder);
             }
         }
 
         /// <summary>Replaces the catalogue content without touching the disk. For tests.</summary>
-        public static void Use(IEnumerable<CpFlightFamilyInfo> families)
+        /// <param name="defaultModel">The model a new panel starts with; null means the first model of the families.</param>
+        public static void Use(IEnumerable<CpFlightFamilyInfo> families, string defaultModel = null)
         {
             ArgumentNullException.ThrowIfNull(families);
 
             lock (Gate)
             {
-                loadedFamilies = families.ToList();
+                var config = new CpFlightConfig(families, [], defaultModel);
+                loadedFamilies = config.Families.ToList();
+                loadedDefaultModel = config.DefaultModel;
                 loadProblems = [];
             }
         }
@@ -141,8 +160,16 @@ namespace MobiFlightCpFlight.Protocol
         {
             if (loadedFamilies is not null) return;
 
+            LoadFrom(CpFlightDeviceCatalog.DefaultFolder);
+        }
+
+        // Replaces what was loaded with the file below the folder. Call with the gate held.
+        private static void LoadFrom(string folder)
+        {
             List<string> problems = [];
-            loadedFamilies = LoadFolder(CpFlightDeviceCatalog.DefaultFolder, problems);
+            var config = LoadConfigFolder(folder, problems);
+            loadedFamilies = config.Families.ToList();
+            loadedDefaultModel = config.DefaultModel;
             loadProblems = problems;
         }
 
@@ -256,7 +283,7 @@ namespace MobiFlightCpFlight.Protocol
                 .Select(module => new CpFlightModuleInfo(module.Id, module.Description, module.Device))
                 .ToList();
 
-            return new CpFlightConfig(families, modules);
+            return new CpFlightConfig(families, modules, file.DefaultModel);
         }
 
         // The rules between entries that a schema cannot express: unique ids, a model in one family only, known protocols,
@@ -271,6 +298,11 @@ namespace MobiFlightCpFlight.Protocol
             foreach (var duplicate in file.Families.SelectMany(family => family.Models).GroupBy(entry => entry.Model).Where(group => group.Count() > 1))
             {
                 problems.Add($"Model {duplicate.Key} is listed {duplicate.Count()} times; a model belongs to one family only.");
+            }
+
+            if (file.DefaultModel is not null && !file.Families.SelectMany(family => family.Models).Any(entry => entry.Model == file.DefaultModel))
+            {
+                problems.Add($"DefaultModel is '{file.DefaultModel}', which no family lists.");
             }
 
             foreach (var family in file.Families.Where(family => !KnownProtocols.Contains(family.Protocol)))

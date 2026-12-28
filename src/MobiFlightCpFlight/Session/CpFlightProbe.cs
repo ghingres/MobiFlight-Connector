@@ -37,8 +37,8 @@ namespace MobiFlightCpFlight.Session
         /// <param name="now">Clock, replaced in tests.</param>
         /// <param name="sleep">Wait between polls, replaced in tests.</param>
         /// <param name="isSupportedModel">
-        /// Says whether a model name reported by the panel has a device description. When null only the MCP737EL counts,
-        /// which keeps callers that know no catalog working.
+        /// Says whether a model name reported by the panel has a device description. When null only the
+        /// DefaultModel of <c>cpflight.config.json</c> counts.
         /// </param>
         public static CpFlightProbeResult Run(ICpFlightTransport transport, TimeSpan? timeout = null,
             Func<DateTime> now = null, Action<TimeSpan> sleep = null, Func<string, bool> isSupportedModel = null)
@@ -47,7 +47,7 @@ namespace MobiFlightCpFlight.Session
             var clock = now ?? (() => DateTime.UtcNow);
             var wait = sleep ?? (span => Thread.Sleep(span));
             var limit = timeout ?? DefaultTimeout;
-            var isSupported = isSupportedModel ?? (model => model == CpFlightMcp737Models.El);
+            var isSupported = isSupportedModel ?? (model => model == CpFlightFamilyCatalog.DefaultModel);
 
             using (var session = new CpFlightSession(transport, clock, resendQ001: false))
             {

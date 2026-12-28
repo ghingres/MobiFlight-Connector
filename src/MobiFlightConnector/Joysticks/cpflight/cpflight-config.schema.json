@@ -11,6 +11,11 @@
     "$schema": {
       "type": "string"
     },
+    "DefaultModel": {
+      "description": "The model the dialog starts with for a new panel, and the model of a stored panel that names none. Must be a Model of one of the families (checked by the loader). Default: the first model in this file.",
+      "type": "string",
+      "minLength": 1
+    },
     "Families": {
       "type": "array",
       "minItems": 1,

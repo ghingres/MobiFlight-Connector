@@ -552,9 +552,10 @@ const CpFlightSettingsDialog = () => {
         ? current
         : { Endpoints: update.Endpoints, AutoDetect: update.AutoDetect }
     })
-    // The first model of the list starts the form; its catalogue defaults fill the TCP/IP fields
+    // The default model of the configuration file starts the form; its catalogue defaults fill the TCP/IP fields
     const startModel =
       update.Models.find((option) => option.Model === newModel) ??
+      update.Models.find((option) => option.Model === update.DefaultModel) ??
       update.Models[0]
     setNewModel((current) => current || startModel?.Model || "")
     setNewHost((current) => current || startModel?.DefaultHost || "")

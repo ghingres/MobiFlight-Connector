@@ -19,10 +19,18 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The module ids of a panel chain, in file order.</summary>
         public IReadOnlyList<CpFlightModuleInfo> Modules { get; }
 
-        public CpFlightConfig(IEnumerable<CpFlightFamilyInfo> families, IEnumerable<CpFlightModuleInfo> modules)
+        /// <summary>
+        /// The model a new panel starts with, and the model of a stored panel that names none. The first model of the file
+        /// when the file does not say; empty when there are no models.
+        /// </summary>
+        public string DefaultModel { get; }
+
+        /// <param name="defaultModel">The model a new panel starts with; null means the first model of the families.</param>
+        public CpFlightConfig(IEnumerable<CpFlightFamilyInfo> families, IEnumerable<CpFlightModuleInfo> modules, string defaultModel = null)
         {
             Families = (families ?? throw new ArgumentNullException(nameof(families))).ToList();
             Modules = (modules ?? throw new ArgumentNullException(nameof(modules))).ToList();
+            DefaultModel = defaultModel ?? Families.SelectMany(family => family.Models).FirstOrDefault()?.Model ?? string.Empty;
         }
     }
 }

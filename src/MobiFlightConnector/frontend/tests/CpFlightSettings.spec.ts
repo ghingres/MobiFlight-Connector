@@ -46,6 +46,7 @@ const emptySettings: CpFlightSettingsUpdate = {
       DefaultTcpPort: 4500,
     },
   ],
+  DefaultModel: "MCP737EL",
   DefaultTcpPort: 4500,
   DefaultConnectTimeoutSeconds: 5,
   Ports: [
@@ -347,6 +348,25 @@ test.describe("CPFlight panels dialog", () => {
       await expect(model).toHaveValue("HOMEMADE")
       await expect(model.getByRole("option")).toHaveCount(1)
     })
+  })
+
+  test("CPFlight panels - Starts the form with the default model of the configuration", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: { ...emptySettings, DefaultModel: "MCP737PRO" },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+
+    await expect(dialog.getByRole("combobox", { name: "Model" })).toHaveValue(
+      "MCP737PRO",
+    )
   })
 
   test("CPFlight panels - Clears the stored panel values at once, without Apply", async ({

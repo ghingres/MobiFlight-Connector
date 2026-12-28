@@ -152,6 +152,46 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        [DataRow("", "ONE")]
+        [DataRow("\"DefaultModel\": \"TWO\", ", "TWO")]
+        public void ParseConfig_ShouldGiveTheDefaultModelOrTheFirstOne_WhenTheTextIsValid(string defaultEntry, string expected)
+        {
+            // Arrange
+            var json = ConfigJson(string.Empty, """ }, { "Model": "TWO" """).Replace("{ \"Families\"", "{ " + defaultEntry + "\"Families\"");
+
+            // Act
+            var config = CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName);
+
+            // Assert
+            Assert.AreEqual(expected, config.DefaultModel);
+        }
+
+        [TestMethod]
+        public void ParseConfig_ShouldFail_WhenNoFamilyListsTheDefaultModel()
+        {
+            // Arrange
+            var json = ConfigJson(string.Empty).Replace("{ \"Families\"", "{ \"DefaultModel\": \"NONE\", \"Families\"");
+
+            // Act
+            var exception = Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(
+                () => CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName));
+
+            // Assert
+            StringAssert.Contains(exception.Message, "DefaultModel is 'NONE'");
+        }
+
+        [TestMethod]
+        public void ShippedConfig_ShouldStillStartWithTheEl_WhenRead()
+        {
+            // Arrange
+            // Act
+            var config = LoadShippedConfig();
+
+            // Assert
+            Assert.AreEqual(CpFlightMcp737Models.El, config.DefaultModel);
+        }
+
+        [TestMethod]
         public void ParseConfig_ShouldReadModulesAndDeviceLinks_WhenTheTextIsValid()
         {
             // Arrange
@@ -475,7 +515,9 @@ namespace MobiFlightCpFlight.Protocol.Tests
             }
         }
 
+        // Not parallel: other tests read the default model from the same static catalogue.
         [TestMethod]
+        [DoNotParallelize]
         public void FindFamilyOfAndFindModel_ShouldAnswerFromTheCatalog_WhenTheCatalogIsSet()
         {
             // Arrange
@@ -488,6 +530,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
                 Assert.AreSame(family, CpFlightFamilyCatalog.FindFamilyOf("ONE"));
                 Assert.AreEqual(9600, CpFlightFamilyCatalog.FindModel("ONE").BaudRate);
                 Assert.IsNull(CpFlightFamilyCatalog.FindFamilyOf("OTHER"));
+                Assert.AreEqual("ONE", CpFlightFamilyCatalog.DefaultModel);
                 Assert.IsNull(CpFlightFamilyCatalog.FindModel("OTHER"));
                 Assert.IsEmpty(CpFlightFamilyCatalog.Problems);
             }

@@ -436,6 +436,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 Endpoints = CpFlightSettings.LoadEndpoints(),
                 AutoDetect = CpFlightSettings.AutoDetect,
                 Models = GetModelOptions(),
+                DefaultModel = CpFlightFamilyCatalog.DefaultModel,
                 DefaultTcpPort = CpFlightEndpoint.DefaultTcpPort,
                 DefaultConnectTimeoutSeconds = CpFlightEndpoint.DefaultConnectTimeoutSeconds,
                 Ports = listPorts(),
@@ -445,7 +446,8 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
 
         /// <summary>
         /// The models that have a device description file, with the ways each can be connected. Falls back to the
-        /// MCP737EL (USB only) when no file was found, so the dialog is never left without a model.
+        /// DefaultModel of the configuration file (USB only) when no device file was found. Without either file there is no
+        /// model to offer, and the catalog problems in the log say why.
         /// </summary>
         private List<CpFlightModelOption> GetModelOptions()
         {
@@ -458,12 +460,13 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 .Select(CreateModelOption)
                 .ToList();
 
-            if (options.Count == 0)
+            var defaultModel = CpFlightFamilyCatalog.DefaultModel;
+            if (options.Count == 0 && defaultModel.Length > 0)
             {
                 options.Add(new CpFlightModelOption
                 {
-                    Model = CpFlightMcp737Models.El,
-                    Label = CpFlightMcp737Models.El,
+                    Model = defaultModel,
+                    Label = defaultModel,
                     Connections = [CpFlightEndpointType.Serial],
                 });
             }

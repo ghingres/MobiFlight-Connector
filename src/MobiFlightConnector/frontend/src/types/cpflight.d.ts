@@ -89,6 +89,8 @@ export interface CpFlightSettingsUpdate {
   AutoDetect: boolean
   /** The models that can be added, with the connections each supports */
   Models: CpFlightModelOption[]
+  /** The model the form for a new panel starts with; empty when unknown */
+  DefaultModel: string
   /** The TCP port suggested for a new TCP/IP panel */
   DefaultTcpPort: number
   /** The connect timeout (seconds) suggested for a new TCP/IP panel */
