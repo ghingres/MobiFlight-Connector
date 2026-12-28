@@ -136,6 +136,8 @@ namespace MobiFlightCpFlight.Protocol
         private readonly Dictionary<string, CpFlightDisplayInfo> displaysById;
         private readonly Dictionary<string, CpFlightOutputInfo> outputsById;
         private readonly Dictionary<string, CpFlightValueInfo> valuesById;
+        // The number after V in the panel message, by the axis id of the joystick definition.
+        private readonly Dictionary<int, int> displayIndexesByAxisId;
 
         /// <summary>The model name the panel reports, for example "MCP737EL".</summary>
         public string Model { get; }
@@ -205,6 +207,10 @@ namespace MobiFlightCpFlight.Protocol
             displaysById = Displays.ToDictionary(display => display.DisplayId);
             outputsById = Outputs.ToDictionary(output => output.Id);
             valuesById = Values.ToDictionary(value => value.Id);
+            displayIndexesByAxisId = Displays.Where(display => display.AxisId is not null)
+                .Select(display => (AxisId: display.AxisId.Value, display.DisplayIndex))
+                .Concat(InputAxes.Select(axis => (axis.AxisId, axis.DisplayIndex)))
+                .ToDictionary(entry => entry.AxisId, entry => entry.DisplayIndex);
 
             SwitchGroups = Keys.Where(key => key.Kind == CpFlightKeyKind.SwitchOn).Select(key => key.KeyId).ToList();
         }
@@ -227,6 +233,14 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The named value with this id, or null when the file declares none.</summary>
         public CpFlightValueInfo FindValue(string valueId)
             => valueId is not null && valuesById.TryGetValue(valueId, out var value) ? value : null;
+
+        /// <summary>
+        /// The number after V the panel reports for an axis of the joystick definition: the index of the display or of the
+        /// input axis that has this <c>AxisId</c> in the device file. Null when the file gives the axis id to neither.
+        /// </summary>
+        /// <param name="axisId">The axis id in the joystick definition, for example 48.</param>
+        public int? FindDisplayIndexByAxisId(int axisId)
+            => displayIndexesByAxisId.TryGetValue(axisId, out var displayIndex) ? displayIndex : null;
 
         /// <summary>The "on" key id of the switch this key belongs to, or -1 for a momentary or unknown key.</summary>
         public int GetSwitchGroup(int keyId)

@@ -36,11 +36,6 @@ namespace MobiFlight.Joysticks.CpFlight
         public static bool IsCpFlightDefinition(string instanceName)
             => instanceName is not null && instanceName.StartsWith(DefinitionPrefix, StringComparison.Ordinal);
 
-        // The bank angle limit selector. The panel reports it as V09 (10, 15, 20, 25 or 30). MobiFlight only accepts axis
-        // ids 48 to 55, so it is exposed as axis 54 (Slider1); the six knob windows use axis ids 48 to 53 (display + 47).
-        private const int BankAngleAxisId = 54;
-        private const int BankAngleDisplayIndex = 9;
-
         private readonly CpFlightEndpoint endpoint;
         // The keys, LED outputs and displays of this panel, read from the device file of its model (for example device.mcp737el.json).
         private readonly CpFlightDeviceDescription device;
@@ -446,12 +441,20 @@ namespace MobiFlight.Joysticks.CpFlight
                 }
                 else if (input.Type == JoystickDeviceType.Axis)
                 {
-                    // Axis ids 48 to 53 are the usages X to RotationZ, in the order of the displays V01 to V06.
-                    // Axis id 54 is the bank angle selector: the panel reports it as V09 (10, 15, 20, 25 or 30) while
-                    // HDG SEL is held, and has no display window of its own that the host can write.
                     Axes.Add(new JoystickDevice { Name = input.Name, Label = input.Label, Type = DeviceType.AnalogInput, JoystickDeviceType = JoystickDeviceType.Axis });
-                    var displayIndex = input.Id == BankAngleAxisId ? BankAngleDisplayIndex : input.Id - 47;
-                    inputs.MapAxis(displayIndex, Axes.Count - 1);
+
+                    // The device file says which V message belongs to the axis: the AxisId of a display window, or of an
+                    // entry in InputAxes for a value without a window (the bank angle selector, V09).
+                    var displayIndex = device.FindDisplayIndexByAxisId(input.Id);
+                    if (displayIndex is null)
+                    {
+                        // Only a joystick file someone wrote by hand can name such an axis. It stays in the list, so a
+                        // config that uses it still shows it, but the panel never reports a value for it.
+                        Log.Instance.log($"{Name}: axis {input.Id} ('{input.Label}') of the joystick definition is not an AxisId in the device file of {device.Model}, so it never reports a value.", LogSeverity.Warn);
+                        return;
+                    }
+
+                    inputs.MapAxis(displayIndex.Value, Axes.Count - 1);
                 }
             });
         }

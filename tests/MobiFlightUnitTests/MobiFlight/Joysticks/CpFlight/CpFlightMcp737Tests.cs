@@ -580,6 +580,51 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Assert.AreEqual(25, receivedEvents[0].Value, 0.0001);
         }
 
+        /// <summary>A panel whose device file has one window (V02) on the given axis id, with the definition as it is given.</summary>
+        private void UsePanelWithOneAxis(int axisId, JoystickDefinition definition)
+        {
+            var display = new CpFlightDisplayInfo(2, "LCD SPEED", "IAS/MACH", axisId: axisId, columns: 4);
+            var device = new CpFlightDeviceDescription(deviceDescription.Model, deviceDescription.Label, deviceDescription.Keys, [], [display]);
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = CpFlightMcp737Models.El, Port = "COM5" };
+            joystickDefinition = definition;
+            panelUnderTest = new CpFlightMcp737(definition, endpoint, fakePort, () => currentTime, device);
+            panelUnderTest.OnButtonPressed += (s, e) => receivedEvents.Add(e);
+        }
+
+        [TestMethod]
+        public void Update_ShouldRaiseTheAxisOfTheDeviceFile_WhenTheAxisIdIsNotTheDisplayIndexPlus47()
+        {
+            // Arrange
+            var axis = new JoystickInput { Id = 55, Type = JoystickDeviceType.Axis, Label = "IAS/MACH" };
+            UsePanelWithOneAxis(55, new JoystickDefinition { InstanceName = CpFlightMcp737.DefinitionName, Inputs = [axis], Outputs = [] });
+            StartUntilDumpComplete();
+            receivedEvents.Clear();
+
+            // Act
+            Step(500, "V02 250");
+
+            // Assert
+            Assert.HasCount(1, receivedEvents);
+            Assert.AreEqual(axis.Name, receivedEvents[0].Device.Name);
+            Assert.AreEqual(250, receivedEvents[0].Value, 0.0001);
+        }
+
+        [TestMethod]
+        public void Update_ShouldRaiseNothing_WhenTheDefinitionHasAnAxisTheDeviceFileDoesNotName()
+        {
+            // Arrange: a joystick file written by hand may list an axis id the device file does not have.
+            var axis = new JoystickInput { Id = 49, Type = JoystickDeviceType.Axis, Label = "IAS/MACH" };
+            UsePanelWithOneAxis(55, new JoystickDefinition { InstanceName = CpFlightMcp737.DefinitionName, Inputs = [axis], Outputs = [] });
+            StartUntilDumpComplete();
+            receivedEvents.Clear();
+
+            // Act
+            Step(500, "V02 250");
+
+            // Assert
+            Assert.IsEmpty(receivedEvents);
+        }
+
         [TestMethod]
         public void Retrigger_ShouldNotRaiseKnobValues_WhenKnobWasTurnedBefore()
         {

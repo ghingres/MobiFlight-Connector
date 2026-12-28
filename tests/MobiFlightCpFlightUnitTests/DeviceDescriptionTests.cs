@@ -275,6 +275,40 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        [DataRow("MCP737PRO")]
+        public void FindDisplayIndexByAxisId_ShouldGiveTheSameMessagesAsBefore_WhenAShippedFileIsUsed(string model)
+        {
+            // Arrange: 48 to 53 are the windows V01 to V06, 54 is the bank angle selector (V09), 55 is not used.
+            int[] axisIds = [48, 49, 50, 51, 52, 53, 54, 55];
+            int?[] expected = [1, 2, 3, 4, 5, 6, 9, null];
+            var device = TestDevices.Load(model);
+
+            // Act
+            var displayIndexes = axisIds.Select(device.FindDisplayIndexByAxisId).ToArray();
+
+            // Assert
+            CollectionAssert.AreEqual(expected, displayIndexes);
+        }
+
+        [TestMethod]
+        public void FindDisplayIndexByAxisId_ShouldFollowTheFile_WhenTheAxisIdsHaveAnotherOrder()
+        {
+            // Arrange
+            string displays = DisplayWithColumns.Replace("48", "55");
+            string axes = "\"InputAxes\":[{\"Index\":12,\"Label\":\"BANK\",\"AxisId\":48}],";
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(WithEntries(axes, DescriptionJson(displays: displays)), LoadShippedSchema(), "device.test.json");
+
+            // Assert
+            Assert.AreEqual(1, device.FindDisplayIndexByAxisId(55));
+            Assert.AreEqual(12, device.FindDisplayIndexByAxisId(48));
+            Assert.IsNull(device.FindDisplayIndexByAxisId(54));
+        }
+
+        [TestMethod]
         public void Parse_ShouldFail_WhenASwitchOffKeyHasAJoystickLabel()
         {
             // Arrange
