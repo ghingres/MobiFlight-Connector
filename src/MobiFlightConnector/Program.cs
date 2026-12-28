@@ -4,6 +4,7 @@ using MobiFlight.UI;
 using System;
 using System.Configuration;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -34,6 +35,9 @@ namespace MobiFlight
                 Application.SetCompatibleTextRenderingDefault(true);
                 Application.Run(services.GetRequiredService<MainForm>());
                 mutex.ReleaseMutex();
+
+                // Must stay the last statement: nothing after it runs. See EndProcess for the reason.
+                EndProcess();
             }
             else
             {
@@ -46,6 +50,51 @@ namespace MobiFlight
                     IntPtr.Zero);
             }
         }
+
+        // ISSUE
+        // MobiFlight crashed at the very end of every close. The window was gone, but the process stayed for about 10 more
+        // seconds while Windows recorded the crash, and the exit code was 0x80131623 (fail-fast). The Windows event log said:
+        // "A callback was made on a garbage collected delegate of type 'System.Private.CoreLib!System.EventHandler::Invoke'."
+        //
+        // FINDINGS
+        // - The cause is Microsoft.FlightSimulator.SimConnect.dll (10.0.61637.0, from the FSX era), a mixed native and managed
+        //   library written for the old .NET Framework. When it loads, it registers an EventHandler with native code, to be
+        //   called when the process exits (RegisterModuleUninitializer).
+        // - Nothing on the .NET side keeps that EventHandler alive. The garbage collector removes it, and the call at exit
+        //   then makes the runtime end the process with a crash.
+        // - A small test program that only loads this library shows the same crash. Without the library it exits cleanly.
+        // - Keeping the EventHandler alive is no solution: when no garbage collection ran before the exit, the library's
+        //   exit code failed as well, with an SEHException.
+        //
+        // SOLUTION
+        // End the process with TerminateProcess, which does not run the exit code of the loaded libraries. This is safe here
+        // because the normal cleanup is complete: MainForm has stopped the config, disconnected the devices and the
+        // simulators and saved the settings before Application.Run returns, and the log file is written line by line.
+        // Environment.Exit does not help, because it runs the same exit code.
+        //
+        // Cleanup that must run at exit belongs in MainForm or before this call, not in a ProcessExit handler. This method can
+        // be removed once the SimConnect library is replaced by one that supports the current .NET.
+        private static void EndProcess()
+        {
+            try
+            {
+                // Only returns when it failed. The exit code is 0 unless something set Environment.ExitCode.
+                TerminateProcess(GetCurrentProcess(), (uint)Environment.ExitCode);
+                Log.Instance.log($"Ending the process directly failed (Windows error {Marshal.GetLastWin32Error()}); exiting normally.", LogSeverity.Warn);
+            }
+            catch (Exception ex)
+            {
+                // Not fatal: the process exits the normal way, with the crash described above.
+                Log.Instance.log($"Ending the process directly failed ({ex.GetType().Name}: {ex.Message}); exiting normally.", LogSeverity.Error);
+            }
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateProcess(IntPtr process, uint exitCode);
 
         // The .NET Settings system can result in corrupted settings files if the PC crashes while the app is running.
         // Unfortunately this is a not uncommon occurrence when using Microsoft Flight Simulator 2020. It's hard to
