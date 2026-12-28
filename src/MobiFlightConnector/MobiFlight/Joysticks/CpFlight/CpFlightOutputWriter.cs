@@ -22,9 +22,6 @@ namespace MobiFlight.Joysticks.CpFlight
         // The panel starts lit after K999, so "lit" needs no command.
         private const int BatteryLit = 1;
 
-        // The speed window (V02). It shows IAS or Mach, depending on the IAS/MACH MODE output.
-        private const int SpeedDisplayIndex = 2;
-
         // After a knob turn the config gets this long to catch up (knob -> input config -> variable -> display config)
         // before the value it holds is written to the window again.
         private static readonly TimeSpan KnobHold = TimeSpan.FromMilliseconds(500);
@@ -402,14 +399,15 @@ namespace MobiFlight.Joysticks.CpFlight
 
             sentLeds[id] = desired;
 
-            if (device.FindOutput(id)?.Kind == CpFlightOutputKind.MachMode)
+            var rewrittenDisplay = device.FindDisplayById(device.FindOutput(id)?.RewritesDisplay);
+            if (rewrittenDisplay is not null)
             {
-                // The panel keeps one value for IAS and another for Mach, and switching mode shows the stored value of
+                // The device file links the IAS/MACH MODE output to the speed window (RewritesDisplay). The panel keeps one value for IAS and another for Mach, and switching mode shows the stored value of
                 // the new mode (".40" if none was ever written). Forget what was sent to the speed window so the wanted
                 // value is written straight after this command, in the same update.
-                sentDisplays.Remove(SpeedDisplayIndex);
-                knobValue.Remove(SpeedDisplayIndex);
-                knobOwnedWindows.Remove(SpeedDisplayIndex);
+                sentDisplays.Remove(rewrittenDisplay.DisplayIndex);
+                knobValue.Remove(rewrittenDisplay.DisplayIndex);
+                knobOwnedWindows.Remove(rewrittenDisplay.DisplayIndex);
             }
 
             // Outputs whose description turns VerifyAfterSend off (lamp test, backlight) are left out:

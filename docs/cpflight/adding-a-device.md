@@ -13,7 +13,7 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Connections` (optional, top level) | way the model can be connected | `Serial` (USB or RS232 COM port) and/or `Tcp` (Ethernet). Missing means `Serial` only. The dialog and the backend refuse any other combination. |
 | `Joystick` (optional, top level) | file | `InstanceName`, `VendorId`, `ProductId`, optional `Mode`. The head of the MobiFlight joystick definition; see [json-files.md](json-files.md#what-the-joystick-definition-needs). |
 | `Keys` | `K<id>` message the panel can send | `Id`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), optional `JoystickLabel`, `Description` |
-| `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `JoystickLabel`, `JoystickByte`, `VerifyAfterSend`, `ClearAtStop`, `Description` |
+| `Outputs` | LED or function set with an `L` command | `Id`, `Component`, `Kind`, optional `JoystickLabel`, `JoystickByte`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `Description` |
 | `InputAxes` (optional) | value reported with a `V` message that has no window | `Index`, `Label`, `AxisId`, optional `Description` |
 | `Displays` | numeric window written with a `V` command | `Index`, `Id`, `Label`, `Columns` (required with a `Joystick` block), optional `AxisId`, `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
 | `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
@@ -21,6 +21,10 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 Output `Kind` values: `Led` (0 = off, anything else = on), `MachMode`, `SpeedLetter`, `AutoThrottleDisengage`,
 `Battery` and `DisplayWindow` (an `X` command that blanks or shows the speed or V/S window). The last five are special cases that are implemented in code; a new kind of behaviour needs a code change,
 a new LED does not.
+
+`RewritesDisplay` names a display (its `Id`) whose value is written again after every change of the output. A `MachMode`
+output must have it, with the id of the speed window: the panel keeps one value for IAS and one for Mach, and shows the
+stored one after a change.
 
 ## What a window needs for the test
 
@@ -70,6 +74,7 @@ kinds, no unknown fields. The C# validator then checks the rules that span entri
 - every `SwitchOn` key has a `SwitchOff` key with the next id, and the other way round;
 - an output id and a display id never clash, because both end up in the MobiFlight joystick definition;
 - axis ids are unique across displays and input axes, and an input axis never has the index of a display;
+- `RewritesDisplay` of an output names a display of the file, and every `MachMode` output has one;
 - a `SwitchOff` key has no `JoystickLabel`;
 - with a `Joystick` block: the `InstanceName` is `CPFlight ` and the model name, every display has `Columns`, and no two
   outputs or displays have the same joystick byte (`JoystickByte` or `Component` of an output, `Index` of a display);

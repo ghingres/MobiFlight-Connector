@@ -91,6 +91,7 @@ namespace MobiFlightCpFlight.Protocol
             public CpFlightOutputKind Kind { get; set; }
             public bool? VerifyAfterSend { get; set; }
             public bool? ClearAtStop { get; set; }
+            public string RewritesDisplay { get; set; }
             public string Description { get; set; }
         }
 
@@ -184,7 +185,7 @@ namespace MobiFlightCpFlight.Protocol
 
             var keys = file.Keys.Select(entry => new CpFlightKeyInfo(entry.Id, entry.Label, entry.Kind, entry.Description, entry.JoystickLabel)).ToList();
             var outputs = file.Outputs.Select(entry => new CpFlightOutputInfo(entry.Id, entry.Component, entry.Kind,
-                entry.VerifyAfterSend, entry.ClearAtStop, entry.Description, entry.JoystickLabel, entry.JoystickByte)).ToList();
+                entry.VerifyAfterSend, entry.ClearAtStop, entry.Description, entry.JoystickLabel, entry.JoystickByte, entry.RewritesDisplay)).ToList();
             var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Index, entry.Id, entry.Label, entry.Description,
                 entry.BeforeTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),
                 entry.AfterTest.Select(requirement => new CpFlightOutputRequirement(requirement.Output, requirement.State)),

@@ -164,6 +164,58 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
+        #region RewritesDisplay
+
+        private const string MachModeOutput = "[{\"Id\":\"MODE\",\"Component\":55,\"Kind\":\"MachMode\"REWRITES}]";
+
+        [TestMethod]
+        public void Parse_ShouldReadRewritesDisplay_WhenTheOutputNamesADisplay()
+        {
+            // Arrange
+            string outputs = MachModeOutput.Replace("REWRITES", ",\"RewritesDisplay\":\"LCD ONE\"");
+
+            // Act
+            var device = CpFlightDeviceDescriptionLoader.Parse(DescriptionJson(outputs: outputs, displays: DisplayWithColumns), LoadShippedSchema(), "device.test.json");
+
+            // Assert
+            Assert.AreEqual("LCD ONE", device.FindOutput("MODE").RewritesDisplay);
+        }
+
+        [TestMethod]
+        [DataRow("", "needs RewritesDisplay")]
+        [DataRow(",\"RewritesDisplay\":\"LCD NONE\"", "LCD NONE")]
+        public void Parse_ShouldFail_WhenAMachModeOutputNamesNoKnownDisplay(string rewritesEntry, string expectedInMessage)
+        {
+            // Arrange
+            string outputs = MachModeOutput.Replace("REWRITES", rewritesEntry);
+
+            // Act
+            var exception = ParseExpectingFailure(DescriptionJson(outputs: outputs, displays: DisplayWithColumns));
+
+            // Assert
+            StringAssert.Contains(exception.Message, expectedInMessage);
+        }
+
+        [TestMethod]
+        [DataRow("MCP737EL")]
+        [DataRow("MCP737NG")]
+        [DataRow("MCP737PRO")]
+        public void ShippedFiles_ShouldLinkOnlyTheMachModeToTheSpeedWindow_WhenLoaded(string model)
+        {
+            // Arrange
+            var device = TestDevices.Load(model);
+
+            // Act
+            var linked = device.Outputs.Where(output => output.RewritesDisplay is not null).ToList();
+
+            // Assert
+            Assert.HasCount(1, linked);
+            Assert.AreEqual(CpFlightOutputKind.MachMode, linked[0].Kind);
+            Assert.AreEqual(2, device.FindDisplayById(linked[0].RewritesDisplay).DisplayIndex);
+        }
+
+        #endregion
+
         #region Joystick block
 
         private const string JoystickBlock = "\"Joystick\":{\"InstanceName\":\"CPFlight TEST1\",\"VendorId\":\"0x0403\",\"ProductId\":\"0x6001\"},";

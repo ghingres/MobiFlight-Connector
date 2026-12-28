@@ -59,9 +59,16 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public bool ClearAtStop { get; }
 
+        /// <summary>
+        /// The id of the display whose wanted value is written again after every change of this output, or null for none.
+        /// The IAS/MACH MODE output names the speed window: the panel keeps one value per mode and shows the stored one
+        /// after a change.
+        /// </summary>
+        public string RewritesDisplay { get; }
+
         public CpFlightOutputInfo(string id, int component, CpFlightOutputKind kind,
             bool? verifyAfterSend = null, bool? clearAtStop = null, string description = "",
-            string joystickLabel = null, int? joystickByte = null)
+            string joystickLabel = null, int? joystickByte = null, string rewritesDisplay = null)
         {
             Id = id;
             Component = component;
@@ -69,6 +76,7 @@ namespace MobiFlightCpFlight.Protocol
             JoystickLabel = joystickLabel ?? id;
             JoystickByte = joystickByte ?? component;
             Description = description ?? string.Empty;
+            RewritesDisplay = rewritesDisplay;
             VerifyAfterSend = verifyAfterSend ?? kind == CpFlightOutputKind.Led;
             ClearAtStop = clearAtStop ?? !(kind == CpFlightOutputKind.Battery
                 || kind == CpFlightOutputKind.AutoThrottleDisengage

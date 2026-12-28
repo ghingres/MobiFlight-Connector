@@ -55,6 +55,7 @@ namespace MobiFlightCpFlight.Protocol
                 ValidateDisplayTest(problems, display, outputIds);
             }
 
+            ValidateRewrittenDisplays(problems, outputs, displays);
             ValidateValues(problems, values ?? []);
 
             return problems;
@@ -103,6 +104,30 @@ namespace MobiFlightCpFlight.Protocol
             }
 
             return problems;
+        }
+
+        // RewritesDisplay must name a display of the file. A MachMode output needs one: without it the speed window would
+        // keep showing the value the panel stored for the other mode, and nothing would say why.
+        private static void ValidateRewrittenDisplays(List<string> problems, IReadOnlyList<CpFlightOutputInfo> outputs,
+            IReadOnlyList<CpFlightDisplayInfo> displays)
+        {
+            foreach (var output in outputs)
+            {
+                if (output.RewritesDisplay is null)
+                {
+                    if (output.Kind == CpFlightOutputKind.MachMode)
+                    {
+                        problems.Add($"Output '{output.Id}' is a MachMode output, so it needs RewritesDisplay with the id of the speed display.");
+                    }
+
+                    continue;
+                }
+
+                if (!displays.Any(display => display.DisplayId == output.RewritesDisplay))
+                {
+                    problems.Add($"Output '{output.Id}' has the display '{output.RewritesDisplay}' in RewritesDisplay, which the file does not declare.");
+                }
+            }
         }
 
         // The test fields of a display: every output a list names must exist, and every value must be one the window can
