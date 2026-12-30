@@ -26,7 +26,13 @@ namespace MobiFlightCpFlight.Protocol
         /// low byte, the second the three digits between them as binary coded decimal: 1232.7 is 0x0107 and 0x0232, sent as
         /// 263 and 0562.
         /// </summary>
-        AdfFrequency
+        AdfFrequency,
+
+        /// <summary>
+        /// A transponder code: four digits from 0 to 7, sent as binary coded decimal. 1200 is 0x1200, sent as 04608. A config
+        /// gets it as a number, so 0021 is 21.
+        /// </summary>
+        TransponderCode
     }
 
     /// <summary>One command of a value, taken apart: the offset and the size in bytes that are written in it.</summary>

@@ -26,6 +26,10 @@ namespace MobiFlightCpFlight.Protocol
         private const int TenthsPerThousandKhz = 10000;
         private const int MaxMiddleDigits = 0x999;
 
+        // A transponder code has four digits, and none of them is an 8 or a 9.
+        private const int CodeDigits = 4;
+        private const int MaxCodeDigit = 7;
+
         /// <summary>What the kinds of values differ in.</summary>
         /// <param name="Encoding">How the raw numbers are encoded.</param>
         /// <param name="Columns">The characters MobiFlight shows, for example six for "114.20".</param>
@@ -36,6 +40,7 @@ namespace MobiFlightCpFlight.Protocol
         {
             [CpFlightValueKind.NavFrequency] = new(CpFlightValueEncoding.Bcd, Columns: 6, NumberFormats: ["D1"]),
             [CpFlightValueKind.ComFrequency] = new(CpFlightValueEncoding.Bcd, Columns: 7, NumberFormats: ["D5"]),
+            [CpFlightValueKind.TransponderCode] = new(CpFlightValueEncoding.Bcd, Columns: 4, NumberFormats: ["D5"]),
             [CpFlightValueKind.AdfFrequency] = new(CpFlightValueEncoding.Bcd, Columns: 6, NumberFormats: ["D3", "D4"])
         };
 
@@ -62,6 +67,14 @@ namespace MobiFlightCpFlight.Protocol
             if (rawValues.Count != CommandCountOf(value.Kind)) return false;
 
             if (value.Kind == CpFlightValueKind.AdfFrequency) return TryDecodeAdf(rawValues[0], rawValues[1], out number);
+
+            if (value.Kind == CpFlightValueKind.TransponderCode)
+            {
+                if (!TryReadDigits(rawValues[0], CodeDigits, out int code) || !IsTransponderCode(code)) return false;
+
+                number = code;
+                return true;
+            }
 
             if (!TryReadDigits(rawValues[0], FrequencyDigits, out int hundredths)) return false;
 
@@ -107,6 +120,15 @@ namespace MobiFlightCpFlight.Protocol
                 return true;
             }
 
+            if (kind == CpFlightValueKind.TransponderCode)
+            {
+                var code = (int)Math.Round(number, MidpointRounding.AwayFromZero);
+                if (!IsTransponderCode(code)) return false;
+
+                rawValues = [ToBcd(code)];
+                return true;
+            }
+
             // A COM frequency loses its third decimal, as it does when the panel sends one; any other is rounded.
             var hundredths = kind == CpFlightValueKind.ComFrequency
                 ? (int)(Math.Round(number * ThousandthsPerMhz) / 10)
@@ -117,6 +139,9 @@ namespace MobiFlightCpFlight.Protocol
             rawValues = [ToBcd(hundredths)];
             return true;
         }
+
+        private static bool IsTransponderCode(int code)
+            => code >= 0 && code.ToString(CultureInfo.InvariantCulture) is var digits && digits.Length <= CodeDigits && digits.All(digit => digit - '0' <= MaxCodeDigit);
 
         private static bool TryDecodeAdf(long outerDigits, long middleDigits, out double number)
         {

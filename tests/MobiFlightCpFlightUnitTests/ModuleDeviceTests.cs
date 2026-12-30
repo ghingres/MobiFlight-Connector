@@ -240,6 +240,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("NAV1", "nav737")]
         [DataRow("COM1", "com737")]
         [DataRow("ADF1", "adf737")]
+        [DataRow("XPND", "atc737")]
         public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheModuleFileIsUnchanged(string moduleId, string pageName)
         {
             // Arrange

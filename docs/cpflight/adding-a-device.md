@@ -156,7 +156,8 @@ sends the finished frequency in one message. The `Values` section describes such
   the panel leaves out the third decimal, and the program puts it back: 08994 is `0x2322`, which means 123.225 MHz. That
   works for the 25 kHz channels; the message has no room for every 8.33 kHz channel. `AdfFrequency`: kHz in two messages, so it
   has two `Commands`: first the one with the thousands and the tenths, then the one with the digits between them. 1232.7 is
-  `E003562263` (`0x0107`) and `E0034C20562` (`0x0232`). A new kind needs code (`CpFlightValueFormatter`).
+  `E003562263` (`0x0107`) and `E0034C20562` (`0x0232`). `TransponderCode`: 04608 is `0x1200`, which means
+  1200; a digit above 7 is refused. A new kind needs code (`CpFlightValueFormatter`).
 - `AxisId` is the axis in MobiFlight. Each press gives one event, and `@` in the input action is the frequency in MHz (`114.2`),
   for example `@ 1000000 * (>K:NAV1_RADIO_SET_HZ)` in MSFS. The same frequency sent twice gives two events.
 - `Writable` means the panel accepts the value as well. It then appears as a display with the `Id` of the value, and a config writes

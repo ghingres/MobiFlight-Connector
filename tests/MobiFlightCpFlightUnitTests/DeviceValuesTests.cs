@@ -18,6 +18,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         private const string AdfValue = """{ "Id": "ADF1", "Label": "ADF1", "Commands": [ "E003562", "E0034C2" ], "Kind": "AdfFrequency", "AxisId": 48, "Writable": true, "Min": 190, "Max": 1750 }""";
 
+        private const string CodeValue = """{ "Id": "CODE", "Label": "CODE", "Commands": [ "E003542" ], "Kind": "TransponderCode", "AxisId": 48, "Writable": true, "Min": 0, "Max": 7777 }""";
+
         private static JSchema LoadShippedSchema()
             => CpFlightDeviceDescriptionLoader.LoadSchema(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName));
 
@@ -229,6 +231,44 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             StringAssert.Contains(string.Join(" ", failure.Problems), "has 1 Commands, but a AdfFrequency has 2");
+        }
+
+        [TestMethod]
+        [DataRow("21556", "5434", 5434)]
+        [DataRow("04608", "1200", 1200)]
+        [DataRow("12849", "3231", 3231)]
+        [DataRow("00033", "0021", 21)]
+        [DataRow("00000", "0", 0)]
+        public void ValueFormatter_ShouldReadAndWriteTheCode_WhenItIsATransponderCode(string sent, string text, double expected)
+        {
+            // Arrange: the examples of CPFlight's ATC command list, a code that starts with zeros, and the lowest one.
+            var value = Parse(CodeValue).Values.Single();
+
+            // Act
+            var decoded = CpFlightValueFormatter.TryDecode(value, [int.Parse(sent)], out double number);
+            var encoded = CpFlightValueFormatter.TryEncode(value, text, out var commands, out _);
+
+            // Assert
+            Assert.IsTrue(decoded);
+            Assert.AreEqual(expected, number);
+            Assert.IsTrue(encoded);
+            Assert.AreEqual("E003542" + sent, commands.Single());
+        }
+
+        [TestMethod]
+        [DataRow(-1, "-1")]
+        [DataRow(0x1280, "1280")]
+        [DataRow(0x9000, "9000")]
+        [DataRow(0x120A, "code")]
+        [DataRow(0x11200, "11200")]
+        public void ValueFormatter_ShouldRefuseTheCode_WhenATransponderCannotHaveIt(int rawValue, string text)
+        {
+            // Arrange
+            var value = Parse(CodeValue).Values.Single();
+
+            // Act / Assert
+            Assert.IsFalse(CpFlightValueFormatter.TryDecode(value, [rawValue], out _));
+            Assert.IsFalse(CpFlightValueFormatter.TryEncode(value, text, out _, out _));
         }
 
         [TestMethod]

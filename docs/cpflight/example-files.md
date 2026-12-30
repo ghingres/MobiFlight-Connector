@@ -13,7 +13,6 @@ accepts them.
 
 | Example | Modules | What is in it | Not possible yet |
 |---|---|---|---|
-| `device.atc` | XPND | mode, XPNDR and ALT SOURCE selectors, TEST, IDENT, FAIL LED | the transponder code |
 | `device.multi` | M_VHF1, M_VHF2 | keys, LED, tuning step, VHF 1 and VHF 2 frequencies | HF SENS knob, VHF 3 and HF frequencies |
 | `device.mmnav` | M_NAV1, M_NAV2 | keys | the two frequency windows |
 | `device.asp` | ASP1, ASP2 | microphone keys and LEDs, switches | the volume knobs |
@@ -32,8 +31,8 @@ The `$comment` at the top of each example says what is missing and where CPFligh
 ## Trying an example
 
 1. Close MobiFlight and make a copy of `cpflight.config.json`.
-2. Copy the example to the same name without `.example`: `device.atc.json.example` becomes `device.atc.json`.
-3. In `cpflight.config.json`, find the module (`XPND`) and add the `Device` and `Placeholders` lines from
+2. Copy the example to the same name without `.example`: `device.asp.json.example` becomes `device.asp.json`.
+3. In `cpflight.config.json`, find the module (`ASP1`) and add the `Device` and `Placeholders` lines from
    `cpflight.config.json.example`. Add only the modules whose file you copied: a link to a file that is not there is
    reported as a problem.
 4. Start MobiFlight. The module appears as a controller of its own a few seconds after the panel. If it does not, look in the

@@ -10,7 +10,7 @@ using System.Linq;
 
 namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 {
-    /// <summary>Tests the NAV, COM and ADF radio panels chained to a panel, with the shipped device files.</summary>
+    /// <summary>Tests the NAV, COM and ADF radio panels and the transponder chained to a panel, with the shipped device files.</summary>
     [TestClass]
     public class CpFlightRadioTests
     {
@@ -302,6 +302,43 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             CollectionAssert.AreEqual(new[] { "ADF2 POWER 0", "ADF1 POWER 0", "ADF2 POWER 1" }, events);
+        }
+
+        #endregion
+
+        #region Transponder
+
+        [TestMethod]
+        public void Update_ShouldGiveCodeAndSwitches_WhenTheTransponderSendsThem()
+        {
+            // Arrange
+            Start("XPND");
+
+            // Act
+            Step(100, "E00354204608");
+            Step(100, "Z00032");
+            Step(100, "Z00030");
+            Step(100, "Z00038");
+            Step(100, "Z00138");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "TRANSPONDER CODE 1200", "MODE TA/RA 0", "MODE TA/RA 1", "MODE XPNDR 0", "IDENT 0", "IDENT 1" }, events);
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldSendTheCode_WhenAConfigWritesIt()
+        {
+            // Arrange
+            Start("XPND");
+
+            // Act
+            Radio("XPND").SetLcdDisplay("CODE", "1280");
+            Step(20);
+            Radio("XPND").SetLcdDisplay("CODE", "0021");
+            Step(20);
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "E00354200033" }, port.Written);
         }
 
         #endregion

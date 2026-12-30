@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the transponder code (E003542 and the code as binary coded decimal; 1200 is 04608). Only the newer document gives a release for TEST and IDENT (Z00137, Z00138); if a panel does not send it, take the ReleaseCommand out. How to use it: docs/example-files.md.",
+  "$comment": "The transponder panel (XPND). Only the newer of CPFlight's documents gives a release for TEST and IDENT (Z00137, Z00138); if a panel does not send it, take the ReleaseCommand out, or the button stays pressed until it is used again. From CPFlight's documents, not yet checked on a panel. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "ATC737",
   "Label": "CPFlight 737 transponder panel",
   "Joystick": {"InstanceName": "CPFlight ATC737", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -22,5 +22,9 @@
   ],
   "Outputs": [
     {"Id": "XPNDR FAIL", "States": {"0": "E0ATCB", "1": "E0ATCBP"}}
+  ],
+  "Values": [
+    {"Id": "CODE", "Label": "TRANSPONDER CODE", "Commands": ["E003542"], "Kind": "TransponderCode", "AxisId": 48, "Writable": true, "Min": 0, "Max": 7777,
+     "Description": "The panel sends the code when it is set. A config gets it as a number, so 0021 is 21. A config can write it back, so the panel shows what the simulator has; a code with an 8 or a 9 is ignored."}
   ]
 }
