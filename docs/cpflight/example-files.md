@@ -13,7 +13,6 @@ accepts them.
 
 | Example | Modules | What is in it | Not possible yet |
 |---|---|---|---|
-| `device.adf` | ADF1, ADF2 | ADF/ANT switch | the frequency (two messages), the on/off switch |
 | `device.atc` | XPND | mode, XPNDR and ALT SOURCE selectors, TEST, IDENT, FAIL LED | the transponder code |
 | `device.multi` | M_VHF1, M_VHF2 | keys, LED, tuning step, VHF 1 and VHF 2 frequencies | HF SENS knob, VHF 3 and HF frequencies |
 | `device.mmnav` | M_NAV1, M_NAV2 | keys | the two frequency windows |

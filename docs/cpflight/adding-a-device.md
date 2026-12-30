@@ -12,7 +12,7 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 |---|---|---|
 | `Connections` (optional, top level) | way the model can be connected | `Serial` (USB or RS232 COM port) and/or `Tcp` (Ethernet). Missing means `Serial` only. The dialog and the backend refuse any other combination. |
 | `Joystick` (optional, top level) | file | `InstanceName`, `VendorId`, `ProductId`, optional `Mode`. The head of the MobiFlight joystick definition; see [json-files.md](json-files.md#what-the-joystick-definition-needs). |
-| `Timing` (optional, top level) | file | Waiting times in milliseconds: `KnobHoldMs` (500: a window is left alone this long after a knob turn), `LedVerifyMs` (300: changed LEDs are sent again after this), `CommandSettleMs` (300, also the minimum: the gap between output test commands, because the panel drops commands that come faster), `SwitchResendMs` (5000: the switch positions are sent to the simulator again this long after it loaded an aircraft; raise it when a slow aircraft ignores them), `WriteStallMs` (2000: a serial port that takes longer to accept one command counts as lost and is opened again), `CloseWaitMs` (1000: closing the serial port waits at most this long for the last commands). A missing field gets the value shown here. |
+| `Timing` (optional, top level) | file | Waiting times in milliseconds: `KnobHoldMs` (500: a window is left alone this long after a knob turn), `LedVerifyMs` (300: changed LEDs are sent again after this), `CommandSettleMs` (300, also the minimum: the gap between output test commands, because the panel drops commands that come faster), `SwitchResendMs` (5000: the switch positions are sent to the simulator again this long after it loaded an aircraft; raise it when a slow aircraft ignores them), `WriteStallMs` (2000: a serial port that takes longer to accept one command counts as lost and is opened again), `CloseWaitMs` (1000: closing the serial port waits at most this long for the last commands), `ValueJoinMs` (500: a value that comes in two messages waits this long for the second one). A missing field gets the value shown here. |
 | `Keys` | button, or position of a switch or selector | `Command`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`, `Position`), `Button` (not on `SwitchOff`), `GroupLabel` (not on `Momentary`), `ReleaseCommand` (`Momentary` only, optional), optional `Description` |
 | `Outputs` | LED or function the program can set | `Id`, `States`, optional `Label`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `StateAfterStart`, `SendFirst`, `PanelPower`, `Description` |
 | `Encoders` (optional) | knob or selector that reports a number | `Command`, `Label`, `AxisId`, optional `Kind` (`Absolute` or `Relative`), `DecreaseButton` and `IncreaseButton` (`Relative` only), `Description` |
@@ -154,13 +154,18 @@ sends the finished frequency in one message. The `Values` section describes such
   number follows it: `E0035025152`.
 - `Kind` says how the number is read. `NavFrequency`: 5152 is `0x1420`, which means 114.20 MHz. `ComFrequency`: the same, but
   the panel leaves out the third decimal, and the program puts it back: 08994 is `0x2322`, which means 123.225 MHz. That
-  works for the 25 kHz channels; the message has no room for every 8.33 kHz channel. A new kind needs code
-  (`CpFlightValueFormatter`).
+  works for the 25 kHz channels; the message has no room for every 8.33 kHz channel. `AdfFrequency`: kHz in two messages, so it
+  has two `Commands`: first the one with the thousands and the tenths, then the one with the digits between them. 1232.7 is
+  `E003562263` (`0x0107`) and `E0034C20562` (`0x0232`). A new kind needs code (`CpFlightValueFormatter`).
 - `AxisId` is the axis in MobiFlight. Each press gives one event, and `@` in the input action is the frequency in MHz (`114.2`),
   for example `@ 1000000 * (>K:NAV1_RADIO_SET_HZ)` in MSFS. The same frequency sent twice gives two events.
 - `Writable` means the panel accepts the value as well. It then appears as a display with the `Id` of the value, and a config writes
   the simulator's frequency in MHz to it. A number outside `Min` and `Max` is not sent. A frequency the user just set
   stays on the panel until the config wants a different one.
+- With two `Commands`, one event is raised when both messages are there. If the second one does not come within `ValueJoinMs`,
+  the program takes the missing part from the frequency the panel stood on before. When that is not known, right after the
+  start, it raises nothing and says so in the log. Writing takes about a second, because the commands go out one at a time,
+  each twice: the panel can drop a command that follows another too closely.
 
 The program also keeps the last raw number of every declared offset in memory (`CpFlightOffsetStore`). An offset that no loaded
 file declares is ignored and reported once.

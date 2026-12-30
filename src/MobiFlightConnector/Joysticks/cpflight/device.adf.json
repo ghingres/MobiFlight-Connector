@@ -1,0 +1,18 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "One file for both ADF radio panels (ADF1 and ADF2); the marks are filled in from the Placeholders in cpflight.config.json. {On} and {Off} are the switch of the radio; CPFlight's list gives E03112211 and E03112210 for ADF1, which does not have the same form as the E002FB11 and E002FB10 of ADF2, so check it first. From CPFlight's documents, not yet checked on a panel. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
+  "Model": "ADF737",
+  "Label": "CPFlight 737 ADF radio panel {Name}",
+  "Joystick": {"InstanceName": "CPFlight ADF737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "{Adf}", "Button": 1, "Label": "ADF", "Kind": "Position", "GroupLabel": "{Name} MODE"},
+    {"Command": "{Ant}", "Button": 2, "Label": "ANT", "Kind": "Position", "GroupLabel": "{Name} MODE"},
+
+    {"Command": "{On}", "Button": 3, "Label": "{Name} ON", "Kind": "SwitchOn", "GroupLabel": "{Name} POWER"},
+    {"Command": "{Off}", "Label": "{Name} OFF", "Kind": "SwitchOff", "GroupLabel": "{Name} POWER"}
+  ],
+  "Values": [
+    {"Id": "FREQUENCY", "Label": "{Name} FREQUENCY", "Commands": ["E0{OuterOffset}2", "E0{Offset}2"], "Kind": "AdfFrequency", "AxisId": 48, "Writable": true, "Min": 190, "Max": 1750,
+     "Description": "The panel sends the frequency when it is set, in kHz. It takes two messages, and one event is raised. A config can write it back, so the panel shows what the simulator has. The limits are the usual ADF band, not from CPFlight's documents."}
+  ]
+}

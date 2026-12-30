@@ -36,13 +36,13 @@
       "Id": "ADF1",
       "Description": "ADF radio panel 1",
       "Device": "device.adf.json",
-      "Placeholders": { "Name": "ADF1", "Adf": "Z00040", "Ant": "Z00039" }
+      "Placeholders": { "Name": "ADF1", "Offset": "034C", "OuterOffset": "0356", "Adf": "Z00040", "Ant": "Z00039", "On": "E03112211", "Off": "E03112210" }
     },
     {
       "Id": "ADF2",
       "Description": "ADF radio panel 2",
       "Device": "device.adf.json",
-      "Placeholders": { "Name": "ADF2", "Adf": "Z00042", "Ant": "Z00041" }
+      "Placeholders": { "Name": "ADF2", "Offset": "02D4", "OuterOffset": "02D6", "Adf": "Z00042", "Ant": "Z00041", "On": "E002FB11", "Off": "E002FB10" }
     },
     {
       "Id": "ASP1",

@@ -28,6 +28,7 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly CpFlightOutputWriter outputs;
         private readonly Func<int, MobiFlightButton.InputEvent, Action> buttonEvent;
         private readonly Func<int, double, Action> axisEvent;
+        private readonly Func<DateTime> now;
 
         // Events are collected while the adapter's lock is held and raised after it is released.
         private readonly List<Action> events = [];
@@ -51,6 +52,10 @@ namespace MobiFlight.Joysticks.CpFlight
         // The buttons (by their index) of keys with a ReleaseCommand that are held down now.
         private readonly HashSet<int> heldButtons = [];
 
+        // The parts of a value that came so far, by their index, and until when the others are awaited. Only for a value that
+        // comes in several messages.
+        private readonly Dictionary<CpFlightValueInfo, (Dictionary<int, long> Parts, DateTime Until)> incompleteValues = [];
+
         private readonly HashSet<string> warned = [];
 
         /// <param name="name">The controller name, used to prefix every log line.</param>
@@ -58,19 +63,22 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <param name="outputs">Told about knob turns, because a turned knob changes what the window shows.</param>
         /// <param name="buttonEvent">Builds the event for a button index and a press or release.</param>
         /// <param name="axisEvent">Builds the event for an axis index and a value.</param>
+        /// <param name="now">The clock, replaced by a fake one in tests.</param>
         public CpFlightInputMapper(string name, CpFlightDeviceDescription device, CpFlightOutputWriter outputs,
-            Func<int, MobiFlightButton.InputEvent, Action> buttonEvent, Func<int, double, Action> axisEvent)
+            Func<int, MobiFlightButton.InputEvent, Action> buttonEvent, Func<int, double, Action> axisEvent, Func<DateTime> now)
         {
             ArgumentNullException.ThrowIfNull(device);
             ArgumentNullException.ThrowIfNull(outputs);
             ArgumentNullException.ThrowIfNull(buttonEvent);
             ArgumentNullException.ThrowIfNull(axisEvent);
+            ArgumentNullException.ThrowIfNull(now);
 
             this.name = name;
             this.device = device;
             this.outputs = outputs;
             this.buttonEvent = buttonEvent;
             this.axisEvent = axisEvent;
+            this.now = now;
         }
 
         /// <summary>Forgets which button and encoder belongs to which index. Called before the adapter enumerates its devices again.</summary>
@@ -208,25 +216,72 @@ namespace MobiFlight.Joysticks.CpFlight
             var value = device.FindValueAt(e.Offset, e.Size);
             if (value is null) return;
 
-            if (!CpFlightValueFormatter.TryDecode(value, e.Value, out double number))
+            if (value.Parts.Count == 1)
+            {
+                ApplyValue(value, [e.Value]);
+                return;
+            }
+
+            // An ADF frequency comes in two messages. It is raised once, when both are there.
+            var parts = incompleteValues.TryGetValue(value, out var incomplete) ? incomplete.Parts : [];
+            var partIndex = value.Parts.ToList().FindIndex(part => part.Offset == e.Offset && part.Size == e.Size);
+            parts[partIndex] = e.Value;
+
+            if (parts.Count < value.Parts.Count)
+            {
+                incompleteValues[value] = (parts, now() + device.Timing.ValueJoin);
+                return;
+            }
+
+            incompleteValues.Remove(value);
+            ApplyValue(value, Enumerable.Range(0, value.Parts.Count).Select(index => parts[index]).ToList());
+        }
+
+        /// <summary>
+        /// Finishes the values whose missing part did not come in time. The panel sends only what changed, so the missing part is
+        /// the one it already stood on. When that is not known, nothing is raised: a wrong frequency would be worse than none.
+        /// Called on every update.
+        /// </summary>
+        public void CompleteLateValues()
+        {
+            foreach (var (value, (parts, until)) in incompleteValues.ToList())
+            {
+                if (now() < until) continue;
+
+                incompleteValues.Remove(value);
+                if (!outputs.TryGetShown(value.Command, out double shown) || !CpFlightValueFormatter.TryToRawValues(value.Kind, shown, out var shownParts))
+                {
+                    Log.Instance.log($"{name}: ignoring a part of '{value.Label}', because the other part did not come and the value before it is not known. Set it on the panel once more.", LogSeverity.Warn);
+                    continue;
+                }
+
+                ApplyValue(value, shownParts.Select((shownPart, index) => parts.TryGetValue(index, out long received) ? received : shownPart).ToList());
+            }
+        }
+
+        // Raises a complete value and tells the writer that the panel shows it.
+        private void ApplyValue(CpFlightValueInfo value, IReadOnlyList<long> rawValues)
+        {
+            if (!CpFlightValueFormatter.TryDecode(value, rawValues, out double number))
             {
                 if (warned.Add("value " + value.Id))
-                    Log.Instance.log($"{name}: ignoring {e.Value} for '{value.Label}', because it is not a {value.Kind}.", LogSeverity.Warn);
+                    Log.Instance.log($"{name}: ignoring {string.Join(" and ", rawValues)} for '{value.Label}', because it is not a {value.Kind}.", LogSeverity.Warn);
                 return;
             }
 
             // The panel already shows it, so the config must not write its old value back over it.
-            if (value.Writable) outputs.NoteKnobTurn(value.Command, number);
+            outputs.NoteKnobTurn(value.Command, number);
 
             if (axisIndexByCommand.TryGetValue(value.Command, out int index)) events.Add(axisEvent(index, number));
         }
 
         /// <summary>
-        /// Releases every button that is held down. Called when the session starts again: the message that the button was let go
-        /// may have been lost with the connection.
+        /// Called when the session starts again. Releases every button that is held down, because the message that it was let go
+        /// may have been lost with the connection, and forgets the half values.
         /// </summary>
-        public void ReleaseHeldButtons()
+        public void Restart()
         {
+            incompleteValues.Clear();
             foreach (var index in heldButtons) events.Add(buttonEvent(index, MobiFlightButton.InputEvent.RELEASE));
             heldButtons.Clear();
         }

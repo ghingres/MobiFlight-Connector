@@ -16,6 +16,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         private const string ComValue = """{ "Id": "COM1", "Label": "COM1", "Commands": [ "E0034E2" ], "Kind": "ComFrequency", "AxisId": 48, "Writable": true, "Min": 118, "Max": 136.99 }""";
 
+        private const string AdfValue = """{ "Id": "ADF1", "Label": "ADF1", "Commands": [ "E003562", "E0034C2" ], "Kind": "AdfFrequency", "AxisId": 48, "Writable": true, "Min": 190, "Max": 1750 }""";
+
         private static JSchema LoadShippedSchema()
             => CpFlightDeviceDescriptionLoader.LoadSchema(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName));
 
@@ -148,14 +150,14 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var value = Parse(Nav1Value).Values.Single();
 
             // Act
-            var decoded = CpFlightValueFormatter.TryDecode(value, rawValue, out double number);
-            var encoded = CpFlightValueFormatter.TryEncode(value, expected.ToString(System.Globalization.CultureInfo.InvariantCulture), out string command, out _);
+            var decoded = CpFlightValueFormatter.TryDecode(value, [rawValue], out double number);
+            var encoded = CpFlightValueFormatter.TryEncode(value, expected.ToString(System.Globalization.CultureInfo.InvariantCulture), out var commands, out _);
 
             // Assert
             Assert.IsTrue(decoded);
             Assert.AreEqual(expected, number);
             Assert.IsTrue(encoded);
-            Assert.AreEqual($"E003502{rawValue}", command);
+            Assert.AreEqual($"E003502{rawValue}", commands.Single());
         }
 
         [TestMethod]
@@ -172,15 +174,61 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var value = Parse(ComValue).Values.Single();
 
             // Act
-            var decoded = CpFlightValueFormatter.TryDecode(value, int.Parse(sent), out double number);
-            var encoded = CpFlightValueFormatter.TryEncode(value, expected.ToString(System.Globalization.CultureInfo.InvariantCulture), out string command, out double shown);
+            var decoded = CpFlightValueFormatter.TryDecode(value, [int.Parse(sent)], out double number);
+            var encoded = CpFlightValueFormatter.TryEncode(value, expected.ToString(System.Globalization.CultureInfo.InvariantCulture), out var commands, out double shown);
 
             // Assert
             Assert.IsTrue(decoded);
             Assert.AreEqual(expected, number);
             Assert.IsTrue(encoded);
-            Assert.AreEqual("E0034E2" + sent, command);
+            Assert.AreEqual("E0034E2" + sent, commands.Single());
             Assert.AreEqual(expected, shown);
+        }
+
+        [TestMethod]
+        [DataRow("002", "1057", 421.2)]
+        [DataRow("004", "2198", 896.4)]
+        [DataRow("263", "0562", 1232.7)]
+        [DataRow("002", "1298", 512.2)]
+        [DataRow("262", "0037", 1025.6)]
+        [DataRow("261", "0297", 1129.5)]
+        public void ValueFormatter_ShouldJoinAndSplitTheTwoMessages_WhenItIsAnAdfFrequency(string outerDigits, string middleDigits, double expected)
+        {
+            // Arrange: the examples of CPFlight's ADF1 and ADF2 command lists.
+            var value = Parse(AdfValue).Values.Single();
+
+            // Act
+            var decoded = CpFlightValueFormatter.TryDecode(value, [int.Parse(outerDigits), int.Parse(middleDigits)], out double number);
+            var encoded = CpFlightValueFormatter.TryEncode(value, expected.ToString(System.Globalization.CultureInfo.InvariantCulture), out var commands, out double shown);
+
+            // Assert
+            Assert.IsTrue(decoded);
+            Assert.AreEqual(expected, number);
+            Assert.IsTrue(encoded);
+            CollectionAssert.AreEqual(new[] { "E003562" + outerDigits, "E0034C2" + middleDigits }, commands.ToArray());
+            Assert.AreEqual(expected, shown);
+        }
+
+        [TestMethod]
+        [DataRow(-1, 1057)]
+        [DataRow(10, 1057)]
+        [DataRow(0xA02, 1057)]
+        [DataRow(2, 0x42A)]
+        [DataRow(2, 0x1421)]
+        public void TryDecode_ShouldFail_WhenTheNumbersAreNoAdfFrequency(int outerDigits, int middleDigits)
+        {
+            // Act / Assert
+            Assert.IsFalse(CpFlightValueFormatter.TryDecode(Parse(AdfValue).Values.Single(), [outerDigits, middleDigits], out _));
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenAnAdfFrequencyHasOneCommand()
+        {
+            // Act
+            var failure = ParseExpectingFailure(AdfValue.Replace("\"E003562\", ", string.Empty));
+
+            // Assert
+            StringAssert.Contains(string.Join(" ", failure.Problems), "has 1 Commands, but a AdfFrequency has 2");
         }
 
         [TestMethod]
@@ -202,7 +250,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void TryDecode_ShouldFail_WhenTheNumberIsNoNavFrequency(int rawValue)
         {
             // Act / Assert
-            Assert.IsFalse(CpFlightValueFormatter.TryDecode(Parse(Nav1Value).Values.Single(), rawValue, out _));
+            Assert.IsFalse(CpFlightValueFormatter.TryDecode(Parse(Nav1Value).Values.Single(), [rawValue], out _));
         }
 
         [TestMethod]

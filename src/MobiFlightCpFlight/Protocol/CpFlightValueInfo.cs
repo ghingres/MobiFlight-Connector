@@ -19,7 +19,14 @@ namespace MobiFlightCpFlight.Protocol
         /// A COM frequency in MHz, sent like a NAV frequency. The panel leaves the third decimal out, which the 25 kHz
         /// channels give back: 0x2322, sent as 08994, is 123.225.
         /// </summary>
-        ComFrequency
+        ComFrequency,
+
+        /// <summary>
+        /// An ADF frequency in kHz, split over two messages. The first has the thousands in its high byte and the tenths in its
+        /// low byte, the second the three digits between them as binary coded decimal: 1232.7 is 0x0107 and 0x0232, sent as
+        /// 263 and 0562.
+        /// </summary>
+        AdfFrequency
     }
 
     /// <summary>One command of a value, taken apart: the offset and the size in bytes that are written in it.</summary>

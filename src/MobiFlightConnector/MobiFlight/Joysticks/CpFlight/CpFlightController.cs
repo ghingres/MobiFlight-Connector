@@ -69,13 +69,13 @@ namespace MobiFlight.Joysticks.CpFlight
             this.now = now;
 
             outputs = new CpFlightOutputWriter(name, connectionText, device, connection, now);
-            inputs = new CpFlightInputMapper(name, device, outputs, ButtonEvent, AxisEvent);
+            inputs = new CpFlightInputMapper(name, device, outputs, ButtonEvent, AxisEvent, now);
 
             // Both are raised while the panel is polled, so the gate is held.
             connection.Started += (sender, e) =>
             {
                 outputs.Restart();
-                inputs.ReleaseHeldButtons();
+                inputs.Restart();
             };
             connection.Ready += (sender, e) => FlushOutputs();
         }
@@ -105,6 +105,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 toRaise = inputs.TakeReleases();
 
                 PollPanel();
+                inputs.CompleteLateValues();
                 FlushOutputs();
                 ResendSwitchesWhenDue();
 
@@ -143,8 +144,8 @@ namespace MobiFlight.Joysticks.CpFlight
                 {
                     Axes.Add(new JoystickDevice { Name = input.Name, Label = input.Label, Type = DeviceType.AnalogInput, JoystickDeviceType = JoystickDeviceType.Axis });
 
-                    // The device file says which message belongs to the axis: the Command of the encoder with this AxisId.
-                    // or the value with it.
+                    // The device file says which message belongs to the axis: the Command of the encoder with this AxisId,
+                    // or of the value with it.
                     var command = device.FindEncoderByAxisId(input.Id)?.Command ?? device.FindValueByAxisId(input.Id)?.Command;
                     if (command is null)
                     {
@@ -339,7 +340,7 @@ namespace MobiFlight.Joysticks.CpFlight
         // the user set on the panel stays until the config wants another one. Call with the gate held.
         private void WriteValue(CpFlightValueInfo target, string value)
         {
-            if (!CpFlightValueFormatter.TryEncode(target, value, out string command, out double number))
+            if (!CpFlightValueFormatter.TryEncode(target, value, out var commands, out double number))
             {
                 if (warned.Add("value " + target.Id))
                     Log.Instance.log($"{Name} ignores the value '{value}' for '{target.Id}', because it is not a number from {target.Min} to {target.Max}.", LogSeverity.Warn);
@@ -348,7 +349,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
             if (Lights.Find(light => light.Name == target.Id) is JoystickOutputDisplay lcd) lcd.Text = value;
 
-            outputs.SetDisplay(target.Command, command, number, value);
+            outputs.SetValue(target.Command, commands, number, value);
             RequiresOutputUpdate = outputs.RequiresUpdate;
         }
 

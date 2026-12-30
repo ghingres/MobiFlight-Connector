@@ -90,7 +90,7 @@ in when the file is loaded, before it is checked. A mark without a value and a v
 errors. Every module becomes a MobiFlight controller of its own, so its `InstanceName` needs a mark too
 (`CPFlight EFIS737 {Name}`), and two modules can use the same button numbers.
 
-EFI1 and EFI2 (`device.efis.json`), NAV1 and NAV2 (`device.nav.json`), and COM1 and COM2 (`device.com.json`) are the only modules with a device file so far. For the other modules there are examples to start
+EFI1 and EFI2 (`device.efis.json`), NAV1 and NAV2 (`device.nav.json`), COM1 and COM2 (`device.com.json`), and ADF1 and ADF2 (`device.adf.json`) are the only modules with a device file so far. For the other modules there are examples to start
 from: [example-files.md](example-files.md).
 
 ## Rules

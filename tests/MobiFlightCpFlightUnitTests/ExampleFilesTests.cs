@@ -112,7 +112,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var lost = examples.Value.Modules.SelectMany(module => module.Device.Keys)
                 .SelectMany(key => new[] { key.Command, key.ReleaseCommand }).Where(command => command is not null)
                 .Where(command => CpFlightMcp737Protocol.Parse(command) is var message
-                    && (message.Raw != command || message.Kind is not (CpFlightMessageKind.Unknown or CpFlightMessageKind.Key)));
+                    && (message.Raw != command || message.Kind is not (CpFlightMessageKind.Unknown or CpFlightMessageKind.Key or CpFlightMessageKind.OffsetValue)));
 
             // Assert
             Assert.IsEmpty(lost);

@@ -10,7 +10,7 @@ using System.Linq;
 
 namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 {
-    /// <summary>Tests the NAV and COM radio panels chained to a panel, with the shipped device files.</summary>
+    /// <summary>Tests the NAV, COM and ADF radio panels chained to a panel, with the shipped device files.</summary>
     [TestClass]
     public class CpFlightRadioTests
     {
@@ -176,6 +176,132 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             Assert.IsEmpty(events);
+        }
+
+        #endregion
+
+        #region ADF frequency in two messages
+
+        [TestMethod]
+        [DataRow("E003562263", "E0034C20562")]
+        [DataRow("E0034C20562", "E003562263")]
+        public void Update_ShouldRaiseOneEvent_WhenBothAdfMessagesArrive(string first, string second)
+        {
+            // Arrange
+            Start("ADF1ADF2");
+
+            // Act
+            Step(100, first);
+            var afterFirst = events.Count;
+            Step(100, second);
+            Step(2000);
+
+            // Assert
+            Assert.AreEqual(0, afterFirst);
+            CollectionAssert.AreEqual(new[] { "ADF1 FREQUENCY 1232.7" }, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldUseThePartFromBefore_WhenOnlyOneAdfMessageArrives()
+        {
+            // Arrange
+            Start("ADF1");
+            Step(100, "E003562263", "E0034C20562");
+            events.Clear();
+
+            // Act
+            Step(100, "E0034C21057");
+            Step(400);
+            var beforeTheWaitIsOver = events.Count;
+            Step(200);
+
+            // Assert
+            Assert.AreEqual(0, beforeTheWaitIsOver);
+            CollectionAssert.AreEqual(new[] { "ADF1 FREQUENCY 1421.7" }, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldUseThePartTheConfigWrote_WhenOnlyOneAdfMessageArrives()
+        {
+            // Arrange
+            Start("ADF1");
+            Radio("ADF1").SetLcdDisplay(Frequency, "350.5");
+            for (var update = 0; update < 6; update++) Step(300);
+
+            // Act
+            Step(100, "E0034C20" + 0x360);
+            Step(600);
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "ADF1 FREQUENCY 360.5" }, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldRaiseNothing_WhenOneAdfMessageArrivesAndTheOtherPartIsUnknown()
+        {
+            // Arrange
+            Start("ADF1");
+
+            // Act
+            Step(100, "E0034C21057");
+            Step(2000);
+
+            // Assert
+            Assert.IsEmpty(events);
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldSendTheAdfCommandsApartAndTwice_WhenAConfigWritesTheFrequency()
+        {
+            // Arrange
+            Start("ADF2");
+            var writtenPerUpdate = new List<int>();
+
+            // Act
+            Radio("ADF2").SetLcdDisplay(Frequency, "1129.5");
+            for (var update = 0; update < 8; update++)
+            {
+                var before = port.Written.Count;
+                Step(300);
+                writtenPerUpdate.Add(port.Written.Count - before);
+            }
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "E002D62261", "E002D62261", "E002D420297", "E002D420297" }, port.Written);
+            Assert.IsLessThanOrEqualTo(1, writtenPerUpdate.Max());
+        }
+
+        [TestMethod]
+        public void Update_ShouldDropTheWaitingAdfCommands_WhenTheUserSetsAnotherFrequency()
+        {
+            // Arrange
+            Start("ADF1");
+            Radio("ADF1").SetLcdDisplay(Frequency, "350.5");
+            Step(20);
+            Step(20);
+            port.Written.Clear();
+
+            // Act
+            Step(20, "E003562263", "E0034C20562");
+            for (var update = 0; update < 8; update++) Step(300);
+
+            // Assert
+            Assert.IsEmpty(port.Written);
+        }
+
+        [TestMethod]
+        public void Update_ShouldSwitchTheRadioOnAndOff_WhenTheMessageLooksLikeAValue()
+        {
+            // Arrange
+            Start("ADF1ADF2");
+
+            // Act
+            Step(100, "E002FB11");
+            Step(100, "E03112211");
+            Step(100, "E002FB10");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "ADF2 POWER 0", "ADF1 POWER 0", "ADF2 POWER 1" }, events);
         }
 
         #endregion

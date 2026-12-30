@@ -105,7 +105,8 @@
         "CommandSettleMs": { "description": "The time between two commands of the output test. The MCP737 drops commands that come closer together than 300 ms, so that is the minimum. Default: 300.", "type": "integer", "minimum": 300, "maximum": 10000 },
         "SwitchResendMs": { "description": "How long after the simulator loaded an aircraft the switch positions are sent to it again. Raise it when the aircraft ignores them because it is still loading. Default: 5000.", "type": "integer", "minimum": 0, "maximum": 120000 },
         "WriteStallMs": { "description": "How long the serial port may take to accept one command. After that the connection counts as lost and is made again. Default: 2000.", "type": "integer", "minimum": 500, "maximum": 30000 },
-        "CloseWaitMs": { "description": "How long closing the serial port may keep the program waiting for the last commands, such as the one that ends the session. Default: 1000.", "type": "integer", "minimum": 100, "maximum": 5000 }
+        "CloseWaitMs": { "description": "How long closing the serial port may keep the program waiting for the last commands, such as the one that ends the session. Default: 1000.", "type": "integer", "minimum": 100, "maximum": 5000 },
+        "ValueJoinMs": { "description": "How long a value that comes in several messages (an AdfFrequency) waits for the missing one, before the part the panel stood on before is used. Default: 500.", "type": "integer", "minimum": 50, "maximum": 5000 }
       }
     },
     "Keys": {
@@ -224,12 +225,12 @@
           "Id": { "description": "Unique name of the value inside the file. For a Writable value it is also the LcdDisplay address in the MobiFlight joystick definition, so do not change it on a panel in use.", "type": "string", "minLength": 1 },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
           "Commands": {
-            "description": "The start of each message that carries the value, before the number: E0, the offset as four hex digits and the size in bytes, for example E003502. It is given by the panel. A NavFrequency and a ComFrequency have one (checked by the loader).",
+            "description": "The start of each message that carries the value, before the number: E0, the offset as four hex digits and the size in bytes, for example E003502. It is given by the panel. A NavFrequency and a ComFrequency have one, an AdfFrequency has two: first the one with the thousands and the tenths, then the one with the digits between them (checked by the loader).",
             "type": "array",
             "minItems": 1,
             "items": { "type": "string", "pattern": "^E0[0-9A-F]{4}[124]$" }
           },
-          "Kind": { "description": "What the value is, which decides how the number is read. NavFrequency: MHz, sent as binary coded decimal without the leading 1 (114.20 is 0x1420, sent as 5152). ComFrequency: the same, and the third decimal that the panel leaves out is put back (0x2322, sent as 08994, is 123.225).", "enum": [ "NavFrequency", "ComFrequency" ] },
+          "Kind": { "description": "What the value is, which decides how the number is read. NavFrequency: MHz, sent as binary coded decimal without the leading 1 (114.20 is 0x1420, sent as 5152). ComFrequency: the same, and the third decimal that the panel leaves out is put back (0x2322, sent as 08994, is 123.225). AdfFrequency: kHz in two messages (1232.7 is 0x0107 and 0x0232, sent as 263 and 0562).", "enum": [ "NavFrequency", "ComFrequency", "AdfFrequency" ] },
           "AxisId": { "description": "The axis id in MobiFlight, which accepts 48 to 55 only. Unique among the encoders and values. Saved configs refer to an axis by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 48, "maximum": 55 },
           "Writable": { "description": "The panel also accepts the value, so a config can write it like a display. Needs Min and Max. Default: false.", "type": "boolean" },
           "Min": { "description": "The lowest value sent to the panel, for example 108. A lower one is ignored, not sent as the limit.", "type": "number" },

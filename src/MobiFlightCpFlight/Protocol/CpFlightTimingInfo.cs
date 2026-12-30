@@ -26,6 +26,9 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The default of <see cref="CloseWait"/> in milliseconds.</summary>
         public const int DefaultCloseWaitMs = 1000;
 
+        /// <summary>The default of <see cref="ValueJoin"/> in milliseconds.</summary>
+        public const int DefaultValueJoinMs = 500;
+
         /// <summary>How long a window is left alone after its knob was turned, so the config can catch up with the turn.</summary>
         public TimeSpan KnobHold { get; }
 
@@ -47,8 +50,15 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>How long closing the serial port may keep the program waiting for the last commands.</summary>
         public TimeSpan CloseWait { get; }
 
+        /// <summary>
+        /// How long a value that comes in several messages (an ADF frequency) waits for the missing ones, before the part the
+        /// panel stood on before is used.
+        /// </summary>
+        public TimeSpan ValueJoin { get; }
+
         public CpFlightTimingInfo(int knobHoldMs = DefaultKnobHoldMs, int ledVerifyMs = DefaultLedVerifyMs, int commandSettleMs = DefaultCommandSettleMs,
-            int switchResendMs = DefaultSwitchResendMs, int writeStallMs = DefaultWriteStallMs, int closeWaitMs = DefaultCloseWaitMs)
+            int switchResendMs = DefaultSwitchResendMs, int writeStallMs = DefaultWriteStallMs, int closeWaitMs = DefaultCloseWaitMs,
+            int valueJoinMs = DefaultValueJoinMs)
         {
             KnobHold = TimeSpan.FromMilliseconds(knobHoldMs);
             LedVerify = TimeSpan.FromMilliseconds(ledVerifyMs);
@@ -56,6 +66,7 @@ namespace MobiFlightCpFlight.Protocol
             SwitchResend = TimeSpan.FromMilliseconds(switchResendMs);
             WriteStall = TimeSpan.FromMilliseconds(writeStallMs);
             CloseWait = TimeSpan.FromMilliseconds(closeWaitMs);
+            ValueJoin = TimeSpan.FromMilliseconds(valueJoinMs);
         }
     }
 }

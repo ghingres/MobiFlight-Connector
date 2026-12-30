@@ -72,6 +72,7 @@ namespace MobiFlightCpFlight.Protocol
             public int SwitchResendMs { get; set; } = CpFlightTimingInfo.DefaultSwitchResendMs;
             public int WriteStallMs { get; set; } = CpFlightTimingInfo.DefaultWriteStallMs;
             public int CloseWaitMs { get; set; } = CpFlightTimingInfo.DefaultCloseWaitMs;
+            public int ValueJoinMs { get; set; } = CpFlightTimingInfo.DefaultValueJoinMs;
         }
 
         private sealed class EncoderEntry
@@ -228,7 +229,7 @@ namespace MobiFlightCpFlight.Protocol
                 ParseUsbId(file.Joystick.VendorId), ParseUsbId(file.Joystick.ProductId), file.Joystick.Mode);
 
             var timing = new CpFlightTimingInfo(file.Timing.KnobHoldMs, file.Timing.LedVerifyMs, file.Timing.CommandSettleMs,
-                file.Timing.SwitchResendMs, file.Timing.WriteStallMs, file.Timing.CloseWaitMs);
+                file.Timing.SwitchResendMs, file.Timing.WriteStallMs, file.Timing.CloseWaitMs, file.Timing.ValueJoinMs);
 
             List<string> problems = [];
             var values = file.Values.Select(entry => new CpFlightValueInfo(entry.Id, entry.Label, entry.Kind, entry.AxisId, entry.Commands,

@@ -360,8 +360,9 @@ namespace MobiFlightCpFlight.Session
 
         private void Handle(CpFlightMessage message)
         {
-            // The protocol only knows K messages as keys. The device file can list any other text as a key as well.
-            if (message.Kind == CpFlightMessageKind.Unknown
+            // The protocol only knows K messages as keys. The device file can list any other text as a key as well, also one that
+            // looks like a value: E002FB11 is the switch of the ADF2 radio.
+            if (message.Kind is CpFlightMessageKind.Unknown or CpFlightMessageKind.OffsetValue
                 && (this.device?.FindKey(message.Raw) is not null || findModuleKey?.Invoke(message.Raw) is not null))
             {
                 message.Kind = CpFlightMessageKind.Key;
