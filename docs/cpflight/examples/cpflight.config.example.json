@@ -1,0 +1,32 @@
+{
+  "$comment": [
+    "EXAMPLE of the stage 2 module table. The program does not read it, and today's schema refuses Placeholders.",
+    "Only the parts that matter for the EFIS are shown; the real file keeps all its families and modules.",
+    "Every connected module is its own MobiFlight controller, so its buttons and axes are numbered on their own and cannot clash with the MCP or another module."
+  ],
+  "DefaultModel": "MCP737EL",
+  "Families": [
+    {
+      "Id": "MCP",
+      "Label": "Mode control panel (MCP)",
+      "Protocol": "mcp-ascii",
+      "Models": [
+        { "Model": "MCP737EL", "Device": "device.mcp737el.json", "BaudRate": 38400 }
+      ]
+    }
+  ],
+  "Modules": [
+    {
+      "Id": "EFI1",
+      "Description": "EFIS control panel 1 (captain)",
+      "Device": "device.efis.json",
+      "Placeholders": { "Side": "0", "Name": "CAPT", "MinsKnob": "V10", "BaroKnob": "V11" }
+    },
+    {
+      "Id": "EFI2",
+      "Description": "EFIS control panel 2 (first officer)",
+      "Device": "device.efis.json",
+      "Placeholders": { "Side": "1", "Name": "F/O", "MinsKnob": "V12", "BaroKnob": "V13" }
+    }
+  ]
+}
