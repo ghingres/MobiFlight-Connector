@@ -466,6 +466,55 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
         #endregion
 
+        #region CDU and instrument panel
+
+        [TestMethod]
+        public void Update_ShouldPressAndReleaseTheKeyOfItsSide_WhenACduSendsIt()
+        {
+            // Arrange
+            Start("CDU1CDU2");
+            events.Clear();
+
+            // Act: the space is part of the command.
+            Step(100, "pA 1");
+            Step(100, "rA 1");
+            Step(100, "pLK12");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "A 0", "A 1", "L1 0" }, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldGiveSelectorsAndBothKindsOfKnobs_WhenTheInstrumentPanelSendsThem()
+        {
+            // Arrange
+            Start("MIP1");
+
+            // Act
+            Step(100, "MIPCOM5_0");
+            Step(100, "V141002");
+            Step(100, "MIPAN10512");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "AUTO BRAKE RTO 0", "N1 INC 0", "N1 2", "N1 INC 1", "NOSE WHEEL 512" }, events);
+        }
+
+        [TestMethod]
+        public void SetOutputDeviceState_ShouldMakeTheLedBlink_WhenAConfigSendsState2()
+        {
+            // Arrange
+            Start("MIP1");
+
+            // Act
+            Radio("MIP1").SetOutputDeviceState("A/P RED F/O LED", 2);
+            Step(20);
+
+            // Assert
+            Assert.Contains("E0MIPLED13LON", port.Written);
+        }
+
+        #endregion
+
         #region Transponder
 
         [TestMethod]

@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Only the keys and the LEDs; the documents have no commands for the screen. CPFlight's list has 'J 1' as the release of J, which is taken to be a typing error for 'rJ 1'. How to use it: docs/example-files.md.",
+  "$comment": "The control display units (CDU1 and CDU2). Written from CPFlight's documents and not checked on a panel. Only the keys and the LEDs; the documents have no commands for the screen. CPFlight's list has 'J 1' as the release of J, which is taken to be a typing error for 'rJ 1'. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "CDU737",
   "Label": "CPFlight 737 control display unit {Name}",
   "Joystick": {"InstanceName": "CPFlight CDU737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},

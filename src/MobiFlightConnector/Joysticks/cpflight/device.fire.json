@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Everything in CPFlight's list is described. How to use it: docs/example-files.md.",
+  "$comment": "The fire panel (FIRE). Written from CPFlight's documents and not checked on a panel. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "FIRE737",
   "Label": "CPFlight 737 fire panel",
   "Joystick": {"InstanceName": "CPFlight FIRE737", "VendorId": "0x0403", "ProductId": "0x6001"},

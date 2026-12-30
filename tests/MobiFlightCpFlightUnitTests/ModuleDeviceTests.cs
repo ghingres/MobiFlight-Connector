@@ -315,6 +315,11 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("WXR2", "wxr737")]
         [DataRow("ASP1", "asp737")]
         [DataRow("ASP1-2", "aspnav737")]
+        [DataRow("RADAR", "radar737")]
+        [DataRow("CDU1", "cdu737")]
+        [DataRow("MIP1", "mip737")]
+        [DataRow("FIRE", "fire737")]
+        [DataRow("CARGO", "cargo737")]
         public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheModuleFileIsUnchanged(string moduleId, string pageName)
         {
             // Arrange

@@ -68,15 +68,20 @@
     },
     {
       "Id": "CARGO",
-      "Description": "Module CARGO (small centre tile in the COM row of TestCPflightHardware)"
+      "Description": "Module CARGO (small centre tile in the COM row of TestCPflightHardware)",
+      "Device": "device.cargo.json"
     },
     {
       "Id": "CDU1",
-      "Description": "Control display unit 1 (captain)"
+      "Description": "Control display unit 1 (captain)",
+      "Device": "device.cdu.json",
+      "Placeholders": { "Name": "CAPT", "Unit": "1" }
     },
     {
       "Id": "CDU2",
-      "Description": "Control display unit 2 (first officer)"
+      "Description": "Control display unit 2 (first officer)",
+      "Device": "device.cdu.json",
+      "Placeholders": { "Name": "F/O", "Unit": "2" }
     },
     {
       "Id": "COM1",
@@ -106,11 +111,13 @@
     },
     {
       "Id": "FIRE",
-      "Description": "Module FIRE (the \"1 APU 2\" tile in TestCPflightHardware)"
+      "Description": "Module FIRE (the \"1 APU 2\" tile in TestCPflightHardware)",
+      "Device": "device.fire.json"
     },
     {
       "Id": "MIP1",
-      "Description": "Main instrument panel 1 (shows as five tiles in TestCPflightHardware)"
+      "Description": "Main instrument panel 1 (shows as five tiles in TestCPflightHardware)",
+      "Device": "device.mip.json"
     },
     {
       "Id": "M_NAV1",
@@ -142,7 +149,8 @@
     },
     {
       "Id": "RADAR",
-      "Description": "Module RADAR (centre tile below CARGO in TestCPflightHardware)"
+      "Description": "Module RADAR (centre tile below CARGO in TestCPflightHardware)",
+      "Device": "device.radar.json"
     },
     {
       "Id": "TRIM",

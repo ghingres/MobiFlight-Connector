@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. CPFlight's list gives the first officer's A/P, A/T and FMC buttons the same commands as the captain's (MIPKEY08 to MIPKEY10), so they are here once; the real ones may be MIPKEY01 to MIPKEY03. It names LED 40 FMC FO like LED 16; it is taken to be the captain's. Not possible yet: the brightness knobs and the nose wheel (MIPAN0 to MIPAN3). How to use it: docs/example-files.md.",
+  "$comment": "The main instrument panel (MIP1). Written from CPFlight's documents and not checked on a panel. CPFlight's list gives the first officer's A/P, A/T and FMC buttons the same commands as the captain's (MIPKEY08 to MIPKEY10), so they are here once; the real ones may be MIPKEY01 to MIPKEY03. It names LED 40 FMC FO like LED 16; it is taken to be the captain's. The brightness knobs and the nose wheel (MIPAN0 to MIPAN3) are taken to send 0 to 1023 like the knobs of the radar; the list only shows that they send four digits. State 2 of a LED blinks. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "MIP737",
   "Label": "CPFlight 737 main instrument panel",
   "Joystick": {"InstanceName": "CPFlight MIP737", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -147,6 +147,10 @@
   "Encoders": [
     {"Command": "V14", "Label": "N1", "Kind": "Relative", "AxisId": 48, "DecreaseButton": 78, "IncreaseButton": 79},
     {"Command": "V15", "Label": "SPEED", "Kind": "Relative", "AxisId": 49, "DecreaseButton": 80, "IncreaseButton": 81},
-    {"Command": "V16", "Label": "ISFD BARO", "Kind": "Relative", "AxisId": 50, "DecreaseButton": 82, "IncreaseButton": 83}
+    {"Command": "V16", "Label": "ISFD BARO", "Kind": "Relative", "AxisId": 50, "DecreaseButton": 82, "IncreaseButton": 83},
+    {"Command": "MIPAN2", "Label": "DU BRT CAPT", "Kind": "Position", "AxisId": 51},
+    {"Command": "MIPAN0", "Label": "DU BRT F/O", "Kind": "Position", "AxisId": 52},
+    {"Command": "MIPAN3", "Label": "BACKLIGHT CAPT", "Kind": "Position", "AxisId": 53},
+    {"Command": "MIPAN1", "Label": "NOSE WHEEL", "Kind": "Position", "AxisId": 54}
   ]
 }

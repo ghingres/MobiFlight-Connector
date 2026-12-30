@@ -15,11 +15,6 @@ accepts them.
 |---|---|---|---|
 | `device.multi` | M_VHF1, M_VHF2 | keys, LED, tuning step, VHF 1 and VHF 2 frequencies | HF SENS knob, VHF 3 and HF frequencies |
 | `device.mmnav` | M_NAV1, M_NAV2 | keys | the two frequency windows |
-| `device.radar` | RADAR | everything in the list | |
-| `device.cdu` | CDU1, CDU2 | keys, LEDs | the screen (not in the documents) |
-| `device.mip` | MIP1 | buttons, selectors, N1, speed and ISFD knobs, LEDs (state 2 blinks) | brightness knobs, nose wheel |
-| `device.fire` | FIRE | everything in the list | |
-| `device.cargo` | CARGO | everything in the list | |
 
 There is no example for TRIM, which only shows two values in a form the program cannot write yet, nor for BRT2 and BRTINT1,
 for which we have no command list.
@@ -29,8 +24,8 @@ The `$comment` at the top of each example says what is missing and where CPFligh
 ## Trying an example
 
 1. Close MobiFlight and make a copy of `cpflight.config.json`.
-2. Copy the example to the same name without `.example`: `device.cdu.json.example` becomes `device.cdu.json`.
-3. In `cpflight.config.json`, find the module (`CDU1`) and add the `Device` and `Placeholders` lines from
+2. Copy the example to the same name without `.example`: `device.multi.json.example` becomes `device.multi.json`.
+3. In `cpflight.config.json`, find the module (`M_VHF1`) and add the `Device` and `Placeholders` lines from
    `cpflight.config.json.example`. Add only the modules whose file you copied: a link to a file that is not there is
    reported as a problem.
 4. Start MobiFlight. The module appears as a controller of its own a few seconds after the panel. If it does not, look in the

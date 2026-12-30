@@ -105,8 +105,25 @@ list the module, a message of one file connects all its controllers.
 
 ### Modules with a device file
 
-EFI1 and EFI2 (`device.efis.json`), NAV1 and NAV2 (`device.nav.json`), COM1 and COM2 (`device.com.json`), ADF1 and ADF2 (`device.adf.json`), XPND (`device.atc.json`), WXR2 (`device.wxr.json`), and ASP1 and ASP2 (`device.asp.json` and `device.aspnav.json`) are the only modules with a device file so far. For the other modules there are examples to start
-from: [example-files.md](example-files.md).
+These files are written from CPFlight's documents. **None of them has been tested on a real panel in MobiFlight yet.** The page
+of a module is generated from its file.
+
+| Modules | Panel | Device file | Page |
+|---|---|---|---|
+| EFI1, EFI2 | EFIS | `device.efis.json` | [efis737.md](efis737.md) |
+| NAV1, NAV2 | NAV radio | `device.nav.json` | [nav737.md](nav737.md) |
+| COM1, COM2 | COM radio | `device.com.json` | [com737.md](com737.md) |
+| ADF1, ADF2 | ADF radio | `device.adf.json` | [adf737.md](adf737.md) |
+| XPND | transponder | `device.atc.json` | [atc737.md](atc737.md) |
+| WXR2 | weather radar | `device.wxr.json` | [wxr737.md](wxr737.md) |
+| RADAR | weather radar, older version | `device.radar.json` | [radar737.md](radar737.md) |
+| ASP1, ASP2 | audio panel, two controllers | `device.asp.json`, `device.aspnav.json` | [asp737.md](asp737.md), [aspnav737.md](aspnav737.md) |
+| CDU1, CDU2 | control display unit: keys and LEDs, not the screen | `device.cdu.json` | [cdu737.md](cdu737.md) |
+| MIP1 | main instrument panel | `device.mip.json` | [mip737.md](mip737.md) |
+| FIRE | fire panel | `device.fire.json` | [fire737.md](fire737.md) |
+| CARGO | cargo fire panel | `device.cargo.json` | [cargo737.md](cargo737.md) |
+
+For other modules there are examples to start from: [example-files.md](example-files.md).
 
 ## Rules
 
