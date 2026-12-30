@@ -8,8 +8,8 @@ namespace MobiFlight.Joysticks.CpFlight
 {
     /// <summary>
     /// Turns what the panel reports (keys, switch positions, knob values) into the button and axis events MobiFlight
-    /// expects. Buttons are momentary (press, then release on the next update) or switches (press = ON,
-    /// release = OFF); the knobs are analog inputs that carry the display value. The events are collected here and
+    /// expects. Buttons are momentary (press, then release on the next update), switches (press = ON, release = OFF) or
+    /// positions of a selector (press when the selector enters it, release when it leaves it); the knobs are analog inputs that carry the display value. The events are collected here and
     /// raised by the adapter outside its lock, which is why they are handed out as plain actions.
     /// <para>
     /// The mapper does not know the joystick lists of the adapter. The adapter tells it, while it enumerates its
@@ -30,7 +30,12 @@ namespace MobiFlight.Joysticks.CpFlight
 
         // Events are collected while the adapter's lock is held and raised after it is released.
         private readonly List<Action> events = [];
-        private List<Action> releases = [];
+
+        // The releases of the presses in the event list, and the ones whose press was already handed out. They are kept apart
+        // because a module gets its messages while the panel is polled, before its own update: a release that was due at once
+        // would overtake its press, and the button would stay pressed.
+        private readonly List<Action> releases = [];
+        private List<Action> dueReleases = [];
 
         // Which button of the adapter belongs to a button number of the device file, and which axis to an encoder command.
         private readonly Dictionary<int, int> buttonIndexByNumber = new();
@@ -38,6 +43,9 @@ namespace MobiFlight.Joysticks.CpFlight
 
         // The last known position of each switch, by its button number.
         private readonly Dictionary<int, bool> switchState = new();
+
+        // The button of the position each selector stands on, by its group label. A selector is missing until it reported one.
+        private readonly Dictionary<string, int> selectorPosition = new();
 
         private readonly HashSet<string> warned = [];
 
@@ -83,13 +91,13 @@ namespace MobiFlight.Joysticks.CpFlight
         }
 
         /// <summary>
-        /// Hands out the releases that were queued by the previous update, so a momentary press is released one update
-        /// later. Call it before polling the panel.
+        /// Hands out the releases of the presses that the previous update handed out, so a momentary press is released one
+        /// update later. Call it before <see cref="TakeEventsInto"/>.
         /// </summary>
         public List<Action> TakeReleases()
         {
-            var due = releases;
-            releases = [];
+            var due = dueReleases;
+            dueReleases = [];
             return due;
         }
 
@@ -100,10 +108,13 @@ namespace MobiFlight.Joysticks.CpFlight
 
             target.AddRange(events);
             events.Clear();
+
+            dueReleases.AddRange(releases);
+            releases.Clear();
         }
 
         /// <summary>
-        /// Queues a press for every switch that is currently ON, as the base class does for DirectInput devices. Knob values are
+        /// Queues a press for every switch that is currently ON and for the position every selector stands on, as the base class does for DirectInput devices. Knob values are
         /// not queued: a knob here is an absolute display value that the sim owns, and replaying the value the panel
         /// happened to hold would drive the sim to it when MobiFlight starts.
         /// </summary>
@@ -116,14 +127,33 @@ namespace MobiFlight.Joysticks.CpFlight
                     events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
                 }
             }
+
+            QueueSelectorPositions();
+        }
+
+        // Queues a press for the position every known selector stands on. The other positions were released when the selector
+        // left them, so they are not repeated. Returns the number of selectors queued.
+        private int QueueSelectorPositions()
+        {
+            var queued = 0;
+            foreach (var buttonNumber in selectorPosition.Values)
+            {
+                if (!buttonIndexByNumber.TryGetValue(buttonNumber, out int index)) continue;
+
+                events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
+                queued++;
+            }
+
+            return queued;
         }
 
         /// <summary>
-        /// Queues the current position of every known switch: a press for ON, a release for OFF. Used once the simulator has
+        /// Queues the current position of every known switch (a press for ON, a release for OFF) and selector (a press for the
+        /// position it stands on). Used once the simulator has
         /// loaded an aircraft, whose switches may stand differently from the panel's. Knob values are not queued, for the
         /// reason given at <see cref="QueueSwitchPresses"/>.
         /// </summary>
-        /// <returns>The number of switches queued.</returns>
+        /// <returns>The number of switches and selectors queued.</returns>
         public int QueueSwitchPositions()
         {
             var queued = 0;
@@ -135,10 +165,10 @@ namespace MobiFlight.Joysticks.CpFlight
                 queued++;
             }
 
-            return queued;
+            return queued + QueueSelectorPositions();
         }
 
-        /// <summary>A key was reported: a momentary button is pressed now and released on the next update, a switch position is applied.</summary>
+        /// <summary>A key was reported: a momentary button is pressed now and released on the next update, a switch or selector position is applied.</summary>
         public void OnKeyReceived(object sender, CpFlightKeyEventArgs e)
         {
             var group = device.FindSwitchGroup(e.Command);
@@ -148,7 +178,14 @@ namespace MobiFlight.Joysticks.CpFlight
                 return;
             }
 
-            if (device.FindKey(e.Command)?.Button is int buttonNumber && buttonIndexByNumber.TryGetValue(buttonNumber, out int index))
+            var key = device.FindKey(e.Command);
+            if (key?.Kind == CpFlightKeyKind.Position)
+            {
+                ApplySelector(key);
+                return;
+            }
+
+            if (key?.Button is int buttonNumber && buttonIndexByNumber.TryGetValue(buttonNumber, out int index))
             {
                 events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
                 releases.Add(buttonEvent(index, MobiFlightButton.InputEvent.RELEASE));
@@ -188,6 +225,26 @@ namespace MobiFlight.Joysticks.CpFlight
             if (!hasAxis) return;
 
             events.Add(axisEvent(index, e.Value));
+        }
+
+        // The position the selector leaves is released before the new one is pressed. The panel repeats the position after a
+        // new start; that is not a change.
+        private void ApplySelector(CpFlightKeyInfo position)
+        {
+            var known = selectorPosition.TryGetValue(position.GroupLabel, out int previousButton);
+            if (known && previousButton == position.Button) return;
+
+            selectorPosition[position.GroupLabel] = position.Button.Value;
+
+            if (known && buttonIndexByNumber.TryGetValue(previousButton, out int previousIndex))
+            {
+                events.Add(buttonEvent(previousIndex, MobiFlightButton.InputEvent.RELEASE));
+            }
+
+            if (buttonIndexByNumber.TryGetValue(position.Button.Value, out int index))
+            {
+                events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
+            }
         }
 
         // The first position seen only raises a press when it is ON; after that, every change raises an event.

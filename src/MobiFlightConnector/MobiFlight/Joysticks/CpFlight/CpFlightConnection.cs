@@ -49,6 +49,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>Raised when the panel finished its start-up and accepts commands.</summary>
         public event EventHandler Ready;
 
+        /// <summary>The panel listed its chained modules (see <see cref="ReportedModules"/>). Raised before the first switch position arrives.</summary>
+        public event EventHandler ModulesReported;
+
         /// <summary>A key (button or switch position) was reported by the panel.</summary>
         public event EventHandler<CpFlightKeyEventArgs> KeyReceived;
 
@@ -66,8 +69,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <param name="device">The device description of the model the user picked.</param>
         /// <param name="transport">The serial port or TCP/IP connection to the panel.</param>
         /// <param name="now">The clock, replaced by a fake one in tests.</param>
+        /// <param name="findModuleKey">Finds a key of a chained module by its command; see <see cref="CpFlightSession"/>. Null when no modules are driven.</param>
         public CpFlightConnection(string name, CpFlightEndpoint endpoint, CpFlightDeviceDescription device,
-            ICpFlightTransport transport, Func<DateTime> now)
+            ICpFlightTransport transport, Func<DateTime> now, Func<string, CpFlightKeyInfo> findModuleKey = null)
         {
             ArgumentNullException.ThrowIfNull(endpoint);
             ArgumentNullException.ThrowIfNull(device);
@@ -78,7 +82,8 @@ namespace MobiFlight.Joysticks.CpFlight
             this.transport = transport;
             this.now = now;
 
-            session = new CpFlightSession(transport, now, device: device);
+            session = new CpFlightSession(transport, now, device: device, findModuleKey: findModuleKey);
+            session.ModulesReported += (sender, e) => ModulesReported?.Invoke(this, e);
             session.Ready += OnSessionReady;
             session.Failed += OnSessionFailed;
             session.KeyReceived += (sender, e) => KeyReceived?.Invoke(this, e);
@@ -96,6 +101,9 @@ namespace MobiFlight.Joysticks.CpFlight
 
         /// <summary>True when the panel is ready and accepts commands.</summary>
         public bool IsReady => session.State == CpFlightSessionState.Ready;
+
+        /// <summary>The modules the panel listed at its last start; empty before that and for a panel on its own.</summary>
+        public CpFlightModuleList ReportedModules => session.Info.ModuleList;
 
         /// <summary>The capture file writer of this panel, or null when the panel is not being captured.</summary>
         public CpFlightCaptureWriter Capture => (transport as ICpFlightCaptureSource)?.Capture;
@@ -248,7 +256,7 @@ namespace MobiFlight.Joysticks.CpFlight
             WarnWhenModelDiffers(info.Model);
             if (!string.IsNullOrEmpty(info.Modules))
             {
-                Log.Instance.log($"{name} reports connected modules: {info.Modules}. They are not supported yet.", LogSeverity.Info);
+                Log.Instance.log($"{name} reports connected modules: {info.Modules}.", LogSeverity.Info);
             }
 
             Ready?.Invoke(this, EventArgs.Empty);

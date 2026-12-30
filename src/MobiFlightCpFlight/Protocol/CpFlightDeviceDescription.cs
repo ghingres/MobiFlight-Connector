@@ -212,6 +212,10 @@ namespace MobiFlightCpFlight.Protocol
         public CpFlightEncoderInfo FindEncoderByAxisId(int axisId)
             => encodersByAxisId.TryGetValue(axisId, out var encoder) ? encoder : null;
 
+        /// <summary>True when the panel or module reports numbers with this command (for example "V03"): it has a knob or a window for it.</summary>
+        public bool ReportsValue(string command)
+            => FindDisplay(command) is not null || Encoders.Any(encoder => encoder.Command == command);
+
         /// <summary>The switch one of whose two positions the panel reports with this command, or null for a momentary or unknown key.</summary>
         public CpFlightSwitchGroup FindSwitchGroup(string command)
             => command is not null && switchGroupsByCommand.TryGetValue(command, out var group) ? group : null;

@@ -45,6 +45,7 @@ namespace MobiFlightCpFlight.Protocol
             public string Id { get; set; }
             public string Description { get; set; }
             public string Device { get; set; }
+            public Dictionary<string, string> Placeholders { get; set; } = [];
         }
 
         private sealed class FamilyEntry
@@ -229,6 +230,34 @@ namespace MobiFlightCpFlight.Protocol
         }
 
         /// <summary>
+        /// The names of the device files that the module table links, read without any check. The device files of the
+        /// models are found by their name pattern, which the module files share, so the loader has to know which ones to
+        /// leave out. Never throws: a file that cannot be read gives an empty set, and <see cref="LoadConfigFolder"/>
+        /// reports why.
+        /// </summary>
+        internal static IReadOnlySet<string> FindModuleDeviceFiles(string folder)
+        {
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            try
+            {
+                var catalogFile = Directory.GetFiles(folder, FileName, SearchOption.AllDirectories).FirstOrDefault();
+                if (catalogFile is null) return files;
+
+                var modules = JObject.Parse(File.ReadAllText(catalogFile))["Modules"] as JArray;
+                files.UnionWith((modules ?? []).OfType<JObject>().Select(module => (module["Device"] as JValue)?.Value as string)
+                    .Where(device => !string.IsNullOrEmpty(device)));
+            }
+            catch (Exception)
+            {
+                // LoadConfigFolder reads the same file and reports the problem; here it only means that no link is known.
+                files.Clear();
+            }
+
+            return files;
+        }
+
+        /// <summary>
         /// Parses and checks the text of a catalogue file.
         /// Throws <see cref="CpFlightDeviceDescriptionException"/> listing every problem found.
         /// </summary>
@@ -280,7 +309,7 @@ namespace MobiFlightCpFlight.Protocol
                 .ToList();
 
             var modules = file.Modules
-                .Select(module => new CpFlightModuleInfo(module.Id, module.Description, module.Device))
+                .Select(module => new CpFlightModuleInfo(module.Id, module.Description, module.Device, module.Placeholders))
                 .ToList();
 
             return new CpFlightConfig(families, modules, file.DefaultModel);
@@ -319,6 +348,18 @@ namespace MobiFlightCpFlight.Protocol
                          .GroupBy(entry => entry.Device, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
             {
                 problems.Add($"The device file {duplicate.Key} is linked from {duplicate.Count()} models; each model has its own device file.");
+            }
+
+            foreach (var module in file.Modules.Where(module => string.IsNullOrEmpty(module.Device) && module.Placeholders.Count > 0))
+            {
+                problems.Add($"Module {module.Id} has Placeholders but no Device; they are filled into a device file, so name one.");
+            }
+
+            var modelFiles = file.Families.SelectMany(family => family.Models).Where(entry => !string.IsNullOrEmpty(entry.Device))
+                .Select(entry => entry.Device).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var module in file.Modules.Where(module => !string.IsNullOrEmpty(module.Device) && modelFiles.Contains(module.Device)))
+            {
+                problems.Add($"Module {module.Id} links the device file {module.Device}, which already belongs to a model; a chained module has its own file.");
             }
 
             foreach (var entry in file.Families.SelectMany(family => family.Models).Where(entry => entry.TcpDefaults is not null && entry.TcpDefaults.Port is null))

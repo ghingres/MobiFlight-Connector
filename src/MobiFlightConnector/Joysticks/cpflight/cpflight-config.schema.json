@@ -121,9 +121,20 @@
             "type": "string"
           },
           "Device": {
-            "description": "The device file of the module, for example device.efis.json. Leave it out while no file describes the module.",
+            "description": "The device file of the module, for example device.efis.json. Several modules can link the same file. Leave it out while no file describes the module.",
             "type": "string",
             "pattern": "^device\\..+\\.json$"
+          },
+          "Placeholders": {
+            "description": "The values of the {Name} marks in the device file for this module, for example { \"Side\": \"1\" } turns B0{Side}1 into B011. Every mark of the file needs a value and every value must be used (checked by the loader). Only allowed with Device.",
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }

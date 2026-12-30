@@ -47,7 +47,13 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public string Device { get; }
 
-        public CpFlightModuleInfo(string id, string description, string device = "")
+        /// <summary>
+        /// What the <c>{Name}</c> marks of the device file stand for in this module, for example Side = 1. It lets one
+        /// file describe both EFIS panels. Empty when the file has no marks.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Placeholders { get; }
+
+        public CpFlightModuleInfo(string id, string description, string device = "", IReadOnlyDictionary<string, string> placeholders = null)
         {
             ArgumentException.ThrowIfNullOrEmpty(id);
 
@@ -60,6 +66,7 @@ namespace MobiFlightCpFlight.Protocol
                 : id;
             Description = description ?? string.Empty;
             Device = device ?? string.Empty;
+            Placeholders = placeholders ?? new Dictionary<string, string>();
         }
     }
 

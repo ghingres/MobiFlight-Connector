@@ -30,7 +30,7 @@ namespace MobiFlightCpFlight.Session
         public string Modules { get; internal set; } = string.Empty;
         /// <summary>
         /// The same module list, read into known modules (see <see cref="CpFlightModuleList"/>). Empty until the
-        /// <c>MOD485</c> message arrives. Nothing uses it yet beyond the log.
+        /// <c>MOD485</c> message arrives.
         /// </summary>
         public CpFlightModuleList ModuleList { get; internal set; } = CpFlightModuleList.Empty;
     }
@@ -110,6 +110,8 @@ namespace MobiFlightCpFlight.Session
         private readonly HashSet<string> dumpKeys = [];
         // The panel description that says which keys are switch positions; null while probing an unknown port.
         private readonly CpFlightDeviceDescription device;
+        // Finds a key of the modules chained to the panel by its command; null when the owner drives no modules.
+        private readonly Func<string, CpFlightKeyInfo> findModuleKey;
 
         private DateTime phaseStart;
         private DateTime lastQ001;
@@ -133,6 +135,11 @@ namespace MobiFlightCpFlight.Session
 
         public event EventHandler Ready;
         public event EventHandler Failed;
+        /// <summary>
+        /// The panel listed its chained modules (<see cref="CpFlightDeviceInfo.ModuleList"/>). Raised before the first
+        /// switch position arrives, so the owner can have the modules in place for it.
+        /// </summary>
+        public event EventHandler ModulesReported;
         /// <summary>A key message outside a state dump. Momentary buttons arrive when released.</summary>
         public event EventHandler<CpFlightKeyEventArgs> KeyReceived;
         /// <summary>A knob turned (absolute value). The startup dump's V message is never reported.</summary>
@@ -159,12 +166,17 @@ namespace MobiFlightCpFlight.Session
         /// The keys of the panel being driven; the session needs it to tell switch positions from momentary keys.
         /// Leave it null when probing a port whose model is not known yet: no key is then treated as a switch.
         /// </param>
+        /// <param name="findModuleKey">
+        /// Finds a key of a chained module by its command, or gives null. The protocol only knows K messages as keys, and
+        /// a module also sends others (S001, M003). Leave it null when no modules are driven.
+        /// </param>
         public CpFlightSession(ICpFlightTransport transport, Func<DateTime> now = null, bool resendQ001 = true,
-            CpFlightDeviceDescription device = null)
+            CpFlightDeviceDescription device = null, Func<string, CpFlightKeyInfo> findModuleKey = null)
         {
             ArgumentNullException.ThrowIfNull(transport);
             this.transport = transport;
             this.device = device;
+            this.findModuleKey = findModuleKey;
             this.now = now ?? (() => DateTime.UtcNow);
             this.resendQ001 = resendQ001;
         }
@@ -338,13 +350,17 @@ namespace MobiFlightCpFlight.Session
             RaiseGuarded(nameof(StateDump), () => StateDump?.Invoke(this, new CpFlightStateDumpEventArgs(kind, keys)));
         }
 
+        private bool IsModulePosition(string command)
+            => findModuleKey?.Invoke(command) is { Kind: not CpFlightKeyKind.Momentary };
+
         private bool AllSwitchesReported()
             => this.device is null || this.device.SwitchGroups.All(group => dumpKeys.Contains(group.OnCommand) || dumpKeys.Contains(group.OffCommand));
 
         private void Handle(CpFlightMessage message)
         {
             // The protocol only knows K messages as keys. The device file can list any other text as a key as well.
-            if (message.Kind == CpFlightMessageKind.Unknown && this.device?.FindKey(message.Raw) is not null)
+            if (message.Kind == CpFlightMessageKind.Unknown
+                && (this.device?.FindKey(message.Raw) is not null || findModuleKey?.Invoke(message.Raw) is not null))
             {
                 message.Kind = CpFlightMessageKind.Key;
                 message.Command = message.Raw;
@@ -389,6 +405,7 @@ namespace MobiFlightCpFlight.Session
                     manifestAt = now;
                     Info.Modules = message.Payload;
                     Info.ModuleList = CpFlightModuleList.Parse(message.Payload, ReportDiagnostic);
+                    RaiseGuarded(nameof(ModulesReported), () => ModulesReported?.Invoke(this, EventArgs.Empty));
                     break;
 
                 case CpFlightMessageKind.DisplayValue:
@@ -426,6 +443,9 @@ namespace MobiFlightCpFlight.Session
                         dumpLastRx = now;
                         return;
                     }
+                    // The positions of the modules arrive in between those of the panel. They are passed on one by one, but
+                    // the dump goes on.
+                    if (dumpKind == CpFlightDumpKind.Startup && IsModulePosition(message.Command)) dumpLastRx = now;
                     RaiseGuarded(nameof(KeyReceived), () => KeyReceived?.Invoke(this, new CpFlightKeyEventArgs(message.Command)));
                     break;
 

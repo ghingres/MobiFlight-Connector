@@ -10,6 +10,12 @@ namespace MobiFlightCpFlight.Protocol
     /// </summary>
     public static class CpFlightDeviceDescriptionValidator
     {
+        /// <summary>The text MobiFlight puts between the name and the serial of a controller (SerialNumber.SerialSeparator).</summary>
+        private const string NameSeparator = "/ ";
+
+        /// <summary>A selector with fewer positions than this cannot be turned.</summary>
+        private const int MinSelectorPositions = 2;
+
         /// <summary>
         /// Returns one readable sentence per problem found; an empty list means the description is usable.
         /// Used on the raw entries (before a <see cref="CpFlightDeviceDescription"/> exists) so that duplicate ids
@@ -66,16 +72,28 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         /// <param name="model">The model name of the file.</param>
         /// <param name="joystick">The Joystick block, or null when the file has none.</param>
+        /// <param name="isModule">
+        /// True for the file of a chained module. One file can serve several modules, so their names may add something
+        /// after the model ("CPFlight EFIS737 CAPT").
+        /// </param>
         public static List<string> ValidateJoystick(string model, CpFlightJoystickInfo joystick,
-            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays)
+            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays, bool isModule = false)
         {
             List<string> problems = [];
             if (joystick is null) return problems;
 
             var expectedName = CpFlightJoystickInfo.InstanceNameFor(model);
-            if (joystick.InstanceName != expectedName)
+            var hasModuleName = isModule && joystick.InstanceName.StartsWith(expectedName + " ", System.StringComparison.Ordinal);
+            if (joystick.InstanceName != expectedName && !hasModuleName)
             {
-                problems.Add($"The Joystick block has the InstanceName '{joystick.InstanceName}', but it must be '{expectedName}'.");
+                var allowed = isModule ? $"'{expectedName}', which a space and more text may follow" : $"'{expectedName}'";
+                problems.Add($"The Joystick block has the InstanceName '{joystick.InstanceName}', but it must be {allowed}.");
+            }
+
+            // MobiFlight writes a controller as "name/ serial" and splits that text at the separator.
+            if (joystick.InstanceName.Contains(NameSeparator))
+            {
+                problems.Add($"The InstanceName '{joystick.InstanceName}' contains '{NameSeparator}', which MobiFlight uses to separate a name from a serial.");
             }
 
             // The definition gives every output and window its own number, which has to fit in a byte.
@@ -107,16 +125,29 @@ namespace MobiFlightCpFlight.Protocol
 
                 if (isMomentary && key.GroupLabel is not null)
                 {
-                    problems.Add($"Key {key.Command} ('{key.Label}') is a Momentary key, so it cannot have a GroupLabel; only the positions of a switch have one.");
+                    problems.Add($"Key {key.Command} ('{key.Label}') is a Momentary key, so it cannot have a GroupLabel; only the positions of a switch or selector have one.");
                 }
 
                 if (!isMomentary && key.GroupLabel is null)
                 {
-                    problems.Add($"Key {key.Command} ('{key.Label}') is a {key.Kind} key, so it needs the GroupLabel of its switch.");
+                    problems.Add($"Key {key.Command} ('{key.Label}') is a {key.Kind} key, so it needs the GroupLabel of its switch or selector.");
                 }
             }
 
-            var switches = keys.Where(key => key.Kind != CpFlightKeyKind.Momentary && key.GroupLabel is not null).GroupBy(key => key.GroupLabel);
+            var selectors = keys.Where(key => key.Kind == CpFlightKeyKind.Position && key.GroupLabel is not null)
+                .GroupBy(key => key.GroupLabel).ToDictionary(group => group.Key, group => group.Count());
+            foreach (var (selector, _) in selectors.Where(entry => entry.Value < MinSelectorPositions))
+            {
+                problems.Add($"The selector with the GroupLabel '{selector}' has only one Position key, but it needs at least {MinSelectorPositions}.");
+            }
+
+            var switches = keys.Where(key => key.Kind is CpFlightKeyKind.SwitchOn or CpFlightKeyKind.SwitchOff && key.GroupLabel is not null)
+                .GroupBy(key => key.GroupLabel).ToList();
+            foreach (var shared in switches.Where(group => selectors.ContainsKey(group.Key)))
+            {
+                problems.Add($"The GroupLabel '{shared.Key}' is used by a switch and by a selector; each needs its own.");
+            }
+
             foreach (var positions in switches)
             {
                 var onCount = positions.Count(key => key.Kind == CpFlightKeyKind.SwitchOn);

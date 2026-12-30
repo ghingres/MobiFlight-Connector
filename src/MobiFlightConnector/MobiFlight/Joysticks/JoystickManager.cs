@@ -87,14 +87,14 @@ namespace MobiFlight
         }
 
         /// <summary>
-        /// Lets every CPFlight panel send its switch positions again, shortly after the simulator connected or loaded an
+        /// Lets every CPFlight panel and module send its switch positions again, shortly after the simulator connected or loaded an
         /// aircraft. Only call it while a config runs; <see cref="Stop"/> drops what is still waiting.
         /// </summary>
         public void ScheduleCpFlightSwitchResend()
         {
-            foreach (var panel in Joysticks.Values.OfType<CpFlightMcp737>())
+            foreach (var controller in Joysticks.Values.OfType<CpFlightController>())
             {
-                panel.ScheduleSwitchResend();
+                controller.ScheduleSwitchResend();
             }
         }
 
@@ -213,10 +213,11 @@ namespace MobiFlight
         {
             try
             {
-                CpFlightJoystickDefinitions.AddTo(Definitions, sourceFiles, CpFlightDeviceCatalog.All, Log.Instance.log);
+                var devices = CpFlightDeviceCatalog.All.Concat(CpFlightModuleDeviceCatalog.All.Select(module => module.Device));
+                CpFlightJoystickDefinitions.AddTo(Definitions, sourceFiles, devices, Log.Instance.log);
 
                 // A device file that was skipped has no definition, so its panel cannot connect: say why.
-                foreach (var problem in CpFlightDeviceCatalog.Problems)
+                foreach (var problem in CpFlightDeviceCatalog.Problems.Concat(CpFlightModuleDeviceCatalog.Problems))
                 {
                     Log.Instance.log($"CPFlight device file: {problem}", LogSeverity.Warn);
                 }
@@ -303,7 +304,7 @@ namespace MobiFlight
             foreach (var j in Joysticks.Values)
             {
                 // Not in the panel's OnStop: Joystick.Stop skips that when nothing was sent to the panel.
-                (j as CpFlightMcp737)?.CancelSwitchResend();
+                (j as CpFlightController)?.CancelSwitchResend();
                 j.Stop();
             }
         }
@@ -592,7 +593,7 @@ namespace MobiFlight
                 }
 
                 // The constructor throws when the model has no device file or the connection settings are unusable.
-                joystick = new CpFlightMcp737(definition, endpoint, cpFlightOffsetStore);
+                joystick = new CpFlightMcp737(definition, endpoint, cpFlightOffsetStore, GetDefinitionByInstanceName);
                 if (TryExcludeJoystick(joystick, excludedJoysticks))
                 {
                     return false;
@@ -612,6 +613,7 @@ namespace MobiFlight
                 Log.Instance.log($"Adding CPFlight controller: {definition.InstanceName} on {endpoint.ConnectionText}", LogSeverity.Info);
                 joystick.OnButtonPressed += Js_OnButtonPressed;
                 joystick.OnDisconnected += Js_OnDisconnected;
+                joystick.ModulesConnected += CpFlightPanel_ModulesConnected;
                 joystick.Connect(Handle);
                 return true;
             }
@@ -621,6 +623,61 @@ namespace MobiFlight
                 RemoveFailedCpFlightController(joystick, isRegistered);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// A CPFlight panel found modules chained to it, some seconds after it was connected itself. Each one joins the
+        /// joysticks as a controller of its own. Raised from the poll timer.
+        /// </summary>
+        private void CpFlightPanel_ModulesConnected(object sender, IReadOnlyList<CpFlightModuleController> modules)
+        {
+            // The joysticks were shut down while the panel was still being polled.
+            if (sender is not CpFlightMcp737 panel || !Joysticks.ContainsKey(panel.Serial)) return;
+
+            AddCpFlightModules(modules);
+
+            // Also when every module is switched off: the user interface lists those too.
+            Connected?.Invoke(this, null);
+        }
+
+        /// <summary>Adds the controllers of chained modules. One that is switched off or fails is shut down, and the others still follow.</summary>
+        /// <returns>The number of controllers added.</returns>
+        internal int AddCpFlightModules(IReadOnlyList<CpFlightModuleController> modules)
+        {
+            var added = 0;
+            foreach (var module in modules)
+            {
+                try
+                {
+                    var excludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
+                    if (TryExcludeJoystick(module, excludedJoysticks))
+                    {
+                        // The panel stops giving it messages, so a shared button goes to the next module.
+                        module.Shutdown();
+                        continue;
+                    }
+
+                    if (!Joysticks.TryAdd(module.Serial, module))
+                    {
+                        Log.Instance.log($"Error adding CPFlight module: {module.Name} / {module.Serial}. Likely Joystick Serial conflict.", LogSeverity.Error);
+                        module.Shutdown();
+                        continue;
+                    }
+
+                    module.OnButtonPressed += Js_OnButtonPressed;
+                    module.OnDisconnected += Js_OnDisconnected;
+                    module.Connect(Handle);
+                    added++;
+                    Log.Instance.log($"Adding CPFlight controller: {module.Name}", LogSeverity.Info);
+                }
+                catch (Exception ex)
+                {
+                    Log.Instance.log($"Error adding CPFlight module {module.Name}: {ex.Message}", LogSeverity.Error);
+                    module.Shutdown();
+                }
+            }
+
+            return added;
         }
 
         /// <summary>Takes back a controller whose set-up failed half way, so it does not stay in the list without working.</summary>
@@ -633,6 +690,7 @@ namespace MobiFlight
                 if (isRegistered) Joysticks.TryRemove(joystick.Serial, out _);
                 joystick.OnButtonPressed -= Js_OnButtonPressed;
                 joystick.OnDisconnected -= Js_OnDisconnected;
+                joystick.ModulesConnected -= CpFlightPanel_ModulesConnected;
                 joystick.Shutdown();
             }
             catch (Exception ex)

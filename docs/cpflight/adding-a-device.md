@@ -13,7 +13,7 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Connections` (optional, top level) | way the model can be connected | `Serial` (USB or RS232 COM port) and/or `Tcp` (Ethernet). Missing means `Serial` only. The dialog and the backend refuse any other combination. |
 | `Joystick` (optional, top level) | file | `InstanceName`, `VendorId`, `ProductId`, optional `Mode`. The head of the MobiFlight joystick definition; see [json-files.md](json-files.md#what-the-joystick-definition-needs). |
 | `Timing` (optional, top level) | file | Waiting times in milliseconds: `KnobHoldMs` (500: a window is left alone this long after a knob turn), `LedVerifyMs` (300: changed LEDs are sent again after this), `CommandSettleMs` (300, also the minimum: the gap between output test commands, because the panel drops commands that come faster), `SwitchResendMs` (5000: the switch positions are sent to the simulator again this long after it loaded an aircraft; raise it when a slow aircraft ignores them), `WriteStallMs` (2000: a serial port that takes longer to accept one command counts as lost and is opened again), `CloseWaitMs` (1000: closing the serial port waits at most this long for the last commands). A missing field gets the value shown here. |
-| `Keys` | button, or position of a switch | `Command`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`), `Button` (not on `SwitchOff`), `GroupLabel` (switches only), optional `Description` |
+| `Keys` | button, or position of a switch or selector | `Command`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`, `Position`), `Button` (not on `SwitchOff`), `GroupLabel` (not on `Momentary`), optional `Description` |
 | `Outputs` | LED or function the program can set | `Id`, `States`, optional `Label`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `StateAfterStart`, `SendFirst`, `PanelPower`, `Description` |
 | `Encoders` (optional) | knob or selector that reports a number | `Command`, `Label`, `AxisId`, optional `Description` |
 | `Displays` | numeric window | `Command`, `Id`, `Label`, `Format` (see below), optional `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
@@ -48,6 +48,9 @@ button can be a `Command`.
   do. Saved configs refer to a button by this number, so do not change it on a panel in use.
 - A two-position switch is **one** button in MobiFlight: on is a press, off is the release. Its two keys have the same
   `GroupLabel`, which is the name MobiFlight shows. Only the `SwitchOn` key has a `Button`.
+- A selector with several positions has one key of the kind `Position` for each, and **every position is a button of its
+  own**: it is pressed when the selector enters it and released when the selector leaves it. The positions have the same
+  `GroupLabel`, and MobiFlight shows it with the label of the position (`ND MODE MAP`).
 
 ### Outputs
 

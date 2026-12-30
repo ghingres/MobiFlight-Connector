@@ -47,6 +47,7 @@ PRO3 that reports something other than `MCP737PRO`) is logged with its exact nam
 
 ## Not supported yet
 
-The chained modules (EFIS, radios, ATC, audio panel, weather radar, CDU) send their messages through the MCP. MobiFlight
-ignores them for now and logs the module list the panel reports. They use separate message families (`S`, `M`, `Z`,
+The chained modules (EFIS, radios, ATC, audio panel, weather radar, CDU) send their messages through the MCP. The program
+can make a controller of each one, but no device file of a module is shipped yet, so it only logs which modules the panel
+reports. They use separate message families (`S`, `M`, `Z`,
 `ASP…`, `WXR_…`, `V10` to `V13`), so they do not collide with the MCP keys (`K010` to `K041`, `K121`).

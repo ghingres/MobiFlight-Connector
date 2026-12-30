@@ -18,7 +18,8 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
         |                                    /           |             \
         |                    CpFlightInputMapper  CpFlightOutputWriter  CpFlightOffsetStore
         |                                    \           |
-        +-----------------------------------> CpFlightMcp737 (the MobiFlight controller)
+        +-----------------------------------> CpFlightMcp737 (the MobiFlight controller) --- CpFlightModuleController
+                                                         |                                    (one per chained module)
                                                          |
                                        JoystickManager, the dialog, configs
 ```
@@ -29,8 +30,9 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
 |---|---|
 | `CpFlightMcp737Protocol`, `CpFlightMessage`, `CpFlightFrameDecoder` | Builds the commands (`L`, `V`, `X`, `Q001`, `K999`) and reads the panel's messages (`K`, `V`, `E0`, the identity lines). Pure functions, no I/O. |
 | `CpFlightModuleCatalog`, `CpFlightModuleList` | The ids a panel chain can name in `MOD485` (loaded once from the `Modules` section of `cpflight.config.json`) and the parser that reads them (longest id first, unknown ids skipped, an upgraded `M_` module replaces its standard version). |
+| `CpFlightModuleDeviceCatalog`, `CpFlightPlaceholders` | The modules the program can drive: every entry of the module table that links a device file, read once per module with its `Placeholders` filled in. |
 | `CpFlightMcp737DisplayFormatter` | Turns a number from a config into the text a display window accepts (clamping, padding, the sign of V/S), by the `Format` of the display in the device file. |
-| `CpFlightSession` | One conversation with a panel, driven by `Poll()`. Starts with `Q001`, recovers from a stale session, tells a state dump from user actions, and raises events (`Ready`, `KeyReceived`, `ValueReceived`, `OffsetValueReceived`, `StateDump`). No threads or timers: tests give it a fake port and clock. |
+| `CpFlightSession` | One conversation with a panel, driven by `Poll()`. Starts with `Q001`, recovers from a stale session, tells a state dump from user actions, and raises events (`Ready`, `KeyReceived`, `ValueReceived`, `OffsetValueReceived`, `StateDump`, and `ModulesReported` before the first switch position). No threads or timers: tests give it a fake port and clock. |
 | `CpFlightCaptureWriter`, `CpFlightCapturingTransport` | The capture mode: a wrapper around the transport that copies every byte to a capture file (serial number masked, size limited). See `capture.md`. |
 | `CpFlightCaptureChecklist` | Builds the guided capture checklist (buttons, switches, window knobs) from a device description. See `capture.md`. |
 | `CpFlightSerialTransport`, `CpFlightTcpTransport` | The port or socket under the session (`ICpFlightTransport`). TCP opens in the background (`ICpFlightAsyncOpen`). The serial port writes and closes on a thread of its own (`CpFlightSerialWriter`), because a USB driver can hold a write for many seconds; a write longer than `WriteStallMs` counts as a lost connection, and closing waits at most `CloseWaitMs`. |
@@ -44,13 +46,14 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
 ## The MobiFlight side (`MobiFlight.Joysticks.CpFlight`)
 
 `CpFlightMcp737` is the controller. It is a `Joystick` subclass, but there is no game controller behind it: the
-panel is not a HID device. The controller is built from three helper classes, and does only what MobiFlight needs from
+panel is not a HID device. What it shares with the controllers of chained modules is in the base class
+`CpFlightController`. The controller is built from three helper classes, and does only what MobiFlight needs from
 a controller (listing its buttons, axes and outputs from the joystick definition, raising events, taking one lock):
 
 | Part | What it does |
 |---|---|
 | `CpFlightConnection` | Owns the transport and the session. Opens a TCP/IP connection in the background, retries a failed connection every 3 seconds, logs a repeating failure once, warns when the panel reports another model than the one chosen, and shuts down cleanly. The other two parts talk to the panel only through it. |
-| `CpFlightInputMapper` | Turns keys, switch positions and knob values into the button and axis events MobiFlight expects. A momentary key is a press followed by a release one update later; a switch is a press for ON and a release for OFF. When the simulator loads an aircraft while a config runs, the panel sends every switch position (ON and OFF) again after `SwitchResendMs`; `ExecutionManager` starts that wait, and stopping the config cancels it. |
+| `CpFlightInputMapper` | Turns keys, switch positions and knob values into the button and axis events MobiFlight expects. A momentary key is a press followed by a release one update later; a switch is a press for ON and a release for OFF; a selector releases the position it leaves and presses the one it enters. When the simulator loads an aircraft while a config runs, the panel sends every switch position (ON and OFF) again after `SwitchResendMs`; `ExecutionManager` starts that wait, and stopping the config cancels it. |
 | `CpFlightOutputWriter` | Keeps what the config wants on the panel, remembers what was sent, and sends the difference when the panel is ready. It sends a changed LED a second time 300 ms later, holds display writes for 500 ms after a knob turn, lets a turned knob own its window, and clears the LEDs at stop. |
 
 The connection can **reset** the panel on request (`CpFlightConnection.Reset`): it ends the session with K999, closes the
@@ -58,6 +61,21 @@ transport and waits 500 ms; the normal poll then starts a new session, which res
 config's states again. `CpFlightMcp737.ResetPanel`, `SetTestOutput` and `EndOutputTest` are the entry points for the
 dialog's Reset button and output test (see [capture.md](capture.md)); `SetTestOutput` answers with
 `CpFlightTestOutputResult`.
+
+### Chained modules
+
+One panel has one connection, but MobiFlight allows eight axes per controller and the MCP alone uses seven. So every module
+that is chained to the panel is a controller of its own (`CpFlightModuleController`), with its own name, serial and button
+numbers. It has its own input mapper and output writer, and uses the connection and the lock of the panel.
+
+- **Finding a module.** The panel lists its modules in `MOD485`, before it sends the first switch position. A module that
+  is missing from that list is added as soon as a message arrives that only this module can send.
+- **Passing a message on.** `CpFlightMcp737` gives a message to the controller whose device file has the command. Some
+  EFIS buttons send the same command on both sides; the first connected module takes it, so the button fires once.
+- **Joining MobiFlight.** After the update `CpFlightMcp737` raises `ModulesConnected`, and `JoystickManager` adds the
+  controllers. One that the user switched off is shut down and gets no more messages.
+- **Names.** The controller name is the `InstanceName` of the device file (`CPFlight EFIS737 CAPT`), the serial is the
+  serial of the panel and the module id (`JS-CPFLIGHT-MCP737PRO-1-EFI1`).
 
 Other pieces:
 
@@ -75,7 +93,7 @@ Other pieces:
 
 `JoystickManager`'s timer calls `Update()` of each controller. `Update()` takes the controller's lock, lets the
 session read the port, lets the writer send what changed, and collects the events. The events are raised **after** the
-lock is released, each one guarded on its own, because a handler may call back into the controller and a handler that
+lock is released (a panel and its modules share one lock), each one guarded on its own, because a handler may call back into the controller and a handler that
 throws must not swallow the events behind it. The three helper classes are not thread safe; they are only called with
 that lock held. The offset store has its own lock and raises its change event outside it.
 
@@ -86,6 +104,7 @@ All exceptions in this code are caught, logged and handled where they happen: a 
 | File | Read by | When |
 |---|---|---|
 | `device.*.json` and `cpflight-device.schema.json` | `CpFlightDeviceCatalog` through `CpFlightDeviceDescriptionLoader` | First use, from the `Joysticks` folder |
+| the `device.*.json` files that the module table links | `CpFlightModuleDeviceCatalog` | First use |
 | `cpflight.config.json` and its schema | `CpFlightFamilyCatalog` | First use |
 | `*.joystick.json` with the name of a CPFlight panel (none is shipped) | MobiFlight's own joystick definition loader | At start-up; see `Mode` in [json-files.md](json-files.md#a-joystick-file-on-disk) |
 

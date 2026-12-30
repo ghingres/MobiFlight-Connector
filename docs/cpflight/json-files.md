@@ -11,6 +11,7 @@ and `Joysticks/cpflight/README.md` says where to start. The pages in the reposit
 |---|---|---|---|
 | `cpflight.config.json` and `cpflight-config.schema.json` | project | The CPFlight code | [config-file.md](config-file.md) |
 | `device.<name>.json` (for example `device.mcp737el.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
+| `device.<name>.json` of a chained module (none is shipped yet) | kind of module | The CPFlight code | the same page, and [config-file.md](config-file.md#one-file-for-several-modules) |
 | `cpflight-device.schema.json` | project | The loader, to check every device file | the same page |
 
 There is no `*.joystick.json` file for a CPFlight panel: MobiFlight's joystick definition is generated from the device
@@ -66,9 +67,9 @@ These fields hold what the MobiFlight joystick definition says and the rest of t
 
 | Field | Where | Meaning |
 |---|---|---|
-| `Joystick` | top level, optional | `InstanceName` (`CPFlight ` and the model name), `VendorId`, `ProductId` (as `0x0403`) and the optional `Mode`: `use` (default) or `override`, see [Mode](#a-joystick-file-on-disk). Leave the block out for a module that is not offered as a joystick. |
+| `Joystick` | top level, optional | `InstanceName` (`CPFlight ` and the model name; a module may add a space and more, such as `{Name}`), `VendorId`, `ProductId` (as `0x0403`) and the optional `Mode`: `use` (default) or `override`, see [Mode](#a-joystick-file-on-disk). Leave the block out for a module that is not offered as a joystick. |
 | `Button` | key | The number of the button. Not allowed on a `SwitchOff` key, because a switch is one button. |
-| `GroupLabel` | switch key | The label of the button: the name of the switch (`FD CAPT`), the same on both positions. |
+| `GroupLabel` | switch or position key | The name of the switch (`FD CAPT`) or selector (`ND MODE`), the same on all its positions. It is the label of a switch's button; a selector position is labelled with it and its own label (`ND MODE MAP`). |
 | `Label` | output | The label when it differs from the output's `Id`. |
 | `AxisId` | encoder | The axis id of the knob, 48 to 55, used once. |
 | `Format` | display | How a value is written to the window, with its limits; the number of characters follows from it. See [adding-a-device.md](adding-a-device.md#how-a-window-shows-a-value). |
@@ -129,7 +130,7 @@ A generated definition has this form, and so has a file someone writes by hand. 
 |---|---|
 | `InstanceName` | `CPFlight ` followed by the model name of the device file (`CPFlight MCP737PRO`). The program finds the definition by this text. |
 | `VendorId`, `ProductId` | The FTDI USB serial chip (`0x0403`, `0x6001`) of the MCP737 panels. MobiFlight needs them because the file has outputs. A CPFlight panel is never matched to a DirectInput or HID device, whatever these say. |
-| `Inputs`, type `Button` | One for every momentary key of the device file and one for every switch (the OFF key is the release of the same button). `Id` is the `Button` of the key. |
+| `Inputs`, type `Button` | One for every momentary key of the device file and one for every switch (the OFF key is the release of the same button) and every position of a selector. `Id` is the `Button` of the key. |
 | `Inputs`, type `Axis` | One for every entry of `Encoders`. The panel code finds the `V` message of an axis by its `AxisId` in the device file, so any free id will do; the MCP737 files use 48 to 53 for V01 to V06 and 54 for the bank angle selector (`V09`). An axis id that only a hand-written joystick file names never reports a value, and the log says so. Saved configs refer to an axis by a name made from its id, so do not change the `AxisId` of a panel in use. MobiFlight accepts the axis ids 48 to 55 only; anything else stops MobiFlight from starting. |
 | `Outputs` | One for every output of the device file (`Id` is the output id) and one `LcdDisplay` for every display window (`Id` is the display id; `Cols` follows from the `Format`: 3 for the course and heading windows, 4 for speed and 5 for altitude and V/S). `Byte` is numbered by the program: the windows first, then the outputs. It only has to be unique, because a CPFlight panel is never sent bytes. |
 

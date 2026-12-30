@@ -1,12 +1,13 @@
 {
   "$comment": [
-    "EXAMPLE of a stage 2 module file. The program does not read it, and today's schema refuses it.",
+    "EXAMPLE of a module file. The program does not read it, and today's schema refuses its Encoders (Kind Relative) and this list of comments. The rest is supported.",
     "One file for both EFIS panels. {Side}, {Name}, {MinsKnob} and {BaroKnob} are filled in from Placeholders in cpflight.config.json, once for each connected panel.",
     "Each EFIS panel is its own MobiFlight controller, so both use the same button numbers. Saved configs use them: never change one on a panel in use.",
     "A command without a placeholder is the same on both panels. It fires once, on the controller of the lowest connected panel."
   ],
   "Model": "EFIS737",
   "Label": "CPFlight 737 EFIS control panel {Name}",
+  "Joystick": {"InstanceName": "CPFlight EFIS737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
   "Keys": [
     {"Command": "B0{Side}1", "Button": 1, "Label": "WXR {Name}", "Kind": "Momentary"},
     {"Command": "B0{Side}2", "Button": 2, "Label": "STA {Name}", "Kind": "Momentary"},

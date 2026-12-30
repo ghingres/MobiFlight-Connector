@@ -186,7 +186,11 @@ namespace MobiFlightCpFlight.Protocol
         /// <param name="json">The text of the description file.</param>
         /// <param name="schema">The schema from <see cref="LoadSchema"/>.</param>
         /// <param name="sourceName">Shown in error messages, normally the file path.</param>
-        public static CpFlightDeviceDescription Parse(string json, JSchema schema, string sourceName)
+        /// <param name="module">
+        /// The chained module the file is read for, whose placeholders are filled in first; null for the file of a model,
+        /// which has none.
+        /// </param>
+        public static CpFlightDeviceDescription Parse(string json, JSchema schema, string sourceName, CpFlightModuleInfo module = null)
         {
             ArgumentNullException.ThrowIfNull(schema);
 
@@ -198,6 +202,13 @@ namespace MobiFlightCpFlight.Protocol
             catch (JsonReaderException ex)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, new[] { $"The file is not valid JSON: {ex.Message}" });
+            }
+
+            // Filled in before any check, so the schema and the validator see the commands the panel really sends.
+            var placeholderProblems = CpFlightPlaceholders.Fill(document, module?.Placeholders);
+            if (placeholderProblems.Count > 0)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, placeholderProblems);
             }
 
             if (!document.IsValid(schema, out IList<string> schemaErrors))
@@ -227,7 +238,7 @@ namespace MobiFlightCpFlight.Protocol
             List<string> problems = [];
             var values = BuildValues(file.Values, problems);
             problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values, encoders));
-            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, outputs, displays));
+            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, outputs, displays, isModule: module is not null));
             if (problems.Count > 0)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
@@ -282,7 +293,8 @@ namespace MobiFlightCpFlight.Protocol
             => int.Parse(idText.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
 
         /// <summary>
-        /// Loads every description file below <paramref name="folder"/>. A file that fails is skipped and its problems are
+        /// Loads the description file of every model below <paramref name="folder"/>. The files of chained modules are left
+        /// to <see cref="CpFlightModuleDeviceCatalog"/>, because one of them can describe several modules. A file that fails is skipped and its problems are
         /// added to <paramref name="problems"/>, so one broken file never hides the others. When two files describe the
         /// same model the first one found wins and the second is reported.
         /// </summary>
@@ -317,8 +329,11 @@ namespace MobiFlightCpFlight.Protocol
                 return devices;
             }
 
+            var moduleFiles = CpFlightFamilyCatalog.FindModuleDeviceFiles(folder);
             foreach (var descriptionFile in Directory.GetFiles(folder, FilePattern, SearchOption.AllDirectories).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
             {
+                if (moduleFiles.Contains(Path.GetFileName(descriptionFile))) continue;
+
                 try
                 {
                     var device = Parse(File.ReadAllText(descriptionFile), schema, descriptionFile);

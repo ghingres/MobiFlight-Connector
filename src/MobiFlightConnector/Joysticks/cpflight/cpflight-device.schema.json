@@ -1,10 +1,10 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "CPFlight device description",
-  "description": "Describes the keys, LED outputs and displays of one CPFlight serial panel. Rules that span several entries (unique ids, switch pairs) are checked by the C# validator, not by this schema.",
+  "description": "Describes the keys, LED outputs and displays of one CPFlight serial panel, or of a module chained to it. The file of a module may contain {Name} marks, which the Placeholders of the module in cpflight.config.json fill in. Rules that span several entries (unique ids, switch pairs) are checked by the C# validator, not by this schema.",
   "type": "object",
   "additionalProperties": false,
-  "required": [ "Model", "Label", "Keys", "Outputs", "Displays" ],
+  "required": [ "Model", "Label", "Keys" ],
   "definitions": {
     "Command": {
       "description": "A complete panel command: printable ASCII, without a space at the start or the end.",
@@ -86,7 +86,7 @@
       "additionalProperties": false,
       "required": [ "InstanceName", "VendorId", "ProductId" ],
       "properties": {
-        "InstanceName": { "description": "The controller name in MobiFlight: 'CPFlight ' followed by the Model (checked by the loader).", "type": "string", "minLength": 1 },
+        "InstanceName": { "description": "The controller name in MobiFlight: 'CPFlight ' followed by the Model (checked by the loader). The name of a module may go on after a space, for example 'CPFlight EFIS737 {Name}'.", "type": "string", "minLength": 1 },
         "VendorId": { "description": "The USB vendor id as a hexadecimal, for example 0x0403.", "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,4}$" },
         "ProductId": { "description": "The USB product id as a hexadecimal, for example 0x6001.", "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,4}$" },
         "Mode": {
@@ -118,21 +118,20 @@
         "required": [ "Command", "Label", "Kind" ],
         "properties": {
           "Command": { "description": "The complete text the panel sends, exactly as in CPFlight's command list, for example K021. It is given by the panel and cannot be chosen. Unique.", "$ref": "#/definitions/Command" },
-          "Button": { "description": "The number of the button in MobiFlight. Unique. Required for Momentary and SwitchOn, not allowed on SwitchOff (checked by the loader). Saved configs refer to a button by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 0, "maximum": 999 },
+          "Button": { "description": "The number of the button in MobiFlight. Unique. Required for Momentary, SwitchOn and Position, not allowed on SwitchOff (checked by the loader). Saved configs refer to a button by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 0, "maximum": 999 },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
           "Kind": {
-            "description": "Momentary = one message per press, reported on release. SwitchOn / SwitchOff = the two positions of a switch.",
-            "enum": [ "Momentary", "SwitchOn", "SwitchOff" ]
+            "description": "Momentary = one message per press, reported on release. SwitchOn / SwitchOff = the two positions of a switch, which is one button. Position = one position of a selector; each one is a button of its own, pressed when the selector enters it and released when it leaves it.",
+            "enum": [ "Momentary", "SwitchOn", "SwitchOff", "Position" ]
           },
-          "GroupLabel": { "description": "The name of the switch, the same on its SwitchOn and its SwitchOff key; it is the label of the button in MobiFlight. Required for both, not allowed on Momentary, and each switch needs exactly one key of each kind (checked by the loader).", "type": "string", "minLength": 1 },
+          "GroupLabel": { "description": "The name of the switch, the same on its SwitchOn and its SwitchOff key; it is the label of the button in MobiFlight. Required for both, not allowed on Momentary, and each switch needs exactly one key of each kind (checked by the loader). For Position: the name of the selector, the same on all its positions (at least two); the button is labelled with this name followed by the Label.", "type": "string", "minLength": 1 },
           "Description": { "type": "string" }
         }
       }
     },
     "Outputs": {
-      "description": "Every LED or function the host can set.",
+      "description": "Every LED or function the host can set. Optional; an EFIS panel has none.",
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -175,7 +174,7 @@
       }
     },
     "Displays": {
-      "description": "The numeric windows, written with a V command.",
+      "description": "The numeric windows, written with a V command. Optional.",
       "type": "array",
       "items": {
         "type": "object",

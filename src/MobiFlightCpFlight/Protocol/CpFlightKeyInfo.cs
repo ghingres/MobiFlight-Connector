@@ -8,7 +8,12 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The "on" position of a two-position switch.</summary>
         SwitchOn,
         /// <summary>The "off" position of a two-position switch. It shares the group label of its "on" key.</summary>
-        SwitchOff
+        SwitchOff,
+        /// <summary>
+        /// One position of a selector. Every position is a button of its own: it is pressed when the selector enters the
+        /// position and released when it leaves it. The positions of one selector share a group label.
+        /// </summary>
+        Position
     }
 
     /// <summary>One key (button or switch position) the panel reports with a fixed command such as <c>K021</c>.</summary>
@@ -28,14 +33,17 @@ namespace MobiFlightCpFlight.Protocol
 
         public CpFlightKeyKind Kind { get; }
 
-        /// <summary>The name of the switch the position belongs to, the same on both positions. Null for a momentary key.</summary>
+        /// <summary>The name of the switch or selector the position belongs to, the same on all its positions. Null for a momentary key.</summary>
         public string GroupLabel { get; }
 
         /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
         public string Description { get; }
 
-        /// <summary>The label of the button in the joystick definition: the name of the whole switch, or the label of a momentary key.</summary>
-        public string ButtonLabel => GroupLabel ?? Label;
+        /// <summary>
+        /// The label of the button in the joystick definition: the name of the whole switch, the name of the selector followed
+        /// by the position ("ND MODE MAP"), or the label of a momentary key.
+        /// </summary>
+        public string ButtonLabel => Kind == CpFlightKeyKind.Position ? $"{GroupLabel} {Label}" : GroupLabel ?? Label;
 
         public CpFlightKeyInfo(string command, string label, CpFlightKeyKind kind, int? button = null, string groupLabel = null,
             string description = "")

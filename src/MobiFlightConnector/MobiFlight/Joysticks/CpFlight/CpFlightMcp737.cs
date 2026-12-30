@@ -18,10 +18,16 @@ namespace MobiFlight.Joysticks.CpFlight
     /// <item><see cref="CpFlightInputMapper"/> turns keys, switch positions and knob values into the button and axis events MobiFlight expects.</item>
     /// <item><see cref="CpFlightOutputWriter"/> keeps the LED and display values the config wants and sends them once the panel is ready.</item>
     /// </list>
-    /// This class enumerates the devices of the joystick definition, takes the lock all three parts rely on, and raises
+    /// The base class enumerates the devices of the joystick definition, takes the lock all three parts rely on, and raises
     /// the events outside that lock. The panel never lights a button LED itself: the config does.
+    /// <para>
+    /// Modules can be chained to the panel (EFIS panels, radios). They talk through the panel's connection, and each one is
+    /// a MobiFlight controller of its own (<see cref="CpFlightModuleController"/>), so its buttons and axes are numbered on
+    /// their own. This class finds out which modules there are, creates their controllers, and gives every message to the
+    /// controller it belongs to.
+    /// </para>
     /// </summary>
-    internal class CpFlightMcp737 : Joystick
+    internal class CpFlightMcp737 : CpFlightController
     {
         /// <summary>Every MobiFlight joystick definition made for a CPFlight panel starts with this ("CPFlight MCP737PRO").</summary>
         public const string DefinitionPrefix = CpFlightJoystickInfo.InstanceNamePrefix;
@@ -34,26 +40,24 @@ namespace MobiFlight.Joysticks.CpFlight
             => instanceName is not null && instanceName.StartsWith(DefinitionPrefix, StringComparison.Ordinal);
 
         private readonly CpFlightEndpoint endpoint;
-        private readonly Func<DateTime> now;
-
-        // When the switch positions are sent to the simulator again, or null when they are not. Only touched with the gate held.
-        private DateTime? switchResendAt;
-        // The keys, LED outputs and displays of this panel, read from the device file of its model (for example device.mcp737el.json).
-        private readonly CpFlightDeviceDescription device;
-
-        // The three parts this adapter is built from. The adapter itself is only the MobiFlight side: it enumerates the
-        // devices of the joystick definition, raises the events and takes the lock; the parts do the panel work.
         private readonly CpFlightConnection connection;
-        private readonly CpFlightInputMapper inputs;
-        private readonly CpFlightOutputWriter outputs;
 
-        private readonly Lock gate = new();
-        private readonly HashSet<string> warned = new();
-        private bool shutdown;
+        // Every module this program can drive, the way to find its joystick definition, and the store of the offset values.
+        private readonly IReadOnlyList<CpFlightModuleDevice> knownModules;
+        private readonly Func<string, JoystickDefinition> findDefinition;
+        private readonly CpFlightOffsetStore offsetStore;
 
-        public override string Name => Definition?.InstanceName ?? DefinitionNameFor(endpoint?.Model);
+        // The modules found on the chain, in the order of their ids. Only touched with the gate held.
+        private readonly List<CpFlightModuleController> modules = [];
 
-        public override string Serial => this.endpoint.ControllerSerial;
+        // The modules found since the last update, which the owner has not been told about yet. Only touched with the gate held.
+        private List<CpFlightModuleController> newModules = [];
+
+        /// <summary>
+        /// Chained modules were found and have a controller now. The owner either adds a controller to MobiFlight or shuts it
+        /// down. Raised by <see cref="Update"/>, outside the lock.
+        /// </summary>
+        public event EventHandler<IReadOnlyList<CpFlightModuleController>> ModulesConnected;
 
         /// <summary>The panel entry this controller was made from (model, name, connection).</summary>
         internal CpFlightEndpoint Endpoint => endpoint;
@@ -278,8 +282,11 @@ namespace MobiFlight.Joysticks.CpFlight
         /// The store shared by every CPFlight panel, owned by the joystick manager. Null means the panel's offset values
         /// are not kept (a model without values never sends any).
         /// </param>
-        public CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, CpFlightOffsetStore offsetStore = null)
-            : this(definition, endpoint, CreateTransport(definition, endpoint), () => DateTime.UtcNow, offsetStore: offsetStore)
+        /// <param name="findDefinition">Finds the joystick definition of a module by its name; null means it is generated from the module's device file.</param>
+        public CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, CpFlightOffsetStore offsetStore = null,
+            Func<string, JoystickDefinition> findDefinition = null)
+            : this(definition, endpoint, CreateTransport(definition, endpoint), () => DateTime.UtcNow, offsetStore: offsetStore,
+                  knownModules: CpFlightModuleDeviceCatalog.All, findDefinition: findDefinition)
         {
         }
 
@@ -339,29 +346,49 @@ namespace MobiFlight.Joysticks.CpFlight
         // Testing seam: tests supply a fake port and clock, and may supply the device description.
         // Without one, the description is looked up in the catalog of device files on disk.
         internal CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, ICpFlightTransport transport, Func<DateTime> now,
-            CpFlightDeviceDescription device = null, CpFlightOffsetStore offsetStore = null)
-            : base(null, definition)
+            CpFlightDeviceDescription device = null, CpFlightOffsetStore offsetStore = null,
+            IReadOnlyList<CpFlightModuleDevice> knownModules = null, Func<string, JoystickDefinition> findDefinition = null)
+            : this(definition, endpoint, ResolveDevice(device, endpoint), transport, now, offsetStore, knownModules ?? [], findDefinition)
+        {
+        }
+
+        private CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, CpFlightDeviceDescription device, ICpFlightTransport transport,
+            Func<DateTime> now, CpFlightOffsetStore offsetStore, IReadOnlyList<CpFlightModuleDevice> knownModules, Func<string, JoystickDefinition> findDefinition)
+            : this(definition, endpoint, device, now, offsetStore, knownModules, findDefinition,
+                  new CpFlightConnection(NameOf(definition, endpoint), endpoint, device, transport, now, command => FindModuleKey(knownModules, command)))
+        {
+        }
+
+        private CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, CpFlightDeviceDescription device, Func<DateTime> now,
+            CpFlightOffsetStore offsetStore, IReadOnlyList<CpFlightModuleDevice> knownModules, Func<string, JoystickDefinition> findDefinition, CpFlightConnection connection)
+            : base(definition, NameOf(definition, endpoint), endpoint.ControllerSerial, endpoint.ConnectionText, device, connection, new Lock(), now)
+        {
+            this.endpoint = endpoint;
+            this.connection = connection;
+            this.knownModules = knownModules;
+            this.offsetStore = offsetStore;
+            this.findDefinition = findDefinition;
+
+            connection.ModulesReported += OnModulesReported;
+            connection.KeyReceived += OnKeyReceived;
+            connection.ValueReceived += OnValueReceived;
+            connection.StateDump += inputs.OnStateDump;
+
+            if (offsetStore is not null) ShareOffsetValues(offsetStore);
+        }
+
+        private static string NameOf(JoystickDefinition definition, CpFlightEndpoint endpoint)
+            => definition?.InstanceName ?? DefinitionNameFor(endpoint.Model);
+
+        private static CpFlightDeviceDescription ResolveDevice(CpFlightDeviceDescription device, CpFlightEndpoint endpoint)
         {
             ArgumentNullException.ThrowIfNull(endpoint);
-            this.endpoint = endpoint;
-            this.now = now;
-            this.device = device ?? CpFlightDeviceCatalog.Find(endpoint.Model)
+
+            return device ?? CpFlightDeviceCatalog.Find(endpoint.Model)
                 ?? throw new InvalidOperationException(
                     $"No device description for {endpoint.Model} was found. " +
                     $"Expected a {CpFlightDeviceDescriptionLoader.FilePattern} file below the '{CpFlightDeviceCatalog.DefaultFolder}' folder. " +
                     string.Join(" ", CpFlightDeviceCatalog.Problems));
-
-            connection = new CpFlightConnection(Name, endpoint, this.device, transport, now);
-            outputs = new CpFlightOutputWriter(Name, endpoint.ConnectionText, this.device, connection, now);
-            inputs = new CpFlightInputMapper(Name, this.device, outputs, ButtonEvent, AxisEvent);
-
-            connection.Started += (sender, e) => outputs.Restart();
-            connection.Ready += (sender, e) => FlushOutputs();
-            connection.KeyReceived += inputs.OnKeyReceived;
-            connection.ValueReceived += inputs.OnValueReceived;
-            connection.StateDump += inputs.OnStateDump;
-
-            if (offsetStore is not null) ShareOffsetValues(offsetStore);
         }
 
         // The offsets of this model's values are declared in the shared store, and every offset message the panel sends
@@ -372,50 +399,125 @@ namespace MobiFlight.Joysticks.CpFlight
             connection.OffsetValueReceived += (sender, e) => offsetStore.Write(e.Offset, e.Size, e.Value);
         }
 
+        // The key of any known module with this command, whether or not that module was found on this chain.
+        private static CpFlightKeyInfo FindModuleKey(IReadOnlyList<CpFlightModuleDevice> knownModules, string command)
+            => knownModules.Select(known => known.Device.FindKey(command)).FirstOrDefault(key => key is not null);
+
+        // The panel listed its modules, before it sends the first switch position. The gate is held.
+        private void OnModulesReported(object sender, EventArgs e)
+        {
+            var withoutFile = new List<string>();
+            foreach (var reported in connection.ReportedModules.ActiveModules)
+            {
+                var known = knownModules.FirstOrDefault(candidate => candidate.Module.Id == reported.Id);
+                if (known?.Device.Joystick is null)
+                {
+                    withoutFile.Add(reported.Id);
+                    continue;
+                }
+
+                AddModule(known, "the panel lists it");
+            }
+
+            if (withoutFile.Count > 0)
+            {
+                Log.Instance.log($"{Name}: these connected modules are not supported yet: {string.Join(", ", withoutFile)}.", LogSeverity.Info);
+            }
+        }
+
+        // Creates the controller of a module, unless it has one. The owner is told on the way out of the update. The gate is held.
+        private void AddModule(CpFlightModuleDevice known, string reason)
+        {
+            if (modules.Any(module => module.ModuleId == known.Module.Id)) return;
+
+            try
+            {
+                var definition = findDefinition?.Invoke(known.Device.Joystick.InstanceName) ?? CpFlightJoystickDefinitionBuilder.Build(known.Device);
+                var module = new CpFlightModuleController(definition, known, endpoint, connection, gate, now);
+                offsetStore?.DeclareValuesOf(known.Device);
+
+                modules.Add(module);
+                modules.Sort((first, second) => string.CompareOrdinal(first.ModuleId, second.ModuleId));
+                newModules.Add(module);
+                Log.Instance.log($"{Name}: module {module.ModuleId} is connected ({reason}): {module.Name}.", LogSeverity.Info);
+            }
+            catch (Exception ex)
+            {
+                // The panel and its other modules go on without this one.
+                Log.Instance.log($"{Name}: module {known.Module.Id} cannot be used ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Error);
+            }
+        }
+
+        // A key of the panel itself goes to the panel, a key of a module to that module. A key that nobody has ends up at
+        // the panel, which logs it.
+        private void OnKeyReceived(object sender, CpFlightKeyEventArgs e)
+        {
+            var target = device.FindKey(e.Command) is null ? FindModuleFor(e.Command, description => description.FindKey(e.Command) is not null) : null;
+            (target?.Inputs ?? inputs).OnKeyReceived(sender, e);
+        }
+
+        private void OnValueReceived(object sender, CpFlightValueEventArgs e)
+        {
+            var target = device.ReportsValue(e.Command) ? null : FindModuleFor(e.Command, description => description.ReportsValue(e.Command));
+            (target?.Inputs ?? inputs).OnValueReceived(sender, e);
+        }
+
+        /// <summary>
+        /// The module a message belongs to. Two EFIS panels send the same command for some buttons, so nobody can tell which
+        /// one was pressed: the first connected module takes it, and the button fires once.
+        /// <para>
+        /// A module does not always appear in the list of the panel (an audio panel was missing in a real capture). When a
+        /// message comes that only one known module sends, that module must be there, so it is added now.
+        /// </para>
+        /// </summary>
+        private CpFlightModuleController FindModuleFor(string command, Func<CpFlightDeviceDescription, bool> handles)
+        {
+            var connected = modules.FirstOrDefault(module => module.IsInUse && handles(module.Description));
+            if (connected is not null) return connected;
+
+            var senders = knownModules.Where(known => known.Device.Joystick is not null && handles(known.Device)).ToList();
+            if (senders.Count != 1) return null;
+
+            AddModule(senders[0], $"it sent {command}");
+            return modules.FirstOrDefault(module => module.IsInUse && module.ModuleId == senders[0].Module.Id);
+        }
+
         public override void Connect(IntPtr handle)
         {
             lock (gate)
             {
-                if (Buttons.Count == 0)
-                {
-                    EnumerateDevices();
-                    EnumerateOutputDevices();
-                }
-
+                EnumerateOnce();
                 connection.Start();
             }
         }
 
+        protected override void PollPanel()
+        {
+            connection.EnsureStarted();
+            connection.Poll();
+        }
+
         public override void Update()
         {
-            List<Action> toRaise;
+            base.Update();
+
+            List<CpFlightModuleController> connected;
             lock (gate)
             {
-                if (shutdown) return;
+                if (shutdown || newModules.Count == 0) return;
 
-                // A momentary press is released one update later.
-                toRaise = inputs.TakeReleases();
-
-                connection.EnsureStarted();
-                connection.Poll();
-                FlushOutputs();
-                ResendSwitchesWhenDue();
-
-                inputs.TakeEventsInto(toRaise);
+                connected = newModules;
+                newModules = [];
             }
 
-            // Raised outside the lock: handlers may call back into SetOutputDeviceState. Each one is guarded on its own,
-            // so a handler that throws cannot swallow the events queued behind it (a lost release leaves a button pressed).
-            foreach (var raise in toRaise)
+            // Outside the lock, because the owner adds the controllers to MobiFlight, which may call back into this one.
+            try
             {
-                try
-                {
-                    raise();
-                }
-                catch (Exception ex)
-                {
-                    Log.Instance.log($"{Name}: a handler of a panel input threw {ex.GetType().Name}: {ex.Message}", LogSeverity.Error);
-                }
+                ModulesConnected?.Invoke(this, connected);
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"{Name}: adding the connected modules failed ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Error);
             }
         }
 
@@ -428,240 +530,6 @@ namespace MobiFlight.Joysticks.CpFlight
             }
 
             base.Shutdown();
-        }
-
-        protected override void EnumerateDevices()
-        {
-            Buttons.Clear();
-            Axes.Clear();
-            inputs.ResetMapping();
-
-            Definition?.Inputs?.ForEach(input =>
-            {
-                if (input.Type == JoystickDeviceType.Button)
-                {
-                    Buttons.Add(new JoystickDevice { Name = input.Name, Label = input.Label, Type = DeviceType.Button, JoystickDeviceType = JoystickDeviceType.Button });
-                    inputs.MapButton(input.Id, Buttons.Count - 1);
-                }
-                else if (input.Type == JoystickDeviceType.Axis)
-                {
-                    Axes.Add(new JoystickDevice { Name = input.Name, Label = input.Label, Type = DeviceType.AnalogInput, JoystickDeviceType = JoystickDeviceType.Axis });
-
-                    // The device file says which message belongs to the axis: the Command of the encoder with this AxisId.
-                    var encoder = device.FindEncoderByAxisId(input.Id);
-                    if (encoder is null)
-                    {
-                        // Only a joystick file someone wrote by hand can name such an axis. It stays in the list, so a
-                        // config that uses it still shows it, but the panel never reports a value for it.
-                        Log.Instance.log($"{Name}: axis {input.Id} ('{input.Label}') of the joystick definition is not an AxisId in the device file of {device.Model}, so it never reports a value.", LogSeverity.Warn);
-                        return;
-                    }
-
-                    inputs.MapAxis(encoder.Command, Axes.Count - 1);
-                }
-            });
-        }
-
-        // Raises the current switch positions again, as the base class does for DirectInput devices.
-        public override void Retrigger()
-        {
-            lock (gate)
-            {
-                inputs.QueueSwitchPresses();
-            }
-        }
-
-        /// <summary>
-        /// The simulator connected or loaded an aircraft while a config runs: the position of every switch, ON and OFF, is
-        /// sent again once the aircraft had time to load (<c>SwitchResendMs</c> in the device file). Without this the
-        /// simulator never learns the positions, because they were sent when the config started, before it was there.
-        /// Another call before that moment starts the wait again. Safe to call from any thread.
-        /// </summary>
-        internal void ScheduleSwitchResend()
-        {
-            lock (gate)
-            {
-                if (shutdown) return;
-
-                switchResendAt = now() + this.device.Timing.SwitchResend;
-            }
-        }
-
-        /// <summary>Drops a resend that is still waiting, because the config stopped. Safe to call from any thread.</summary>
-        internal void CancelSwitchResend()
-        {
-            lock (gate)
-            {
-                switchResendAt = null;
-            }
-        }
-
-        /// <summary>True while the switch positions wait to be sent again.</summary>
-        internal bool IsSwitchResendPending
-        {
-            get
-            {
-                lock (gate)
-                {
-                    return switchResendAt is not null;
-                }
-            }
-        }
-
-        // Queues the switch positions when their moment has come. Call with the gate held.
-        private void ResendSwitchesWhenDue()
-        {
-            if (switchResendAt is null || now() < switchResendAt) return;
-
-            switchResendAt = null;
-            var queued = inputs.QueueSwitchPositions();
-            Log.Instance.log($"{Name}: sending {queued} switch positions again, because the simulator loaded an aircraft.", LogSeverity.Info);
-        }
-
-        private Action ButtonEvent(int index, MobiFlightButton.InputEvent inputEvent)
-        {
-            var device = Buttons[index];
-            return () => TriggerButtonPressed(this, new InputEventArgs
-            {
-                Controller = new Controller { Name = Name, Serial = Serial },
-                Device = new DeviceReference { Type = device.Type, Name = device.Name, Label = device.Label },
-                InputType = DeviceType.Button,
-                Value = (int)inputEvent
-            });
-        }
-
-        private Action AxisEvent(int index, double value)
-        {
-            var device = Axes[index];
-            return () => TriggerButtonPressed(this, new InputEventArgs
-            {
-                Controller = new Controller { Name = Name, Serial = Serial },
-                Device = new DeviceReference { Type = device.Type, Name = device.Name, Label = device.Label },
-                InputType = DeviceType.AnalogInput,
-                Value = value
-            });
-        }
-
-        protected override void EnumerateOutputDevices()
-        {
-            Lights.Clear();
-
-            Definition?.Outputs?.ForEach(device =>
-            {
-                if (device.Type == DeviceType.LcdDisplay.ToString())
-                {
-                    Lights.Add(new JoystickOutputDisplay
-                    {
-                        Name = device.Id,
-                        Label = device.Label,
-                        Type = DeviceType.LcdDisplay,
-                        Cols = device.Cols,
-                        Lines = device.Lines,
-                        Byte = device.Byte
-                    });
-                }
-                else
-                {
-                    Lights.Add(new JoystickOutputDevice
-                    {
-                        Name = device.Id,
-                        Label = device.Label,
-                        Byte = device.Byte,
-                        Bit = device.Bit
-                    });
-                }
-            });
-        }
-
-        public override IEnumerable<DeviceType> GetConnectedOutputDeviceTypes()
-        {
-            return [DeviceType.Output, DeviceType.LcdDisplay];
-        }
-
-        protected override void OnSetOutputDeviceState(string name, byte state)
-        {
-            lock (gate)
-            {
-                var light = Lights.FirstOrDefault(l => l.Type != DeviceType.LcdDisplay && (l.Label == name || l.Name == name));
-                var output = light is null ? null : this.device.FindOutput(light.Name);
-                if (output is null)
-                {
-                    Log.Instance.log($"{Name}: unknown output '{name}'.", LogSeverity.Debug);
-                    return;
-                }
-
-                light.State = state;
-                outputs.SetLed(output.Id, output.NormalizeState(state));
-                RequiresOutputUpdate = outputs.RequiresUpdate;
-            }
-        }
-
-        protected override void OnSetLcdDisplay(string address, string value)
-        {
-            lock (gate)
-            {
-                var display = this.device.FindDisplayById(address);
-                if (display is null)
-                {
-                    if (warned.Add("address " + address))
-                        Log.Instance.log($"{Name} received a display value for unknown address '{address}'.", LogSeverity.Warn);
-                    return;
-                }
-
-                // A blank value means "clear this window", for example the end of test mode. The panel has no
-                // generic blank command, so leave the window showing what it shows and do not treat it as bad input.
-                if (string.IsNullOrWhiteSpace(value))
-                {
-                    Log.Instance.log($"{Name} ({this.endpoint.ConnectionText}) ignored a blank value for '{address}'.", LogSeverity.Debug);
-                    return;
-                }
-
-                if (!CpFlightMcp737DisplayFormatter.TryFormat(display, value, out string command))
-                {
-                    if (warned.Add("value " + address))
-                        Log.Instance.log($"{Name} received non-numeric value '{value}' for '{address}', ignoring.", LogSeverity.Warn);
-                    return;
-                }
-
-                if (Lights.Find(l => l.Name == address) is JoystickOutputDisplay lcd) lcd.Text = value;
-
-                double? raw = CpFlightMcp737DisplayFormatter.TryParseNumber(value, out double number) ? number : null;
-                outputs.SetDisplay(display.Command, command, raw, value);
-                RequiresOutputUpdate = outputs.RequiresUpdate;
-            }
-        }
-
-        public override void UpdateOutputDeviceStates()
-        {
-            lock (gate)
-            {
-                FlushOutputs();
-            }
-        }
-
-        // Turns the button LEDs off when the config stops. The battery state stays as the config left it.
-        // The display windows are left showing what they show, but the writer forgets the values the config wanted
-        // (see CpFlightOutputWriter.PrepareStop).
-        protected override void OnStop()
-        {
-            lock (gate)
-            {
-                outputs.PrepareStop();
-
-                foreach (var light in Lights)
-                {
-                    light.State = 0;
-                }
-
-                FlushOutputs();
-            }
-        }
-
-        // Sends what changed since the last flush, and keeps the base class flag in step with the writer.
-        private void FlushOutputs()
-        {
-            outputs.Flush();
-            RequiresOutputUpdate = outputs.RequiresUpdate;
         }
     }
 }

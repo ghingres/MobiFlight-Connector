@@ -53,7 +53,8 @@ every module id in a `MOD485` message counts as unknown, so a damaged file never
 
 | `Modules[].Id` | A module id exactly as the panel chain writes it in `MOD485`, for example `EFI1` or `M_NAV1`: letters, digits and `_`, up to 16 characters. Unique. |
 | `Modules[].Description` | A short readable description. Not used by the protocol. |
-| `Modules[].Device` | Optional. The device file of the module, for example `device.efis.json`. Leave it out while no file describes the module. |
+| `Modules[].Device` | Optional. The device file of the module, for example `device.efis.json`. Several modules can link the same file, but not the file of a model. Leave it out while no file describes the module; the program then only logs that the module is there. |
+| `Modules[].Placeholders` | Optional, only with `Device`. What the `{Name}` marks of the device file stand for in this module; see [below](#one-file-for-several-modules). |
 
 Defaults are suggestions only: the user can change the address and the port. Do not enter a value that has not been
 checked against the vendor's manual or a capture; leave the field out instead.
@@ -72,6 +73,24 @@ That `M_` rule is the only part of the module table that is code.
 To add a module id, add one entry to `Modules`. Ids that CPFlight's TestCPflightHardware program rejected (`WXR_`,
 `WXR1`, `VHF1`, `VHF2`, `DME1`, `DME2`) are deliberately not listed. Do not enter an id that has not been seen in a real
 `MOD485` line or a vendor document.
+
+### One file for several modules
+
+The two EFIS panels send the same commands except for one digit. One device file describes both, with a mark where they
+differ, and each module says what the mark stands for:
+
+```json
+{ "Id": "EFI1", "Device": "device.efis.json", "Placeholders": { "Side": "0", "Name": "CAPT" } },
+{ "Id": "EFI2", "Device": "device.efis.json", "Placeholders": { "Side": "1", "Name": "F/O" } }
+```
+
+`"Command": "B0{Side}1"` in the file is then `B001` for the captain and `B011` for the first officer. The marks are filled
+in when the file is loaded, before it is checked. A mark without a value and a value that the file does not use are both
+errors. Every module becomes a MobiFlight controller of its own, so its `InstanceName` needs a mark too
+(`CPFlight EFIS737 {Name}`), and two modules can use the same button numbers.
+
+No shipped module links a file yet. Examples of both files are in `docs/cpflight/examples` of the
+repository.
 
 ## Rules
 

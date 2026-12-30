@@ -16,7 +16,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
         /// <summary>
         /// The definition the device file describes, or null when the file has no Joystick block. The inputs are the
-        /// momentary keys, the switches (one button each, the one of the "on" key) and the encoders; the outputs are the
+        /// momentary keys, the switches (one button each, the one of the "on" key), the selector positions and the encoders; the outputs are the
         /// LEDs and functions, then the windows. Each group keeps the order of the file.
         /// </summary>
         public static JoystickDefinition Build(CpFlightDeviceDescription device)
@@ -39,6 +39,7 @@ namespace MobiFlight.Joysticks.CpFlight
             [
                 .. ButtonsOfKind(device, CpFlightKeyKind.Momentary),
                 .. ButtonsOfKind(device, CpFlightKeyKind.SwitchOn),
+                .. ButtonsOfKind(device, CpFlightKeyKind.Position),
                 .. device.Encoders.Select(encoder => new JoystickInput { Id = encoder.AxisId, Type = JoystickDeviceType.Axis, Label = encoder.Label })
             ];
 

@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "EXAMPLE of the stage 2 module table. The program does not read it, and today's schema refuses Placeholders.",
+    "EXAMPLE of a module table that links a device file. The program does not read this file, but it supports everything in Modules.",
     "Only the parts that matter for the EFIS are shown; the real file keeps all its families and modules.",
     "Every connected module is its own MobiFlight controller, so its buttons and axes are numbered on their own and cannot clash with the MCP or another module."
   ],
