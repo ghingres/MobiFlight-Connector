@@ -5,7 +5,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 {
     /// <summary>
     /// Tests the *.json.example files. The program skips them, so only these tests notice a mistake in one: they are copied to
-    /// a folder of their own without the ".example" and loaded as if a user had renamed them.
+    /// a folder of their own without the ".example", next to the real device files, and loaded as if a user had renamed them.
     /// </summary>
     [TestClass]
     public class ExampleFilesTests
@@ -24,7 +24,12 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var folder = Directory.CreateTempSubdirectory("cpflight-examples-").FullName;
             try
             {
-                foreach (var schema in Directory.GetFiles(TestDevices.DeviceFolder, "*.schema.json")) File.Copy(schema, Path.Combine(folder, Path.GetFileName(schema)));
+                // The example configuration takes the place of the real one.
+                foreach (var real in Directory.GetFiles(TestDevices.DeviceFolder, "*.json").Where(file => Path.GetFileName(file) != CpFlightFamilyCatalog.FileName))
+                {
+                    File.Copy(real, Path.Combine(folder, Path.GetFileName(real)));
+                }
+
                 foreach (var example in ExampleFiles()) File.Copy(example, Path.Combine(folder, Path.GetFileNameWithoutExtension(example)));
 
                 List<string> problems = [];
@@ -61,24 +66,23 @@ namespace MobiFlightCpFlight.Protocol.Tests
         public void Examples_ShouldAllBeLinked_WhenTheExampleConfigurationIsRead()
         {
             // Arrange
-            var deviceExamples = ExampleFiles().Select(Path.GetFileNameWithoutExtension).Where(name => name.StartsWith("device.") && !name.StartsWith("device.mcp"));
+            var deviceExamples = ExampleFiles().Select(Path.GetFileNameWithoutExtension).Where(name => name.StartsWith("device."));
 
             // Act
-            var linked = examples.Value.Modules.Select(module => module.Module.Device).Distinct();
+            var linked = examples.Value.Modules.Select(module => module.Module.Device).ToHashSet();
 
             // Assert
-            CollectionAssert.AreEquivalent(deviceExamples.ToArray(), linked.ToArray());
+            Assert.IsEmpty(deviceExamples.Where(name => !linked.Contains(name)));
         }
 
         [TestMethod]
-        public void Examples_ShouldEqualTheRealFile_WhenThereIsOne()
+        public void Examples_ShouldNotExist_WhenTheDeviceHasARealFile()
         {
-            foreach (var real in Directory.GetFiles(TestDevices.DeviceFolder, "device.*.json"))
-            {
-                // Act / Assert
-                Assert.IsTrue(File.Exists(real + ExampleEnding), $"{Path.GetFileName(real)} has no example.");
-                Assert.IsTrue(JToken.DeepEquals(ReadWithoutComment(real), ReadWithoutComment(real + ExampleEnding)), $"{Path.GetFileName(real)} differs from its example.");
-            }
+            // Act: a copy of a real file would have to be changed twice.
+            var duplicates = Directory.GetFiles(TestDevices.DeviceFolder, "device.*.json").Where(real => File.Exists(real + ExampleEnding)).Select(Path.GetFileName);
+
+            // Assert
+            Assert.IsEmpty(duplicates, "Delete the example of a device that has a real file: " + string.Join(", ", duplicates));
         }
 
         [TestMethod]

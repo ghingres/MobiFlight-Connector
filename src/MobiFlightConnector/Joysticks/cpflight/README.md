@@ -9,7 +9,7 @@ panel can be changed or added without changing the program.
 | `device.mcp737el.json`, `device.mcp737ng.json`, `device.mcp737pro.json` | The **device files**: the keys, LEDs and display windows of one model, plus what the guided test needs (test values, what to switch on before a window is tested and off after it). |
 | `device.efis.json` | The device file of a chained **module**: the EFIS panels. One file for both sides; the `Modules` table of the configuration file fills in the differences. |
 | `device.nav.json`, `device.com.json` | The device files of the radio panels NAV1 and NAV2, and COM1 and COM2, used the same way. |
-| `*.json.example` | **Examples**: one for every device whose commands are known, also for modules that have no real file yet, and the configuration file that links them all. The program does not load them, because their names do not end in `.json`. `docs/example-files.md` lists them and says how to try one. |
+| `*.json.example` | **Examples**: one for every chained module that has no real file yet but whose commands are known, and the configuration file that links them. The program does not load them, because their names do not end in `.json`. `docs/example-files.md` lists them and says how to try one. |
 | `cpflight-device.schema.json` | The rules a device file must follow. An editor such as Visual Studio uses it (through the `$schema` line) to check the file and to show what each field means. |
 
 MobiFlight's joystick definition of a panel (its inputs and outputs in a config) is generated from the device file at every
