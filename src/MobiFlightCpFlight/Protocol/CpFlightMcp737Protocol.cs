@@ -135,6 +135,23 @@ namespace MobiFlightCpFlight.Protocol
             return true;
         }
 
+        /// <summary>
+        /// Reads the number of a relative knob: the direction (0 is down, 1 is up) and the step as three digits. "1010" is
+        /// +10 and "0002" is -2. Returns false for any other text, and for a step of zero, which changes nothing.
+        /// </summary>
+        public static bool TryParseRelativeStep(string payload, out int step)
+        {
+            const int PayloadLength = 4; // the direction and three digits
+            step = 0;
+
+            var text = payload?.Trim() ?? string.Empty;
+            if (text.Length != PayloadLength || !IsAllDigits(text, 0) || text[0] > '1') return false;
+
+            var size = int.Parse(text.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture);
+            step = text[0] == '1' ? size : -size;
+            return size > 0;
+        }
+
         private static bool IsAllDigits(string s, int from)
         {
             for (int i = from; i < s.Length; i++)

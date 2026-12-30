@@ -40,7 +40,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 - A PRO chain names its modules in one `MOD485` message, for example `MOD485EFI1EFI2NAV1M_NAV1`. The ids have no separator and are 4 to 7 characters long, so MobiFlight reads them with a table of known ids (longest match first). An id the table does not know is logged once and skipped; the ids after it are still read.
 - Some modules exist in two versions, the original and an upgraded one with `M_` in front (`NAV1` and `M_NAV1`). When both are listed, the upgraded one is used, as CPFlight's own test program does. The log says so.
 - A chain with many modules sends a `MOD485` line of about 120 bytes. Messages up to 512 bytes are accepted (the limit was 64 before, which dropped the module list of a large chain).
-- Each module with a device file becomes a MobiFlight controller of its own (`JS-CPFLIGHT-MCP737PRO-1-EFI1`), on the connection of the panel. It appears a few seconds after the panel, when the panel has listed its modules. **No module has a shipped device file yet**, so for now the log only names them. See "Chained modules" in `docs/cpflight/architecture.md`.
+- Each module with a device file becomes a MobiFlight controller of its own (`JS-CPFLIGHT-MCP737PRO-1-EFI1`), on the connection of the panel. It appears a few seconds after the panel, when the panel has listed its modules. The **EFIS panels** (EFI1 and EFI2) have a device file, written from CPFlight's documents and **not tested on hardware**; the log only names the other modules. Their MINS and BARO knobs give the step on an axis (`$+@` in an input action) and press a button for each direction, see "Relative encoders" in `docs/cpflight/adding-a-device.md`. See "Chained modules" in `docs/cpflight/architecture.md`.
 
 ## Capturing traffic (for devices the developers do not own)
 - A panel entry can be set to capture its traffic: every byte in both directions goes, with timestamps, to a file in the `CpFlightCaptures` folder next to `log.txt`, together with notes about what the owner was doing. The serial number is masked, no address or user name is written, and the file is limited to 20 MiB. Nothing is uploaded.
@@ -56,7 +56,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 ## Known limits
 - Tested on the MCP737EL, firmware 116, only. The MCP737NG and MCP737PRO (USB and TCP/IP) are described by device files but have not been run on hardware.
 - Firmware 124, sessions longer than about 16 minutes and USB-only powered panels are not covered.
-- Only the mode control panel is supported. The module list a panel chain reports in its `MOD485` message is read into known modules (EFIS, radios, ATC, MIPs, audio, radar and so on) and unknown ids are logged and ignored, but no chained module has a device file yet, and neither are the standalone Ethernet devices (CDU737PRO, the overhead panels).
+- Only the mode control panel and the EFIS panels chained to it are supported. The module list a panel chain reports in its `MOD485` message is read into known modules (EFIS, radios, ATC, MIPs, audio, radar and so on) and unknown ids are logged and ignored, but the other chained modules have no device file yet, and neither are the standalone Ethernet devices (CDU737PRO, the overhead panels).
 - The offset value store and the `E0` messages that radio panels send are in place, but no shipped device file has values yet, so nothing uses them.
 
 ## Documentation

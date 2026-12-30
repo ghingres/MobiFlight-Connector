@@ -15,7 +15,7 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Timing` (optional, top level) | file | Waiting times in milliseconds: `KnobHoldMs` (500: a window is left alone this long after a knob turn), `LedVerifyMs` (300: changed LEDs are sent again after this), `CommandSettleMs` (300, also the minimum: the gap between output test commands, because the panel drops commands that come faster), `SwitchResendMs` (5000: the switch positions are sent to the simulator again this long after it loaded an aircraft; raise it when a slow aircraft ignores them), `WriteStallMs` (2000: a serial port that takes longer to accept one command counts as lost and is opened again), `CloseWaitMs` (1000: closing the serial port waits at most this long for the last commands). A missing field gets the value shown here. |
 | `Keys` | button, or position of a switch or selector | `Command`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`, `Position`), `Button` (not on `SwitchOff`), `GroupLabel` (not on `Momentary`), optional `Description` |
 | `Outputs` | LED or function the program can set | `Id`, `States`, optional `Label`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `StateAfterStart`, `SendFirst`, `PanelPower`, `Description` |
-| `Encoders` (optional) | knob or selector that reports a number | `Command`, `Label`, `AxisId`, optional `Description` |
+| `Encoders` (optional) | knob or selector that reports a number | `Command`, `Label`, `AxisId`, optional `Kind` (`Absolute` or `Relative`), `DecreaseButton` and `IncreaseButton` (`Relative` only), `Description` |
 | `Displays` | numeric window | `Command`, `Id`, `Label`, `Format` (see below), optional `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
 | `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
 
@@ -29,6 +29,7 @@ lists, in a field that is called `Command` for a key, an encoder and a display, 
 | `K021` | panel to program | `Keys`: `Command` is the whole message | N1 pressed |
 | `L0121`, `X1102` | program to panel | `Outputs`: one whole command for each state in `States` | N1 LED on, speed window shown |
 | `V03` + value | panel to program | `Encoders`: `Command` is the part before the value | heading knob turned to 090: `V03 090` |
+| `V10` + direction + step | panel to program | `Encoders` of the `Kind` `Relative` | MINS knob 10 up: `V101010` |
 | `V03` + value | program to panel | `Displays`: `Command` is the part before the value | show 090 in the heading window |
 | `E0` + offset, size, value | panel to program | `Values`: the offset | see [Values](#values) |
 
@@ -85,6 +86,26 @@ window, so it is only in `Encoders`. The value is absolute (the heading), not a 
 
 `AxisId` is the axis in MobiFlight, 48 to 55, each used once. Saved configs refer to an axis by a name made from it, so do not
 change it on a panel in use.
+
+#### Relative encoders
+
+The MINS and BARO knobs of an EFIS have no window, and the panel does not know the value. They report a step: a direction
+(0 is down, 1 is up) and three digits, so `V101010` is 10 up and `V100002` is 2 down.
+
+```json
+{ "Command": "V10", "Label": "MINS", "Kind": "Relative", "AxisId": 48, "DecreaseButton": 36, "IncreaseButton": 37 }
+```
+
+Such a knob gives a config two ways to use it. Use one of them, not both:
+
+- **The axis gives the step with its sign.** In an input action `$` is the current value and `@` is the step, so `$+@`
+  adds it. This works for FSUIPC offsets, MobiFlight variables, X-Plane datarefs and ProSim. MSFS custom code has no `$`.
+- **The two buttons** are pressed once for every message, whatever the step is. They are for simulators that only take
+  "one up" and "one down", such as the PMDG aircraft (`35507 (>K:ROTOR_BRAKE)` is one notch up of the captain's MINS). A fast
+  turn moves the value more slowly there than the step says.
+
+"Scan for input" finds the button; pick the axis from the list. A step is never repeated when a config starts. The button
+numbers must differ from those of the keys, and a relative encoder cannot have the `Command` of a display.
 
 ## How a window shows a value
 

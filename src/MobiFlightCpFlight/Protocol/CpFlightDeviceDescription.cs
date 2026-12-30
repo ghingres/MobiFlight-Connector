@@ -214,7 +214,11 @@ namespace MobiFlightCpFlight.Protocol
 
         /// <summary>True when the panel or module reports numbers with this command (for example "V03"): it has a knob or a window for it.</summary>
         public bool ReportsValue(string command)
-            => FindDisplay(command) is not null || Encoders.Any(encoder => encoder.Command == command);
+            => FindDisplay(command) is not null || FindEncoder(command) is not null;
+
+        /// <summary>The encoder with this command, for example "V10", or null when the device has none.</summary>
+        public CpFlightEncoderInfo FindEncoder(string command)
+            => Encoders.FirstOrDefault(encoder => encoder.Command == command);
 
         /// <summary>The switch one of whose two positions the panel reports with this command, or null for a momentary or unknown key.</summary>
         public CpFlightSwitchGroup FindSwitchGroup(string command)

@@ -123,6 +123,138 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
+        #region Relative encoders
+
+        private static string EncoderJson(string encoder, string displays = "")
+            => EfisJson().Replace("\"Keys\"", $"\"Encoders\": [ {{ \"Command\": \"V10\", \"Label\": \"MINS\", \"AxisId\": 48{encoder} }} ], \"Displays\": [ {displays} ], \"Keys\"");
+
+        [TestMethod]
+        public void Parse_ShouldReadTheTwoButtons_WhenTheEncoderIsRelative()
+        {
+            // Act
+            var encoder = Parse(EncoderJson(""", "Kind": "Relative", "DecreaseButton": 3, "IncreaseButton": 4"""), FirstOfficer).Encoders.Single();
+
+            // Assert
+            Assert.AreEqual(CpFlightEncoderKind.Relative, encoder.Kind);
+            Assert.AreEqual((3, "MINS DEC"), (encoder.DecreaseButton.Value, encoder.DecreaseLabel));
+            Assert.AreEqual((4, "MINS INC"), (encoder.IncreaseButton.Value, encoder.IncreaseLabel));
+        }
+
+        [TestMethod]
+        [DataRow(""", "Kind": "Relative", "DecreaseButton": 3""", "", "needs a DecreaseButton and an IncreaseButton")]
+        [DataRow(""", "DecreaseButton": 3, "IncreaseButton": 4""", "", "is Absolute, so it cannot have")]
+        [DataRow(""", "Kind": "Relative", "DecreaseButton": 1, "IncreaseButton": 4""", "", "Duplicate button number 1")]
+        [DataRow(""", "Kind": "Relative", "DecreaseButton": 3, "IncreaseButton": 4""", """{ "Command": "V10", "Id": "LCD", "Label": "LCD", "Format": { "Kind": "Degrees" } }""", "no display can have the same Command")]
+        public void Parse_ShouldFail_WhenTheEncoderIsWrong(string encoder, string displays, string expectedInMessage)
+        {
+            // Act
+            var message = ParseExpectingFailure(EncoderJson(encoder, displays), FirstOfficer);
+
+            // Assert
+            StringAssert.Contains(message, expectedInMessage);
+        }
+
+        [TestMethod]
+        [DataRow("1010", true, 10)]
+        [DataRow("0002", true, -2)]
+        [DataRow(" 1999", true, 999)]
+        [DataRow("1000", false, 0)]
+        [DataRow("2001", false, 0)]
+        [DataRow("090", false, 0)]
+        [DataRow("+010", false, 0)]
+        [DataRow(null, false, 0)]
+        public void TryParseRelativeStep_ShouldReadDirectionAndStep_WhenTheTextHasBoth(string payload, bool expected, int expectedStep)
+        {
+            // Act
+            var result = CpFlightMcp737Protocol.TryParseRelativeStep(payload, out int step);
+
+            // Assert
+            Assert.AreEqual(expected, result);
+            Assert.AreEqual(expectedStep, step);
+        }
+
+        #endregion
+
+        #region Shipped EFIS file
+
+        // The shipped file, read once for each module that links it.
+        private static readonly Lazy<List<CpFlightModuleDevice>> shippedModules = new(() =>
+        {
+            List<string> problems = [];
+            var modules = CpFlightModuleDeviceCatalog.LoadFolder(TestDevices.DeviceFolder, problems);
+            Assert.IsEmpty(problems, string.Join(" ", problems));
+            return modules;
+        });
+
+        private static CpFlightDeviceDescription Shipped(string moduleId) => shippedModules.Value.Single(module => module.Module.Id == moduleId).Device;
+
+        [TestMethod]
+        [DataRow("EFI1", "CPFlight EFIS737 CAPT", "B001 M005 S008 K070 K063 V10 V11")]
+        [DataRow("EFI2", "CPFlight EFIS737 F/O", "B011 M015 S018 K170 K163 V12 V13")]
+        public void ShippedEfis_ShouldHaveTheCommandsOfItsSide_WhenTheModuleIsLoaded(string moduleId, string expectedName, string expectedCommands)
+        {
+            // Act
+            var device = Shipped(moduleId);
+            var commands = device.Keys.Select(key => key.Command).Concat(device.Encoders.Select(encoder => encoder.Command)).ToList();
+
+            // Assert
+            Assert.AreEqual(expectedName, device.Joystick.InstanceName);
+            CollectionAssert.IsSubsetOf(expectedCommands.Split(' '), commands);
+        }
+
+        [TestMethod]
+        public void ShippedEfis_ShouldShareOnlyTheFourCommonButtons_WhenBothSidesAreCompared()
+        {
+            // Act
+            var shared = Shipped("EFI1").Keys.Select(key => key.Command).Intersect(Shipped("EFI2").Keys.Select(key => key.Command)).ToArray();
+
+            // Assert
+            CollectionAssert.AreEquivalent(new[] { "K044", "K045", "K048", "K049" }, shared);
+            Assert.IsEmpty(Shipped("EFI1").Encoders.Select(encoder => encoder.Command).Intersect(Shipped("EFI2").Encoders.Select(encoder => encoder.Command)));
+        }
+
+        [TestMethod]
+        public void ShippedEfis_ShouldNotUseACommandOfThePanel_WhenComparedWithTheMcp()
+        {
+            // Act
+            var panelCommands = TestDevices.Mcp737el().Keys.Select(key => key.Command).ToList();
+
+            // Assert
+            Assert.IsEmpty(shippedModules.Value.SelectMany(module => module.Device.Keys).Select(key => key.Command).Intersect(panelCommands));
+        }
+
+        [TestMethod]
+        [DataRow("device.efis.json", "Keys", "Encoders", "Joystick")]
+        [DataRow("cpflight.config.json", "Modules")]
+        public void ExampleFile_ShouldAgreeWithTheRealFile_WhenBothAreRead(string fileName, params string[] sections)
+        {
+            // Arrange
+            var real = JObject.Parse(File.ReadAllText(Path.Combine(TestDevices.DeviceFolder, fileName)));
+            var example = JObject.Parse(File.ReadAllText(Path.Combine(TestDevices.DeviceFolder, fileName + ".example")));
+
+            // Act / Assert: the example of the configuration file shows a part of the modules.
+            foreach (var section in sections)
+            {
+                var expected = section == "Modules" ? new JArray(real[section].Where(module => module["Device"] is not null)) : real[section];
+                Assert.IsTrue(JToken.DeepEquals(expected, example[section]), $"{fileName}.example differs from {fileName} in {section}.");
+            }
+        }
+
+        [TestMethod]
+        public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheEfisFileIsUnchanged()
+        {
+            // Arrange
+            var checkedInPage = File.ReadAllText(Path.Combine(TestDevices.RepositoryRoot, "docs", "cpflight", "efis737.md")).Replace("\r\n", "\n");
+
+            // Act
+            var generatedPage = CpFlightDeviceDocumentation.ToMarkdown(Shipped("EFI1"));
+
+            // Assert
+            Assert.AreEqual(checkedInPage, generatedPage, "docs/cpflight/efis737.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for module EFI1.");
+        }
+
+        #endregion
+
         #region Module table
 
         private static void WithFolder(string modules, Action<string> test, string efisJson = null)
@@ -136,7 +268,11 @@ namespace MobiFlightCpFlight.Protocol.Tests
                 var config = JObject.Parse(File.ReadAllText(configFile));
                 config["Modules"] = JArray.Parse("[" + modules + "]");
                 File.WriteAllText(configFile, config.ToString());
-                if (efisJson is not null) File.WriteAllText(Path.Combine(folder, "device.efis.json"), efisJson);
+
+                // The test's own module file takes the place of the shipped one, or there is none.
+                var efisFile = Path.Combine(folder, "device.efis.json");
+                File.Delete(efisFile);
+                if (efisJson is not null) File.WriteAllText(efisFile, efisJson);
 
                 test(folder);
             }

@@ -1,10 +1,6 @@
 {
-  "$comment": [
-    "EXAMPLE of a module file. The program does not read it, and today's schema refuses its Encoders (Kind Relative) and this list of comments. The rest is supported.",
-    "One file for both EFIS panels. {Side}, {Name}, {MinsKnob} and {BaroKnob} are filled in from Placeholders in cpflight.config.json, once for each connected panel.",
-    "Each EFIS panel is its own MobiFlight controller, so both use the same button numbers. Saved configs use them: never change one on a panel in use.",
-    "A command without a placeholder is the same on both panels. It fires once, on the controller of the lowest connected panel."
-  ],
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file, the same as device.efis.json. The program does not read it. One file for both EFIS panels: {Side}, {Name}, {MinsKnob} and {BaroKnob} are filled in from the Placeholders of EFI1 and EFI2 in cpflight.config.json. Each panel is its own MobiFlight controller, so both use the same button numbers; saved configs refer to them, so never change one. A command without a placeholder is the same on both panels and fires once, on the lowest connected panel.",
   "Model": "EFIS737",
   "Label": "CPFlight 737 EFIS control panel {Name}",
   "Joystick": {"InstanceName": "CPFlight EFIS737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -53,11 +49,9 @@
     {"Command": "K{Side}63", "Button": 35, "Label": "HPA", "Kind": "Position", "GroupLabel": "BARO REF {Name}"}
   ],
   "Encoders": [
-    {"Command": "{MinsKnob}", "Label": "MINS {Name}", "Kind": "Relative",
-     "DecreaseButton": 36, "IncreaseButton": 37, "FastFrom": 10, "FastDecreaseButton": 38, "FastIncreaseButton": 39,
-     "Description": "The command is followed by the direction (0 = decrease, 1 = increase) and a step of three digits: V101010 is captain MINS, increase, step 10. A step of FastFrom or more presses the fast button. FastFrom is a GUESS: CPFlight's documents disagree on the steps (1 and 10, or 2)."},
-    {"Command": "{BaroKnob}", "Label": "BARO {Name}", "Kind": "Relative",
-     "DecreaseButton": 40, "IncreaseButton": 41, "FastFrom": 10, "FastDecreaseButton": 42, "FastIncreaseButton": 43,
-     "Description": "As MINS. FastFrom is a GUESS: CPFlight's documents disagree on the steps (1 and 10, or 4)."}
+    {"Command": "{MinsKnob}", "Label": "MINS {Name}", "Kind": "Relative", "AxisId": 48, "DecreaseButton": 36, "IncreaseButton": 37,
+     "Description": "The axis gives the step with its sign. CPFlight's documents disagree on the size of the steps; not yet checked on a panel."},
+    {"Command": "{BaroKnob}", "Label": "BARO {Name}", "Kind": "Relative", "AxisId": 49, "DecreaseButton": 38, "IncreaseButton": 39,
+     "Description": "As MINS."}
   ]
 }

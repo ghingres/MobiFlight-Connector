@@ -11,7 +11,7 @@ and `Joysticks/cpflight/README.md` says where to start. The pages in the reposit
 |---|---|---|---|
 | `cpflight.config.json` and `cpflight-config.schema.json` | project | The CPFlight code | [config-file.md](config-file.md) |
 | `device.<name>.json` (for example `device.mcp737el.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
-| `device.<name>.json` of a chained module (none is shipped yet) | kind of module | The CPFlight code | the same page, and [config-file.md](config-file.md#one-file-for-several-modules) |
+| `device.<name>.json` of a chained module (`device.efis.json`) | kind of module | The CPFlight code | the same page, and [config-file.md](config-file.md#one-file-for-several-modules) |
 | `*.json.example` | example | Nobody: the name does not end in `.json`, so the program skips it | [config-file.md](config-file.md#one-file-for-several-modules) |
 | `cpflight-device.schema.json` | project | The loader, to check every device file | the same page |
 
@@ -37,7 +37,7 @@ Which message of the panel belongs to which entry (`K021` to `Keys`, `L0121` to 
 
 `device.<name>.json` says what a model has: its keys, LEDs, display windows, the connections it supports and,
 optionally, named values at offsets. It is the one place to describe the hardware. A page for each model
-([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md)) is generated from it, and a test
+([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md), and [efis737.md](efis737.md) for the captain's EFIS) is generated from it, and a test
 fails when the page is out of date. Follow [adding-a-device.md](adding-a-device.md).
 
 ### What a window needs for the guided test
@@ -73,6 +73,7 @@ These fields hold what the MobiFlight joystick definition says and the rest of t
 | `GroupLabel` | switch or position key | The name of the switch (`FD CAPT`) or selector (`ND MODE`), the same on all its positions. It is the label of a switch's button; a selector position is labelled with it and its own label (`ND MODE MAP`). |
 | `Label` | output | The label when it differs from the output's `Id`. |
 | `AxisId` | encoder | The axis id of the knob, 48 to 55, used once. |
+| `DecreaseButton`, `IncreaseButton` | encoder of the `Kind` `Relative` | The buttons for a step down and up. Their labels are the label of the knob with ` DEC` and ` INC`. |
 | `Format` | display | How a value is written to the window, with its limits; the number of characters follows from it. See [adding-a-device.md](adding-a-device.md#how-a-window-shows-a-value). |
 
 The fields are described in [adding-a-device.md](adding-a-device.md#how-the-panels-messages-map-to-the-file).
@@ -131,7 +132,7 @@ A generated definition has this form, and so has a file someone writes by hand. 
 |---|---|
 | `InstanceName` | `CPFlight ` followed by the model name of the device file (`CPFlight MCP737PRO`). The program finds the definition by this text. |
 | `VendorId`, `ProductId` | The FTDI USB serial chip (`0x0403`, `0x6001`) of the MCP737 panels. MobiFlight needs them because the file has outputs. A CPFlight panel is never matched to a DirectInput or HID device, whatever these say. |
-| `Inputs`, type `Button` | One for every momentary key of the device file and one for every switch (the OFF key is the release of the same button) and every position of a selector. `Id` is the `Button` of the key. |
+| `Inputs`, type `Button` | One for every momentary key of the device file and one for every switch (the OFF key is the release of the same button) every position of a selector, and the two directions of a relative encoder. `Id` is the `Button` of the key. |
 | `Inputs`, type `Axis` | One for every entry of `Encoders`. The panel code finds the `V` message of an axis by its `AxisId` in the device file, so any free id will do; the MCP737 files use 48 to 53 for V01 to V06 and 54 for the bank angle selector (`V09`). An axis id that only a hand-written joystick file names never reports a value, and the log says so. Saved configs refer to an axis by a name made from its id, so do not change the `AxisId` of a panel in use. MobiFlight accepts the axis ids 48 to 55 only; anything else stops MobiFlight from starting. |
 | `Outputs` | One for every output of the device file (`Id` is the output id) and one `LcdDisplay` for every display window (`Id` is the display id; `Cols` follows from the `Format`: 3 for the course and heading windows, 4 for speed and 5 for altitude and V/S). `Byte` is numbered by the program: the windows first, then the outputs. It only has to be unique, because a CPFlight panel is never sent bytes. |
 

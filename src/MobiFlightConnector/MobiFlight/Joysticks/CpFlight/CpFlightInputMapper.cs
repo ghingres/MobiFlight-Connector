@@ -9,7 +9,8 @@ namespace MobiFlight.Joysticks.CpFlight
     /// <summary>
     /// Turns what the panel reports (keys, switch positions, knob values) into the button and axis events MobiFlight
     /// expects. Buttons are momentary (press, then release on the next update), switches (press = ON, release = OFF) or
-    /// positions of a selector (press when the selector enters it, release when it leaves it); the knobs are analog inputs that carry the display value. The events are collected here and
+    /// positions of a selector (press when the selector enters it, release when it leaves it); the knobs are analog inputs that carry the display value.
+    /// A relative knob does not know the value: its analog input carries the step, and it presses a button for the direction. The events are collected here and
     /// raised by the adapter outside its lock, which is why they are handed out as plain actions.
     /// <para>
     /// The mapper does not know the joystick lists of the adapter. The adapter tells it, while it enumerates its
@@ -34,7 +35,7 @@ namespace MobiFlight.Joysticks.CpFlight
         // The releases of the presses in the event list, and the ones whose press was already handed out. They are kept apart
         // because a module gets its messages while the panel is polled, before its own update: a release that was due at once
         // would overtake its press, and the button would stay pressed.
-        private readonly List<Action> releases = [];
+        private readonly List<(int ButtonIndex, Action Raise)> releases = [];
         private List<Action> dueReleases = [];
 
         // Which button of the adapter belongs to a button number of the device file, and which axis to an encoder command.
@@ -109,7 +110,7 @@ namespace MobiFlight.Joysticks.CpFlight
             target.AddRange(events);
             events.Clear();
 
-            dueReleases.AddRange(releases);
+            dueReleases.AddRange(releases.Select(release => release.Raise));
             releases.Clear();
         }
 
@@ -187,8 +188,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
             if (key?.Button is int buttonNumber && buttonIndexByNumber.TryGetValue(buttonNumber, out int index))
             {
-                events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
-                releases.Add(buttonEvent(index, MobiFlightButton.InputEvent.RELEASE));
+                PressMomentary(index);
                 return;
             }
 
@@ -215,6 +215,13 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>A value was reported, which means a knob was turned.</summary>
         public void OnValueReceived(object sender, CpFlightValueEventArgs e)
         {
+            var encoder = device.FindEncoder(e.Command);
+            if (encoder?.Kind == CpFlightEncoderKind.Relative)
+            {
+                ApplyStep(encoder, e.Payload);
+                return;
+            }
+
             // A value for a window this panel does not have (for example a chained EFIS reporting V10 to V13) is none
             // of this controller's business: it must not leave state behind that the display writer would act on.
             var hasAxis = axisIndexByCommand.TryGetValue(e.Command, out int index);
@@ -225,6 +232,36 @@ namespace MobiFlight.Joysticks.CpFlight
             if (!hasAxis) return;
 
             events.Add(axisEvent(index, e.Value));
+        }
+
+        // A step is raised every time, also when it equals the one before: each message is one more turn. It is never queued
+        // again when a config starts or the simulator loads an aircraft, because that would change the value.
+        private void ApplyStep(CpFlightEncoderInfo encoder, string payload)
+        {
+            if (!CpFlightMcp737Protocol.TryParseRelativeStep(payload, out int step))
+            {
+                if (warned.Add("step " + encoder.Command))
+                    Log.Instance.log($"{name}: ignoring '{payload}' of {encoder.Command} ('{encoder.Label}'), because it is not a direction and a step.", LogSeverity.Warn);
+                return;
+            }
+
+            // The button goes first, so "Scan for input" finds it: every simulator can use it, and the axis needs an
+            // expression that adds the step.
+            var buttonNumber = step < 0 ? encoder.DecreaseButton : encoder.IncreaseButton;
+            if (buttonNumber is int number && buttonIndexByNumber.TryGetValue(number, out int buttonIndex)) PressMomentary(buttonIndex);
+
+            if (axisIndexByCommand.TryGetValue(encoder.Command, out int axisIndex)) events.Add(axisEvent(axisIndex, step));
+        }
+
+        // Presses a button now and releases it on the next update. When it is pressed twice in one update (a knob turned
+        // fast), the first press is released before the second, so both count.
+        private void PressMomentary(int index)
+        {
+            foreach (var release in releases.Where(release => release.ButtonIndex == index)) events.Add(release.Raise);
+            releases.RemoveAll(release => release.ButtonIndex == index);
+
+            events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
+            releases.Add((index, buttonEvent(index, MobiFlightButton.InputEvent.RELEASE)));
         }
 
         // The position the selector leaves is released before the new one is pressed. The panel repeats the position after a

@@ -1,0 +1,57 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "One file for both EFIS panels: {Side}, {Name}, {MinsKnob} and {BaroKnob} are filled in from the Placeholders of EFI1 and EFI2 in cpflight.config.json. Each panel is its own MobiFlight controller, so both use the same button numbers; saved configs refer to them, so never change one. A command without a placeholder is the same on both panels and fires once, on the lowest connected panel. From CPFlight's documents, not yet checked on a panel. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
+  "Model": "EFIS737",
+  "Label": "CPFlight 737 EFIS control panel {Name}",
+  "Joystick": {"InstanceName": "CPFlight EFIS737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "B0{Side}1", "Button": 1, "Label": "WXR {Name}", "Kind": "Momentary"},
+    {"Command": "B0{Side}2", "Button": 2, "Label": "STA {Name}", "Kind": "Momentary"},
+    {"Command": "B0{Side}3", "Button": 3, "Label": "WPT {Name}", "Kind": "Momentary"},
+    {"Command": "B0{Side}4", "Button": 4, "Label": "ARPT {Name}", "Kind": "Momentary"},
+    {"Command": "B0{Side}5", "Button": 5, "Label": "DATA {Name}", "Kind": "Momentary"},
+    {"Command": "B0{Side}6", "Button": 6, "Label": "POS {Name}", "Kind": "Momentary"},
+    {"Command": "B0{Side}7", "Button": 7, "Label": "TERR {Name}", "Kind": "Momentary"},
+    {"Command": "M0{Side}5", "Button": 8, "Label": "CTR {Name}", "Kind": "Momentary"},
+    {"Command": "S0{Side}8", "Button": 9, "Label": "TFC {Name}", "Kind": "Momentary"},
+
+    {"Command": "K044", "Button": 10, "Label": "FPV", "Kind": "Momentary"},
+    {"Command": "K045", "Button": 11, "Label": "MTRS", "Kind": "Momentary"},
+    {"Command": "K048", "Button": 12, "Label": "MINS RST", "Kind": "Momentary"},
+    {"Command": "K049", "Button": 13, "Label": "BARO STD", "Kind": "Momentary"},
+
+    {"Command": "M0{Side}1", "Button": 14, "Label": "APP", "Kind": "Position", "GroupLabel": "ND MODE {Name}"},
+    {"Command": "M0{Side}2", "Button": 15, "Label": "VOR", "Kind": "Position", "GroupLabel": "ND MODE {Name}"},
+    {"Command": "M0{Side}3", "Button": 16, "Label": "MAP", "Kind": "Position", "GroupLabel": "ND MODE {Name}"},
+    {"Command": "M0{Side}4", "Button": 17, "Label": "PLN", "Kind": "Position", "GroupLabel": "ND MODE {Name}"},
+
+    {"Command": "S0{Side}0", "Button": 18, "Label": "5", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+    {"Command": "S0{Side}1", "Button": 19, "Label": "10", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+    {"Command": "S0{Side}2", "Button": 20, "Label": "20", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+    {"Command": "S0{Side}3", "Button": 21, "Label": "40", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+    {"Command": "S0{Side}4", "Button": 22, "Label": "80", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+    {"Command": "S0{Side}5", "Button": 23, "Label": "160", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+    {"Command": "S0{Side}6", "Button": 24, "Label": "320", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+    {"Command": "S0{Side}7", "Button": 25, "Label": "640", "Kind": "Position", "GroupLabel": "ND RANGE {Name}"},
+
+    {"Command": "K{Side}70", "Button": 26, "Label": "VOR", "Kind": "Position", "GroupLabel": "VOR/ADF 1 {Name}"},
+    {"Command": "K{Side}72", "Button": 27, "Label": "OFF", "Kind": "Position", "GroupLabel": "VOR/ADF 1 {Name}"},
+    {"Command": "K{Side}71", "Button": 28, "Label": "ADF", "Kind": "Position", "GroupLabel": "VOR/ADF 1 {Name}"},
+
+    {"Command": "K{Side}73", "Button": 29, "Label": "VOR", "Kind": "Position", "GroupLabel": "VOR/ADF 2 {Name}"},
+    {"Command": "K{Side}75", "Button": 30, "Label": "OFF", "Kind": "Position", "GroupLabel": "VOR/ADF 2 {Name}"},
+    {"Command": "K{Side}74", "Button": 31, "Label": "ADF", "Kind": "Position", "GroupLabel": "VOR/ADF 2 {Name}"},
+
+    {"Command": "K{Side}64", "Button": 32, "Label": "RADIO", "Kind": "Position", "GroupLabel": "MINS REF {Name}"},
+    {"Command": "K{Side}65", "Button": 33, "Label": "BARO", "Kind": "Position", "GroupLabel": "MINS REF {Name}"},
+
+    {"Command": "K{Side}62", "Button": 34, "Label": "IN", "Kind": "Position", "GroupLabel": "BARO REF {Name}"},
+    {"Command": "K{Side}63", "Button": 35, "Label": "HPA", "Kind": "Position", "GroupLabel": "BARO REF {Name}"}
+  ],
+  "Encoders": [
+    {"Command": "{MinsKnob}", "Label": "MINS {Name}", "Kind": "Relative", "AxisId": 48, "DecreaseButton": 36, "IncreaseButton": 37,
+     "Description": "The axis gives the step with its sign. CPFlight's documents disagree on the size of the steps; not yet checked on a panel."},
+    {"Command": "{BaroKnob}", "Label": "BARO {Name}", "Kind": "Relative", "AxisId": 49, "DecreaseButton": 38, "IncreaseButton": 39,
+     "Description": "As MINS."}
+  ]
+}

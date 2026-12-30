@@ -30,7 +30,6 @@ namespace MobiFlightCpFlight.Protocol
             List<string> problems = [];
 
             ReportDuplicates(problems, keys.Select(key => key.Command), "key command");
-            ReportDuplicates(problems, keys.Where(key => key.Button is not null).Select(key => key.Button.Value), "button number");
             ReportDuplicates(problems, outputs.Select(output => output.Id), "output id");
             // Once per output: an output may use one command for two of its own states.
             ReportDuplicates(problems, outputs.SelectMany(output => output.States.Values.Distinct()), "output command");
@@ -38,8 +37,13 @@ namespace MobiFlightCpFlight.Protocol
             ReportDuplicates(problems, displays.Select(display => display.DisplayId), "display id");
 
             encoders ??= [];
+            // The two buttons of a relative encoder are numbered together with those of the keys.
+            var buttons = keys.Select(key => key.Button).Concat(encoders.SelectMany(encoder => new[] { encoder.DecreaseButton, encoder.IncreaseButton }));
+            ReportDuplicates(problems, buttons.Where(button => button is not null).Select(button => button.Value), "button number");
             ReportDuplicates(problems, encoders.Select(encoder => encoder.Command), "encoder command");
             ReportDuplicates(problems, encoders.Select(encoder => encoder.AxisId), "axis id");
+
+            ValidateEncoders(problems, encoders, displays);
 
             ValidateKeys(problems, keys);
 
@@ -103,6 +107,34 @@ namespace MobiFlightCpFlight.Protocol
             }
 
             return problems;
+        }
+
+        // A relative encoder reports a direction, which needs a button each way, and it does not know the value, so it cannot
+        // be the knob of a window. An absolute encoder has no direction to press a button for.
+        private static void ValidateEncoders(List<string> problems, IReadOnlyList<CpFlightEncoderInfo> encoders, IReadOnlyList<CpFlightDisplayInfo> displays)
+        {
+            foreach (var encoder in encoders)
+            {
+                if (encoder.Kind == CpFlightEncoderKind.Absolute)
+                {
+                    if (encoder.DecreaseButton is not null || encoder.IncreaseButton is not null)
+                    {
+                        problems.Add($"Encoder {encoder.Command} ('{encoder.Label}') is Absolute, so it cannot have a DecreaseButton or an IncreaseButton.");
+                    }
+
+                    continue;
+                }
+
+                if (encoder.DecreaseButton is null || encoder.IncreaseButton is null)
+                {
+                    problems.Add($"Encoder {encoder.Command} ('{encoder.Label}') is Relative, so it needs a DecreaseButton and an IncreaseButton.");
+                }
+
+                if (displays.Any(display => display.Command == encoder.Command))
+                {
+                    problems.Add($"Encoder {encoder.Command} ('{encoder.Label}') is Relative, so no display can have the same Command.");
+                }
+            }
         }
 
         // A momentary key is a button of its own. A switch is two keys with one group label: the "on" key gives the button,

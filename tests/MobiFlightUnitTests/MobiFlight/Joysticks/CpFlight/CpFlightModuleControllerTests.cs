@@ -18,7 +18,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
     {
         private const string DeviceFolder = "src/MobiFlightConnector/Joysticks/cpflight";
 
-        // A small EFIS file with every kind of input and one output. The real file follows once its knobs were captured.
+        // A small EFIS file with every kind of input and one output.
         private const string EfisFile = """
             {
               "Model": "EFIS737", "Label": "EFIS {Name}",
@@ -33,7 +33,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
                 { "Command": "K1{Baro}2", "Button": 34, "Label": "IN", "Kind": "Position", "GroupLabel": "BARO REF" },
                 { "Command": "K1{Baro}3", "Button": 35, "Label": "HPA", "Kind": "Position", "GroupLabel": "BARO REF" }
               ],
-              "Encoders": [ { "Command": "{Knob}", "Label": "MINS", "AxisId": 48 } ],
+              "Encoders": [ { "Command": "{Knob}", "Label": "MINS", "Kind": "Relative", "AxisId": 48, "DecreaseButton": 36, "IncreaseButton": 37 } ],
               "Outputs": [ { "Id": "LIGHT", "States": { "0": "L1{Side}77", "1": "L0{Side}77" } } ]
             }
             """;
@@ -252,11 +252,81 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             StartWithoutEvents("EFI1EFI2");
 
             // Act
-            Step(100, "V12 250");
+            Step(100, "V121010");
             Step(100, "V03 090");
 
+            // Assert: the button is released on the next update.
+            CollectionAssert.AreEquivalent(new[] { "EFI2 MINS INC 0", "EFI2 MINS 10", "EFI2 MINS INC 1", "1 HEADING 90" }, events.Select(text => text.Replace("HDG", "HEADING")).ToArray());
+        }
+
+        #endregion
+
+        #region Relative knobs
+
+        [TestMethod]
+        [DataRow("V101002", "EFI1 MINS INC 0", "EFI1 MINS 2", "EFI1 MINS INC 1")]
+        [DataRow("V100010", "EFI1 MINS DEC 0", "EFI1 MINS -10", "EFI1 MINS DEC 1")]
+        public void Update_ShouldPressTheButtonAndGiveTheStep_WhenTheKnobIsTurned(string message, params string[] expected)
+        {
+            // Arrange
+            StartWithoutEvents("EFI1");
+
+            // Act
+            Step(100, message);
+            Step(100);
+
             // Assert
-            CollectionAssert.AreEqual(new[] { "EFI2 MINS 250", "1 HEADING 90" }, events.Select(text => text.Replace("HDG", "HEADING")).ToArray());
+            CollectionAssert.AreEqual(expected, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldCountEveryStep_WhenEqualStepsArriveInOneUpdate()
+        {
+            // Arrange
+            StartWithoutEvents("EFI1");
+
+            // Act
+            Step(100, "V101001", "V101001");
+            Step(100);
+
+            // Assert: the first press is released before the second.
+            CollectionAssert.AreEqual(new[] { "EFI1 MINS INC 0", "EFI1 MINS 1", "EFI1 MINS INC 1", "EFI1 MINS INC 0", "EFI1 MINS 1", "EFI1 MINS INC 1" }, events);
+        }
+
+        [TestMethod]
+        public void Retrigger_ShouldNotRepeatAStep_WhenAConfigStartsOrTheAircraftLoads()
+        {
+            // Arrange
+            StartWithoutEvents("EFI1");
+            Step(100, "V101010");
+            Step(100);
+            events.Clear();
+
+            // Act
+            connected.Single().Retrigger();
+            connected.Single().ScheduleSwitchResend();
+            Step(5100);
+            Step(100);
+
+            // Assert
+            Assert.IsEmpty(events);
+        }
+
+        [TestMethod]
+        [DataRow("V10 250")]
+        [DataRow("V101000")]
+        [DataRow("V102001")]
+        public void Update_ShouldRaiseNothing_WhenTheMessageIsNoStep(string message)
+        {
+            // Arrange
+            StartWithoutEvents("EFI1");
+
+            // Act
+            Step(100, message);
+            Step(100);
+
+            // Assert
+            Assert.IsEmpty(events);
         }
 
         #endregion

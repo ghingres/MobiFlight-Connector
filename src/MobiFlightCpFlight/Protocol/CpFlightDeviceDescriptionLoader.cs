@@ -79,6 +79,10 @@ namespace MobiFlightCpFlight.Protocol
             public string Command { get; set; }
             public string Label { get; set; }
             public int AxisId { get; set; }
+            [JsonConverter(typeof(StringEnumConverter))]
+            public CpFlightEncoderKind Kind { get; set; } = CpFlightEncoderKind.Absolute;
+            public int? DecreaseButton { get; set; }
+            public int? IncreaseButton { get; set; }
             public string Description { get; set; }
         }
 
@@ -228,7 +232,8 @@ namespace MobiFlightCpFlight.Protocol
                 entry.StartValue,
                 new CpFlightDisplayFormat(entry.Format.Kind, entry.Format.Min, entry.Format.Max, entry.Format.Digits, entry.Format.Step,
                     entry.Format.MachMin, entry.Format.MachMax))).ToList();
-            var encoders = file.Encoders.Select(entry => new CpFlightEncoderInfo(entry.Command, entry.Label, entry.AxisId, entry.Description)).ToList();
+            var encoders = file.Encoders.Select(entry => new CpFlightEncoderInfo(entry.Command, entry.Label, entry.AxisId, entry.Description,
+                entry.Kind, entry.DecreaseButton, entry.IncreaseButton)).ToList();
             var joystick = file.Joystick is null ? null : new CpFlightJoystickInfo(file.Joystick.InstanceName,
                 ParseUsbId(file.Joystick.VendorId), ParseUsbId(file.Joystick.ProductId), file.Joystick.Mode);
 

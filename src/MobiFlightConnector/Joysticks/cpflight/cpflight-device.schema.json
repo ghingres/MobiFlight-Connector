@@ -159,7 +159,7 @@
       }
     },
     "Encoders": {
-      "description": "Every knob or selector that reports a number: the panel sends the command followed by the value, for example V03 090. The value is absolute, not a number of clicks. A knob drives the display that has the same Command; one without such a display (the bank angle selector) only reports. Optional.",
+      "description": "Every knob or selector that reports a number: the panel sends the command followed by the number. The number is the value itself (V03 090) or, for the Kind Relative, a step to add (V101010). An Absolute knob drives the display that has the same Command; one without such a display (the bank angle selector) only reports. Optional.",
       "type": "array",
       "items": {
         "type": "object",
@@ -168,6 +168,9 @@
         "properties": {
           "Command": { "description": "The start of the message, before the value, for example V03. It is given by the panel. Unique among the encoders.", "$ref": "#/definitions/ValueCommand" },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
+          "Kind": { "description": "Absolute (the default): the number is the value, for example a heading. Relative: the number is a direction (0 is down, 1 is up) and a step of three digits, so V101010 is 10 up; the axis then gives the step with its sign. A Relative encoder needs DecreaseButton and IncreaseButton.", "enum": [ "Absolute", "Relative" ] },
+          "DecreaseButton": { "description": "Relative only: the number of the button pressed once for every message that turns down, whatever the step is. Unique among all buttons of the file.", "type": "integer", "minimum": 1 },
+          "IncreaseButton": { "description": "Relative only: the number of the button pressed once for every message that turns up. Unique among all buttons of the file.", "type": "integer", "minimum": 1 },
           "AxisId": { "description": "The axis id in MobiFlight, which accepts 48 to 55 only. Unique. Saved configs refer to an axis by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 48, "maximum": 55 },
           "Description": { "type": "string" }
         }

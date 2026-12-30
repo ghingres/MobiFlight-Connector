@@ -112,7 +112,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         // Not in parallel: other tests replace the content of the shared device catalogue for a moment.
         [TestMethod]
         [DoNotParallelize]
-        public void JoystickManager_ShouldOfferADefinitionForEveryModel_WhenNoJoystickFileIsShipped()
+        public void JoystickManager_ShouldOfferADefinitionForEveryModelAndModule_WhenNoJoystickFileIsShipped()
         {
             // Arrange
             var json = "{}";
@@ -122,7 +122,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             var names = manager.Definitions.Select(definition => definition.InstanceName).Where(CpFlightMcp737.IsCpFlightDefinition).ToArray();
-            CollectionAssert.AreEquivalent(new[] { "CPFlight MCP737EL", "CPFlight MCP737NG", "CPFlight MCP737PRO" }, names);
+            CollectionAssert.AreEquivalent(new[] { "CPFlight MCP737EL", "CPFlight MCP737NG", "CPFlight MCP737PRO", "CPFlight EFIS737 CAPT", "CPFlight EFIS737 F/O" }, names);
         }
 
         #endregion

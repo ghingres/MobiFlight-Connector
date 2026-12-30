@@ -78,11 +78,15 @@
     },
     {
       "Id": "EFI1",
-      "Description": "EFIS control panel 1 (captain)"
+      "Description": "EFIS control panel 1 (captain)",
+      "Device": "device.efis.json",
+      "Placeholders": { "Side": "0", "Name": "CAPT", "MinsKnob": "V10", "BaroKnob": "V11" }
     },
     {
       "Id": "EFI2",
-      "Description": "EFIS control panel 2 (first officer)"
+      "Description": "EFIS control panel 2 (first officer)",
+      "Device": "device.efis.json",
+      "Placeholders": { "Side": "1", "Name": "F/O", "MinsKnob": "V12", "BaroKnob": "V13" }
     },
     {
       "Id": "FIRE",

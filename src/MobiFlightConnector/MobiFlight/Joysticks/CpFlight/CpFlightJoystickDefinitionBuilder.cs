@@ -16,7 +16,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
         /// <summary>
         /// The definition the device file describes, or null when the file has no Joystick block. The inputs are the
-        /// momentary keys, the switches (one button each, the one of the "on" key), the selector positions and the encoders; the outputs are the
+        /// momentary keys, the switches (one button each, the one of the "on" key), the selector positions, the direction buttons of the relative encoders and the encoders; the outputs are the
         /// LEDs and functions, then the windows. Each group keeps the order of the file.
         /// </summary>
         public static JoystickDefinition Build(CpFlightDeviceDescription device)
@@ -40,7 +40,16 @@ namespace MobiFlight.Joysticks.CpFlight
                 .. ButtonsOfKind(device, CpFlightKeyKind.Momentary),
                 .. ButtonsOfKind(device, CpFlightKeyKind.SwitchOn),
                 .. ButtonsOfKind(device, CpFlightKeyKind.Position),
+                .. device.Encoders.Where(encoder => encoder.Kind == CpFlightEncoderKind.Relative).SelectMany(DirectionButtons),
                 .. device.Encoders.Select(encoder => new JoystickInput { Id = encoder.AxisId, Type = JoystickDeviceType.Axis, Label = encoder.Label })
+            ];
+
+        // A relative encoder is an axis that gives the step, and one button for each direction.
+        private static IEnumerable<JoystickInput> DirectionButtons(CpFlightEncoderInfo encoder)
+            =>
+            [
+                new JoystickInput { Id = encoder.DecreaseButton.Value, Type = JoystickDeviceType.Button, Label = encoder.DecreaseLabel },
+                new JoystickInput { Id = encoder.IncreaseButton.Value, Type = JoystickDeviceType.Button, Label = encoder.IncreaseLabel }
             ];
 
         // The "off" key of a switch has no button of its own: it is the release of the "on" key's button.

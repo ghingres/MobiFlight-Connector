@@ -29,7 +29,13 @@ namespace MobiFlightCpFlight.Protocol
             text.Append("\n## Keys\n\n");
             text.Append("Commands the panel sends. A momentary key is reported when it is released. ");
             text.Append("A two-position switch has one command for each position; both belong to the same switch, which is one button in MobiFlight: ");
-            text.Append("on is a press, off is the release.\n\n");
+            text.Append("on is a press, off is the release.");
+            if (device.Keys.Any(key => key.Kind == CpFlightKeyKind.Position))
+            {
+                text.Append(" Every position of a selector is a button of its own, which stays pressed while the selector stands on it.");
+            }
+
+            text.Append("\n\n");
             text.Append("| Command | Button | Label | Kind | Switch | Notes |\n");
             text.Append("|---|---|---|---|---|---|\n");
             foreach (var key in device.Keys)
@@ -39,29 +45,10 @@ namespace MobiFlightCpFlight.Protocol
                     .Append(Cell(key.Description)).Append(" |\n");
             }
 
-            text.Append("\n## Outputs\n\n");
-            text.Append("LEDs and functions the host sets, with the command for each state. \"Repeat\" means the command is sent a second time shortly after, ");
-            text.Append("to cover a command the panel missed. \"Clear at stop\" means the output is turned off when the config stops.\n\n");
-            text.Append("| Id | State to command | Repeat | Clear at stop | Notes |\n");
-            text.Append("|---|---|---|---|---|\n");
-            foreach (var output in device.Outputs)
-            {
-                text.Append("| ").Append(Cell(output.Id)).Append(" | ").Append(Cell(DescribeStates(output))).Append(" | ")
-                    .Append(output.VerifyAfterSend ? "yes" : "no").Append(" | ").Append(output.ClearAtStop ? "yes" : "no").Append(" | ")
-                    .Append(Cell(output.Description)).Append(" |\n");
-            }
-
+            AppendOutputs(text, device);
             AppendEncoders(text, device);
-
-            text.Append("\n## Displays\n\n");
-            text.Append("Numeric windows. The host writes one by sending the command followed by the value.\n\n");
-            text.Append("| Command | Id | Label | Notes |\n");
-            text.Append("|---|---|---|---|\n");
-            foreach (var display in device.Displays)
-            {
-                text.Append("| ").Append(Cell(display.Command)).Append(" | ").Append(Cell(display.DisplayId)).Append(" | ")
-                    .Append(Cell(display.Label)).Append(" | ").Append(Cell(display.Description)).Append(" |\n");
-            }
+            AppendRelativeEncoders(text, device);
+            AppendDisplays(text, device);
 
             AppendValues(text, device);
 
@@ -97,21 +84,75 @@ namespace MobiFlightCpFlight.Protocol
             return string.Join("; ", parts);
         }
 
+        private static void AppendOutputs(StringBuilder text, CpFlightDeviceDescription device)
+        {
+            if (device.Outputs.Count == 0) return;
+
+            text.Append("\n## Outputs\n\n");
+            text.Append("LEDs and functions the host sets, with the command for each state. \"Repeat\" means the command is sent a second time shortly after, ");
+            text.Append("to cover a command the panel missed. \"Clear at stop\" means the output is turned off when the config stops.\n\n");
+            text.Append("| Id | State to command | Repeat | Clear at stop | Notes |\n");
+            text.Append("|---|---|---|---|---|\n");
+            foreach (var output in device.Outputs)
+            {
+                text.Append("| ").Append(Cell(output.Id)).Append(" | ").Append(Cell(DescribeStates(output))).Append(" | ")
+                    .Append(output.VerifyAfterSend ? "yes" : "no").Append(" | ").Append(output.ClearAtStop ? "yes" : "no").Append(" | ")
+                    .Append(Cell(output.Description)).Append(" |\n");
+            }
+        }
+
+        private static void AppendDisplays(StringBuilder text, CpFlightDeviceDescription device)
+        {
+            if (device.Displays.Count == 0) return;
+
+            text.Append("\n## Displays\n\n");
+            text.Append("Numeric windows. The host writes one by sending the command followed by the value.\n\n");
+            text.Append("| Command | Id | Label | Notes |\n");
+            text.Append("|---|---|---|---|\n");
+            foreach (var display in device.Displays)
+            {
+                text.Append("| ").Append(Cell(display.Command)).Append(" | ").Append(Cell(display.DisplayId)).Append(" | ")
+                    .Append(Cell(display.Label)).Append(" | ").Append(Cell(display.Description)).Append(" |\n");
+            }
+        }
+
         // Knobs and selectors with the window each one drives: the display that has the same command.
         private static void AppendEncoders(StringBuilder text, CpFlightDeviceDescription device)
         {
-            if (device.Encoders.Count == 0) return;
+            var encoders = device.Encoders.Where(encoder => encoder.Kind == CpFlightEncoderKind.Absolute).ToList();
+            if (encoders.Count == 0) return;
 
             text.Append("\n## Encoders\n\n");
             text.Append("Knobs and selectors that report a number: the panel sends the command followed by the value (not a number of clicks). ");
             text.Append("A knob drives the window that has the same command.\n\n");
             text.Append("| Command | Label | Axis | Window | Notes |\n");
             text.Append("|---|---|---|---|---|\n");
-            foreach (var encoder in device.Encoders)
+            foreach (var encoder in encoders)
             {
                 text.Append("| ").Append(Cell(encoder.Command)).Append(" | ").Append(Cell(encoder.Label)).Append(" | ")
                     .Append(encoder.AxisId.ToString(CultureInfo.InvariantCulture)).Append(" | ")
                     .Append(Cell(device.FindDisplay(encoder.Command)?.DisplayId ?? "none")).Append(" | ")
+                    .Append(Cell(encoder.Description)).Append(" |\n");
+            }
+        }
+
+        // Knobs that report a direction and a step, with the two buttons they press.
+        private static void AppendRelativeEncoders(StringBuilder text, CpFlightDeviceDescription device)
+        {
+            var encoders = device.Encoders.Where(encoder => encoder.Kind == CpFlightEncoderKind.Relative).ToList();
+            if (encoders.Count == 0) return;
+
+            text.Append("\n## Relative encoders\n\n");
+            text.Append("Knobs that report a step: the panel sends the command, the direction (0 is down, 1 is up) and the step as three digits. ");
+            text.Append("The axis gives the step with its sign. The button of the direction is pressed once for every message, whatever the step is.\n\n");
+            text.Append("| Command | Label | Axis | Button down | Button up | Notes |\n");
+            text.Append("|---|---|---|---|---|---|\n");
+            foreach (var encoder in encoders)
+            {
+                text.Append("| ").Append(Cell(encoder.Command)).Append(" | ").Append(Cell(encoder.Label)).Append(" | ")
+                    .Append(encoder.AxisId.ToString(CultureInfo.InvariantCulture)).Append(" | ")
+                    .Append(encoder.DecreaseButton?.ToString(CultureInfo.InvariantCulture)).Append(" | ")
+                    .Append(encoder.IncreaseButton?.ToString(CultureInfo.InvariantCulture)).Append(" | ")
                     .Append(Cell(encoder.Description)).Append(" |\n");
             }
         }

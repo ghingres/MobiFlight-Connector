@@ -46,9 +46,11 @@ namespace MobiFlightCpFlight.Session
     {
         /// <summary>The start of the message, before the value, for example "V03".</summary>
         public string Command { get; }
-        /// <summary>The knob's absolute value; Mach arrives as 0.78.</summary>
+        /// <summary>The number as a value; Mach arrives as 0.78. For a relative knob, read <see cref="Payload"/> instead.</summary>
         public double Value { get; }
-        public CpFlightValueEventArgs(string command, double value) { Command = command; Value = value; }
+        /// <summary>The number as the panel wrote it, for example "090", or "1010" for a relative knob.</summary>
+        public string Payload { get; }
+        public CpFlightValueEventArgs(string command, double value, string payload) { Command = command; Value = value; Payload = payload; }
     }
 
     /// <summary>A value the panel reported at an FSUIPC style offset (an "E0" message).</summary>
@@ -454,7 +456,7 @@ namespace MobiFlightCpFlight.Session
                     // The startup dump's V message is not a current display value.
                     if (dumpKind == CpFlightDumpKind.Startup) return;
                     if (CpFlightMcp737Protocol.TryParseDisplayValue(message.Payload, out double value))
-                        RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, new CpFlightValueEventArgs(message.Command, value)));
+                        RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, new CpFlightValueEventArgs(message.Command, value, message.Payload)));
                     break;
 
                 case CpFlightMessageKind.OffsetValue:
