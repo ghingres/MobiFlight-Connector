@@ -8,7 +8,8 @@ panel can be changed or added without changing the program.
 | `cpflight.config.json` and `cpflight-config.schema.json` | The **configuration file**: the families and models, the device file of each model, the connection defaults the dialog suggests, and the table of module ids a panel chain reports. Start here. |
 | `device.mcp737el.json`, `device.mcp737ng.json`, `device.mcp737pro.json` | The **device files**: the keys, LEDs and display windows of one model, plus what the guided test needs (test values, what to switch on before a window is tested and off after it). |
 | `device.efis.json` | The device file of a chained **module**: the EFIS panels. One file for both sides; the `Modules` table of the configuration file fills in the differences. |
-| `device.efis.json.example`, `cpflight.config.json.example` | **Examples** of the files for a chained module, here the two EFIS panels. The program does not load them, because their names do not end in `.json`. |
+| `device.nav.json` | The device file of the NAV radio panels NAV1 and NAV2, used the same way. |
+| `device.efis.json.example`, `cpflight.config.json.example` | **Examples** of the files for chained modules: the EFIS panels, and the module table with every module that has a device file. The program does not load them, because their names do not end in `.json`. |
 | `cpflight-device.schema.json` | The rules a device file must follow. An editor such as Visual Studio uses it (through the `$schema` line) to check the file and to show what each field means. |
 
 MobiFlight's joystick definition of a panel (its inputs and outputs in a config) is generated from the device file at every
@@ -23,7 +24,7 @@ The maintenance instructions are in the `docs` folder next to this file:
 - `docs/config-file.md`: the configuration file: families, device links, connection defaults and module ids.
 - `docs/adding-a-device.md`: step by step, how to add or change a device, and how the panel's messages (`K021`,
   `L0121`, `V03`) map to the entries of the file.
-- `docs/mcp737el.md`, `docs/mcp737ng.md`, `docs/mcp737pro.md`: a reference page per model, generated from its device file (`docs/efis737.md` for the captain's EFIS).
+- `docs/mcp737el.md`, `docs/mcp737ng.md`, `docs/mcp737pro.md`: a reference page per model, generated from its device file (`docs/efis737.md` for the captain's EFIS, `docs/nav737.md` for NAV1).
 - `docs/capture.md`: the traffic capture, the guided checklist and the output test that these files drive.
 
 The same pages are in the project repository under `docs/cpflight`.

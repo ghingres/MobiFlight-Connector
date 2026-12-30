@@ -17,7 +17,7 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>
         /// The definition the device file describes, or null when the file has no Joystick block. The inputs are the
         /// momentary keys, the switches (one button each, the one of the "on" key), the selector positions, the direction buttons of the relative encoders and the encoders; the outputs are the
-        /// LEDs and functions, then the windows. Each group keeps the order of the file.
+        /// LEDs and functions, then the windows, then the values a config can write. Each group keeps the order of the file.
         /// </summary>
         public static JoystickDefinition Build(CpFlightDeviceDescription device)
         {
@@ -41,7 +41,8 @@ namespace MobiFlight.Joysticks.CpFlight
                 .. ButtonsOfKind(device, CpFlightKeyKind.SwitchOn),
                 .. ButtonsOfKind(device, CpFlightKeyKind.Position),
                 .. device.Encoders.Where(encoder => encoder.Kind == CpFlightEncoderKind.Relative).SelectMany(DirectionButtons),
-                .. device.Encoders.Select(encoder => new JoystickInput { Id = encoder.AxisId, Type = JoystickDeviceType.Axis, Label = encoder.Label })
+                .. device.Encoders.Select(encoder => new JoystickInput { Id = encoder.AxisId, Type = JoystickDeviceType.Axis, Label = encoder.Label }),
+                .. device.Values.Select(value => new JoystickInput { Id = value.AxisId, Type = JoystickDeviceType.Axis, Label = value.Label })
             ];
 
         // A relative encoder is an axis that gives the step, and one button for each direction.
@@ -76,6 +77,15 @@ namespace MobiFlight.Joysticks.CpFlight
                     Label = display.Label,
                     Byte = checked((byte)(index + 1)),
                     Cols = checked((byte)display.Columns),
+                    Lines = 1
+                }),
+                .. device.Values.Where(value => value.Writable).Select((value, index) => new JoystickOutput
+                {
+                    Id = value.Id,
+                    Type = DisplayOutputType,
+                    Label = value.Label,
+                    Byte = checked((byte)(device.Displays.Count + device.Outputs.Count + index + 1)),
+                    Cols = checked((byte)CpFlightValueFormatter.ColumnsOf(value.Kind)),
                     Lines = 1
                 })
             ];

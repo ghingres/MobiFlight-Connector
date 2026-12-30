@@ -98,6 +98,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("""{ "Command": "M0{Side}1", "Button": 1, "Label": "APP", "Kind": "Position", "GroupLabel": "ND MODE" }""", "at least 2")]
         [DataRow("""{ "Command": "M0{Side}1", "Button": 1, "Label": "APP", "Kind": "Position" }""", "needs the GroupLabel")]
         [DataRow("""{ "Command": "M0{Side}1", "Label": "APP", "Kind": "Position", "GroupLabel": "ND MODE" }""", "needs a Button")]
+        [DataRow("""{ "Command": "M0{Side}1", "ReleaseCommand": "M0{Side}2", "Button": 1, "Label": "APP", "Kind": "Position", "GroupLabel": "ND MODE" }""", "cannot have a ReleaseCommand")]
+        [DataRow("""{ "Command": "B0{Side}1", "ReleaseCommand": "B0{Side}1", "Button": 1, "Label": "WXR", "Kind": "Momentary" }""", "Duplicate key command")]
         [DataRow(PositionKeys + """, { "Command": "K1", "Button": 3, "Label": "ON", "Kind": "SwitchOn", "GroupLabel": "ND MODE" }, { "Command": "K2", "Label": "OFF", "Kind": "SwitchOff", "GroupLabel": "ND MODE" }""", "by a switch and by a selector")]
         public void Parse_ShouldFail_WhenAPositionIsWrong(string keys, string expectedInMessage)
         {
@@ -175,7 +177,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
-        #region Shipped EFIS file
+        #region Shipped module files
 
         // The shipped file, read once for each module that links it.
         private static readonly Lazy<List<CpFlightModuleDevice>> shippedModules = new(() =>
@@ -241,16 +243,18 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheEfisFileIsUnchanged()
+        [DataRow("EFI1", "efis737")]
+        [DataRow("NAV1", "nav737")]
+        public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheModuleFileIsUnchanged(string moduleId, string pageName)
         {
             // Arrange
-            var checkedInPage = File.ReadAllText(Path.Combine(TestDevices.RepositoryRoot, "docs", "cpflight", "efis737.md")).Replace("\r\n", "\n");
+            var checkedInPage = File.ReadAllText(Path.Combine(TestDevices.RepositoryRoot, "docs", "cpflight", pageName + ".md")).Replace("\r\n", "\n");
 
             // Act
-            var generatedPage = CpFlightDeviceDocumentation.ToMarkdown(Shipped("EFI1"));
+            var generatedPage = CpFlightDeviceDocumentation.ToMarkdown(Shipped(moduleId));
 
             // Assert
-            Assert.AreEqual(checkedInPage, generatedPage, "docs/cpflight/efis737.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for module EFI1.");
+            Assert.AreEqual(checkedInPage, generatedPage, $"docs/cpflight/{pageName}.md is out of date. Replace it with the text CpFlightDeviceDocumentation.ToMarkdown produces for module {moduleId}.");
         }
 
         #endregion
@@ -269,10 +273,9 @@ namespace MobiFlightCpFlight.Protocol.Tests
                 config["Modules"] = JArray.Parse("[" + modules + "]");
                 File.WriteAllText(configFile, config.ToString());
 
-                // The test's own module file takes the place of the shipped one, or there is none.
-                var efisFile = Path.Combine(folder, "device.efis.json");
-                File.Delete(efisFile);
-                if (efisJson is not null) File.WriteAllText(efisFile, efisJson);
+                // The test's own module file takes the place of the shipped ones, or there is none.
+                foreach (var moduleFile in shippedModules.Value.Select(module => module.Module.Device).Distinct()) File.Delete(Path.Combine(folder, moduleFile));
+                if (efisJson is not null) File.WriteAllText(Path.Combine(folder, "device.efis.json"), efisJson);
 
                 test(folder);
             }

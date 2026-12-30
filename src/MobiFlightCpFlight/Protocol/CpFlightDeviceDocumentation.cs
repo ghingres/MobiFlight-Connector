@@ -40,7 +40,7 @@ namespace MobiFlightCpFlight.Protocol
             text.Append("|---|---|---|---|---|---|\n");
             foreach (var key in device.Keys)
             {
-                text.Append("| ").Append(Cell(key.Command)).Append(" | ").Append(key.Button?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(" | ")
+                text.Append("| ").Append(Cell(DescribeCommand(key))).Append(" | ").Append(key.Button?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(" | ")
                     .Append(Cell(key.Label)).Append(" | ").Append(key.Kind).Append(" | ").Append(Cell(key.GroupLabel)).Append(" | ")
                     .Append(Cell(key.Description)).Append(" |\n");
             }
@@ -61,28 +61,25 @@ namespace MobiFlightCpFlight.Protocol
             if (device.Values.Count == 0) return;
 
             text.Append("\n## Values\n\n");
-            text.Append("Numbers the module and the host exchange at FSUIPC style offsets. An offset is four hex digits; a value is stored as the raw number the module sends ");
-            text.Append("(for example a BCD frequency such as 114.20 is 0x1420). A value with several parts is spread over several offsets.\n\n");
-            text.Append("| Id | Label | Offsets | Notes |\n");
-            text.Append("|---|---|---|---|\n");
+            text.Append("Finished values the panel sends in one go: the command followed by the number. The axis gives the value. ");
+            text.Append("A value with limits can also be written by a config, as a display with the id of the value.\n\n");
+            text.Append("| Id | Label | Command | Kind | Axis | Written | Notes |\n");
+            text.Append("|---|---|---|---|---|---|---|\n");
             foreach (var value in device.Values)
             {
+                var limits = value.Writable
+                    ? value.Min.ToString("0.00", CultureInfo.InvariantCulture) + " to " + value.Max.ToString("0.00", CultureInfo.InvariantCulture)
+                    : "no";
                 text.Append("| ").Append(Cell(value.Id)).Append(" | ").Append(Cell(value.Label)).Append(" | ")
-                    .Append(Cell(DescribeParts(value))).Append(" | ").Append(Cell(value.Description)).Append(" |\n");
+                    .Append(Cell(string.Join(", ", value.Parts.Select(part => part.Command)))).Append(" | ").Append(value.Kind).Append(" | ")
+                    .Append(value.AxisId.ToString(CultureInfo.InvariantCulture)).Append(" | ").Append(limits).Append(" | ")
+                    .Append(Cell(value.Description)).Append(" |\n");
             }
         }
 
-        // For example "0350, 2 bytes, Bcd" or "Main: 034C, 2 bytes, Bcd; Extension: 0356, 2 bytes, Bcd".
-        private static string DescribeParts(CpFlightValueInfo value)
-        {
-            var parts = value.Parts.Select(part =>
-            {
-                var scale = part.Scale is null ? string.Empty : ", scale " + part.Scale.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var name = string.IsNullOrEmpty(part.Name) ? string.Empty : part.Name + ": ";
-                return name + part.Offset.ToString("X4") + ", " + part.Size + " byte" + (part.Size == 1 ? string.Empty : "s") + ", " + part.Encoding + scale;
-            });
-            return string.Join("; ", parts);
-        }
+        // "K021", or "Z00020, release Z00021" for a key that also reports that it is let go.
+        private static string DescribeCommand(CpFlightKeyInfo key)
+            => key.ReleaseCommand is null ? key.Command : $"{key.Command}, release {key.ReleaseCommand}";
 
         private static void AppendOutputs(StringBuilder text, CpFlightDeviceDescription device)
         {

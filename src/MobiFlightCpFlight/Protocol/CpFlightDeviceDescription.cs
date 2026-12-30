@@ -126,7 +126,7 @@ namespace MobiFlightCpFlight.Protocol
         public CpFlightTimingInfo Timing { get; }
 
         /// <summary>
-        /// The named values the module exchanges with the host at FSUIPC style offsets (frequencies, for example).
+        /// The finished values the module sends in one go, and may accept as well (a radio frequency, for example).
         /// Empty for a model whose file has no "Values" section, such as the MCP737 files.
         /// </summary>
         public IReadOnlyList<CpFlightValueInfo> Values { get; }
@@ -169,7 +169,9 @@ namespace MobiFlightCpFlight.Protocol
             Timing = timing ?? new CpFlightTimingInfo();
             Values = (values ?? Enumerable.Empty<CpFlightValueInfo>()).ToList();
 
-            keysByCommand = Keys.ToDictionary(key => key.Command);
+            keysByCommand = Keys.Select(key => (key.Command, Key: key))
+                .Concat(Keys.Where(key => key.ReleaseCommand is not null).Select(key => (Command: key.ReleaseCommand, Key: key)))
+                .ToDictionary(entry => entry.Command, entry => entry.Key);
             displaysByCommand = Displays.ToDictionary(display => display.Command);
             displaysById = Displays.ToDictionary(display => display.DisplayId);
             outputsById = Outputs.ToDictionary(output => output.Id);
@@ -190,7 +192,7 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>True when the model can be connected the given way.</summary>
         public bool SupportsConnection(CpFlightEndpointType connection) => Connections.Contains(connection);
 
-        /// <summary>The key the panel reports with this command (for example "K021"), or null when the file has none.</summary>
+        /// <summary>The key the panel reports with this command (for example "K021"), pressed or let go, or null when the file has none.</summary>
         public CpFlightKeyInfo FindKey(string command)
             => command is not null && keysByCommand.TryGetValue(command, out var key) ? key : null;
 
@@ -207,6 +209,14 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The named value with this id, or null when the file declares none.</summary>
         public CpFlightValueInfo FindValue(string valueId)
             => valueId is not null && valuesById.TryGetValue(valueId, out var value) ? value : null;
+
+        /// <summary>The value the panel sends at this offset with this size, or null when the file declares none.</summary>
+        public CpFlightValueInfo FindValueAt(int offset, int size)
+            => Values.FirstOrDefault(value => value.Parts.Any(part => part.Offset == offset && part.Size == size));
+
+        /// <summary>The value that has this axis id in the joystick definition, or null when the file gives the id to none.</summary>
+        public CpFlightValueInfo FindValueByAxisId(int axisId)
+            => Values.FirstOrDefault(value => value.AxisId == axisId);
 
         /// <summary>The knob or selector that has this axis id in the joystick definition (for example 48), or null when the file gives the id to none.</summary>
         public CpFlightEncoderInfo FindEncoderByAxisId(int axisId)

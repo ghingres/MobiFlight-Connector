@@ -89,6 +89,7 @@ namespace MobiFlightCpFlight.Protocol
         private sealed class KeyEntry
         {
             public string Command { get; set; }
+            public string ReleaseCommand { get; set; }
             public int? Button { get; set; }
             public string Label { get; set; }
             public string GroupLabel { get; set; }
@@ -143,29 +144,18 @@ namespace MobiFlightCpFlight.Protocol
             public FormatEntry Format { get; set; }
         }
 
-        // A value is either one offset (Offset, Size, Encoding) or several (Parts). The schema cannot say "one or the
-        // other" in words a user can read, so the loader checks it and reports it in plain sentences.
         private sealed class ValueEntry
         {
             public string Id { get; set; }
             public string Label { get; set; }
-            public string Offset { get; set; }
-            public int? Size { get; set; }
+            public List<string> Commands { get; set; } = [];
             [JsonConverter(typeof(StringEnumConverter))]
-            public CpFlightValueEncoding? Encoding { get; set; }
-            public double? Scale { get; set; }
-            public List<PartEntry> Parts { get; set; }
+            public CpFlightValueKind Kind { get; set; }
+            public int AxisId { get; set; }
+            public bool Writable { get; set; }
+            public double Min { get; set; }
+            public double Max { get; set; }
             public string Description { get; set; }
-        }
-
-        private sealed class PartEntry
-        {
-            public string Name { get; set; }
-            public string Offset { get; set; }
-            public int Size { get; set; }
-            [JsonConverter(typeof(StringEnumConverter))]
-            public CpFlightValueEncoding Encoding { get; set; }
-            public double? Scale { get; set; }
         }
 
         /// <summary>Reads the schema file. Throws <see cref="CpFlightDeviceDescriptionException"/> when it is unreadable.</summary>
@@ -222,7 +212,7 @@ namespace MobiFlightCpFlight.Protocol
 
             var file = document.ToObject<DeviceFile>();
 
-            var keys = file.Keys.Select(entry => new CpFlightKeyInfo(entry.Command, entry.Label, entry.Kind, entry.Button, entry.GroupLabel, entry.Description)).ToList();
+            var keys = file.Keys.Select(entry => new CpFlightKeyInfo(entry.Command, entry.Label, entry.Kind, entry.Button, entry.GroupLabel, entry.Description, entry.ReleaseCommand)).ToList();
             var outputs = file.Outputs.Select(entry => new CpFlightOutputInfo(entry.Id, entry.States, entry.VerifyAfterSend, entry.ClearAtStop,
                 entry.Description, entry.Label, entry.RewritesDisplay, entry.StateAfterStart, entry.SendFirst, entry.PanelPower)).ToList();
             var displays = file.Displays.Select(entry => new CpFlightDisplayInfo(entry.Command, entry.Id, entry.Label, entry.Description,
@@ -241,9 +231,10 @@ namespace MobiFlightCpFlight.Protocol
                 file.Timing.SwitchResendMs, file.Timing.WriteStallMs, file.Timing.CloseWaitMs);
 
             List<string> problems = [];
-            var values = BuildValues(file.Values, problems);
+            var values = file.Values.Select(entry => new CpFlightValueInfo(entry.Id, entry.Label, entry.Kind, entry.AxisId, entry.Commands,
+                entry.Writable, entry.Min, entry.Max, entry.Description)).ToList();
             problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values, encoders));
-            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, outputs, displays, isModule: module is not null));
+            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, outputs, displays, isModule: module is not null, values));
             if (problems.Count > 0)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
@@ -252,46 +243,6 @@ namespace MobiFlightCpFlight.Protocol
             return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values, encoders, joystick, timing);
         }
 
-        // Turns the "Values" entries into value objects. An entry that is neither a single offset nor a list of parts
-        // is reported and left out, so the validator only ever sees well-formed values.
-        private static List<CpFlightValueInfo> BuildValues(List<ValueEntry> entries, List<string> problems)
-        {
-            List<CpFlightValueInfo> values = [];
-
-            foreach (var entry in entries)
-            {
-                var hasSingleForm = entry.Offset is not null || entry.Size is not null || entry.Encoding is not null || entry.Scale is not null;
-                var hasParts = entry.Parts is not null;
-
-                if (hasSingleForm && hasParts)
-                {
-                    problems.Add($"Value '{entry.Id}' has both Offset, Size, Encoding or Scale and Parts; use one form or the other.");
-                    continue;
-                }
-
-                if (hasParts)
-                {
-                    var parts = entry.Parts.Select(part => new CpFlightValuePart(part.Name, ParseOffset(part.Offset), part.Size, part.Encoding, part.Scale)).ToList();
-                    values.Add(new CpFlightValueInfo(entry.Id, entry.Label, parts, entry.Description));
-                    continue;
-                }
-
-                if (entry.Offset is null || entry.Size is null || entry.Encoding is null)
-                {
-                    problems.Add($"Value '{entry.Id}' needs Offset, Size and Encoding, or a list of Parts.");
-                    continue;
-                }
-
-                var singlePart = new CpFlightValuePart(string.Empty, ParseOffset(entry.Offset), entry.Size.Value, entry.Encoding.Value, entry.Scale);
-                values.Add(new CpFlightValueInfo(entry.Id, entry.Label, [singlePart], entry.Description));
-            }
-
-            return values;
-        }
-
-        // Offsets are written as four hex digits, as in the vendor's documentation ("0350"). The schema guarantees the form.
-        private static int ParseOffset(string offsetText)
-            => int.Parse(offsetText, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
 
         // USB ids are written as in MobiFlight's own definitions ("0x0403"). The schema guarantees the form.
         private static int ParseUsbId(string idText)

@@ -72,7 +72,11 @@ namespace MobiFlight.Joysticks.CpFlight
             inputs = new CpFlightInputMapper(name, device, outputs, ButtonEvent, AxisEvent);
 
             // Both are raised while the panel is polled, so the gate is held.
-            connection.Started += (sender, e) => outputs.Restart();
+            connection.Started += (sender, e) =>
+            {
+                outputs.Restart();
+                inputs.ReleaseHeldButtons();
+            };
             connection.Ready += (sender, e) => FlushOutputs();
         }
 
@@ -140,8 +144,9 @@ namespace MobiFlight.Joysticks.CpFlight
                     Axes.Add(new JoystickDevice { Name = input.Name, Label = input.Label, Type = DeviceType.AnalogInput, JoystickDeviceType = JoystickDeviceType.Axis });
 
                     // The device file says which message belongs to the axis: the Command of the encoder with this AxisId.
-                    var encoder = device.FindEncoderByAxisId(input.Id);
-                    if (encoder is null)
+                    // or the value with it.
+                    var command = device.FindEncoderByAxisId(input.Id)?.Command ?? device.FindValueByAxisId(input.Id)?.Command;
+                    if (command is null)
                     {
                         // Only a joystick file someone wrote by hand can name such an axis. It stays in the list, so a
                         // config that uses it still shows it, but the panel never reports a value for it.
@@ -149,7 +154,7 @@ namespace MobiFlight.Joysticks.CpFlight
                         return;
                     }
 
-                    inputs.MapAxis(encoder.Command, Axes.Count - 1);
+                    inputs.MapAxis(command, Axes.Count - 1);
                 }
             });
         }
@@ -293,7 +298,8 @@ namespace MobiFlight.Joysticks.CpFlight
             lock (gate)
             {
                 var display = this.device.FindDisplayById(address);
-                if (display is null)
+                var writableValue = this.device.FindValue(address) is { Writable: true } found ? found : null;
+                if (display is null && writableValue is null)
                 {
                     if (warned.Add("address " + address))
                         Log.Instance.log($"{Name} received a display value for unknown address '{address}'.", LogSeverity.Warn);
@@ -305,6 +311,12 @@ namespace MobiFlight.Joysticks.CpFlight
                 if (string.IsNullOrWhiteSpace(value))
                 {
                     Log.Instance.log($"{Name} ({connectionText}) ignored a blank value for '{address}'.", LogSeverity.Debug);
+                    return;
+                }
+
+                if (writableValue is not null)
+                {
+                    WriteValue(writableValue, value);
                     return;
                 }
 
@@ -321,6 +333,23 @@ namespace MobiFlight.Joysticks.CpFlight
                 outputs.SetDisplay(display.Command, command, raw, value);
                 RequiresOutputUpdate = outputs.RequiresUpdate;
             }
+        }
+
+        // Sends a value the config wants on the panel, for example a radio frequency. The writer treats it like a window: a value
+        // the user set on the panel stays until the config wants another one. Call with the gate held.
+        private void WriteValue(CpFlightValueInfo target, string value)
+        {
+            if (!CpFlightValueFormatter.TryEncode(target, value, out string command, out double number))
+            {
+                if (warned.Add("value " + target.Id))
+                    Log.Instance.log($"{Name} ignores the value '{value}' for '{target.Id}', because it is not a number from {target.Min} to {target.Max}.", LogSeverity.Warn);
+                return;
+            }
+
+            if (Lights.Find(light => light.Name == target.Id) is JoystickOutputDisplay lcd) lcd.Text = value;
+
+            outputs.SetDisplay(target.Command, command, number, value);
+            RequiresOutputUpdate = outputs.RequiresUpdate;
         }
 
         public override void UpdateOutputDeviceStates()

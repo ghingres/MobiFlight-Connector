@@ -1202,7 +1202,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         private static CpFlightDeviceDescription WithNav1Value(CpFlightDeviceDescription device)
         {
             var nav1 = new CpFlightValueInfo(
-                "NAV1 ACTIVE", "NAV1 active", [new CpFlightValuePart(string.Empty, 0x0350, 2, CpFlightValueEncoding.Bcd)]);
+                "NAV1 ACTIVE", "NAV1 active", CpFlightValueKind.NavFrequency, axisId: 55, ["E003502"]);
             return new CpFlightDeviceDescription(device.Model, device.Label, device.Keys, device.Outputs, device.Displays, device.SourceName, null, [nav1]);
         }
 

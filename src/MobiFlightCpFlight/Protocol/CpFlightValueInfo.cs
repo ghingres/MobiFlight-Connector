@@ -1,19 +1,26 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using MobiFlightCpFlight.Values;
 
 namespace MobiFlightCpFlight.Protocol
 {
-    /// <summary>
-    /// One piece of a value: a single offset in the <see cref="CpFlightOffsetStore"/>. A simple value (a NAV1
-    /// frequency) has one part; a value that the module spreads over several offsets (an ADF frequency: the thousands
-    /// and tenths digits in one offset, the other digits in another) has one part for each.
-    /// </summary>
+    /// <summary>What a value is, which decides how the number in its message is read and written.</summary>
+    public enum CpFlightValueKind
+    {
+        /// <summary>
+        /// A NAV frequency in MHz. The message has the four digits after the leading 1 as binary coded decimal, written as a
+        /// decimal number: 114.20 is 0x1420, which is sent as 5152.
+        /// </summary>
+        NavFrequency
+    }
+
+    /// <summary>One command of a value, taken apart: the offset and the size in bytes that are written in it.</summary>
     public sealed class CpFlightValuePart
     {
-        /// <summary>The role of the part inside its value, for example "Main" or "Extension". Empty for a single-part value.</summary>
-        public string Name { get; }
+        /// <summary>The command, for example "E003502". The number follows it.</summary>
+        public string Command { get; }
 
         /// <summary>The FSUIPC style offset, for example 0x0350.</summary>
         public int Offset { get; }
@@ -24,54 +31,75 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>How the raw number at the offset is to be read.</summary>
         public CpFlightValueEncoding Encoding { get; }
 
-        /// <summary>The factor of a <see cref="CpFlightValueEncoding.Scaled"/> part. Null for every other encoding.</summary>
-        public double? Scale { get; }
-
-        public CpFlightValuePart(string name, int offset, int size, CpFlightValueEncoding encoding, double? scale = null)
+        /// <param name="command">"E0", the offset as four hex digits and the size as one digit. The schema checks the form.</param>
+        /// <param name="encoding">How the raw number is to be read.</param>
+        public CpFlightValuePart(string command, CpFlightValueEncoding encoding)
         {
-            Name = name ?? string.Empty;
-            Offset = offset;
-            Size = size;
+            ArgumentNullException.ThrowIfNull(command);
+
+            Command = command;
+            Offset = int.Parse(command.AsSpan(2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+            Size = command[6] - '0';
             Encoding = encoding;
-            Scale = scale;
         }
     }
 
     /// <summary>
-    /// A named value a module exchanges with the host, as a device file describes it in its "Values" section.
-    /// The device file only says where the value lives; the numbers themselves are held by the
-    /// <see cref="CpFlightOffsetStore"/>.
+    /// A finished value a module sends in one go, as a device file describes it in its "Values" section: the user dials a
+    /// frequency on the radio, and the panel sends it when the button is pressed. In MobiFlight it is an axis that gives the
+    /// value. When the panel accepts the value as well, a config can also write it, like a display window.
     /// </summary>
     public sealed class CpFlightValueInfo
     {
-        /// <summary>Unique name inside the device file, for example "NAV1 ACTIVE".</summary>
+        /// <summary>Unique name inside the device file. For a writable value it is also the address of the display in MobiFlight.</summary>
         public string Id { get; }
 
         /// <summary>The name shown to the user.</summary>
         public string Label { get; }
 
+        /// <summary>What the value is.</summary>
+        public CpFlightValueKind Kind { get; }
+
+        /// <summary>The axis id in the joystick definition.</summary>
+        public int AxisId { get; }
+
+        /// <summary>True when a config can send the value to the panel.</summary>
+        public bool Writable { get; }
+
+        /// <summary>The lowest value that is sent to the panel.</summary>
+        public double Min { get; }
+
+        /// <summary>The highest value that is sent to the panel.</summary>
+        public double Max { get; }
+
         /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
         public string Description { get; }
 
-        /// <summary>The offsets that make up the value. Never empty.</summary>
+        /// <summary>The commands that make up the value. Never empty.</summary>
         public IReadOnlyList<CpFlightValuePart> Parts { get; }
 
-        /// <summary>True when the value is spread over several offsets.</summary>
-        public bool IsMultiPart => Parts.Count > 1;
+        /// <summary>The first command, by which the program refers to the value.</summary>
+        public string Command => Parts[0].Command;
 
-        public CpFlightValueInfo(string id, string label, IEnumerable<CpFlightValuePart> parts, string description = "")
+        public CpFlightValueInfo(string id, string label, CpFlightValueKind kind, int axisId, IEnumerable<string> commands,
+            bool writable = false, double min = 0, double max = 0, string description = "")
         {
             ArgumentNullException.ThrowIfNull(id);
-            ArgumentNullException.ThrowIfNull(parts);
+            ArgumentNullException.ThrowIfNull(commands);
 
             Id = id;
             Label = label ?? id;
+            Kind = kind;
+            AxisId = axisId;
+            Writable = writable;
+            Min = min;
+            Max = max;
             Description = description ?? string.Empty;
-            Parts = parts.ToList();
+            Parts = commands.Select(command => new CpFlightValuePart(command, CpFlightValueFormatter.EncodingOf(kind))).ToList();
 
             if (Parts.Count == 0)
             {
-                throw new ArgumentException($"The value '{id}' needs at least one part.", nameof(parts));
+                throw new ArgumentException($"The value '{id}' needs at least one command.", nameof(commands));
             }
         }
     }

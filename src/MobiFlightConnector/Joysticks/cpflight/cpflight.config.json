@@ -114,11 +114,15 @@
     },
     {
       "Id": "NAV1",
-      "Description": "NAV radio panel 1"
+      "Description": "NAV radio panel 1",
+      "Device": "device.nav.json",
+      "Placeholders": { "Name": "NAV1", "Offset": "0350", "TestOn": "Z00020", "TestOff": "Z00021" }
     },
     {
       "Id": "NAV2",
-      "Description": "NAV radio panel 2"
+      "Description": "NAV radio panel 2",
+      "Device": "device.nav.json",
+      "Placeholders": { "Name": "NAV2", "Offset": "0352", "TestOn": "Z00022", "TestOff": "Z00023" }
     },
     {
       "Id": "RADAR",

@@ -23,6 +23,12 @@ namespace MobiFlightCpFlight.Protocol
         public string Command { get; }
 
         /// <summary>
+        /// The text the panel sends when the button is let go, for example "Z00021", or null for a key that only reports
+        /// one message. The button is then pressed for as long as the user holds it.
+        /// </summary>
+        public string ReleaseCommand { get; }
+
+        /// <summary>
         /// The number of the button in the joystick definition, or null for the "off" position of a switch, which is the
         /// release of the button of its "on" position. Saved configs refer to a button by this number.
         /// </summary>
@@ -46,9 +52,10 @@ namespace MobiFlightCpFlight.Protocol
         public string ButtonLabel => Kind == CpFlightKeyKind.Position ? $"{GroupLabel} {Label}" : GroupLabel ?? Label;
 
         public CpFlightKeyInfo(string command, string label, CpFlightKeyKind kind, int? button = null, string groupLabel = null,
-            string description = "")
+            string description = "", string releaseCommand = null)
         {
             Command = command;
+            ReleaseCommand = releaseCommand;
             Label = label;
             Kind = kind;
             Button = button;

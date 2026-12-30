@@ -122,7 +122,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             var names = manager.Definitions.Select(definition => definition.InstanceName).Where(CpFlightMcp737.IsCpFlightDefinition).ToArray();
-            CollectionAssert.AreEquivalent(new[] { "CPFlight MCP737EL", "CPFlight MCP737NG", "CPFlight MCP737PRO", "CPFlight EFIS737 CAPT", "CPFlight EFIS737 F/O" }, names);
+            CollectionAssert.AreEquivalent(new[] { "CPFlight MCP737EL", "CPFlight MCP737NG", "CPFlight MCP737PRO", "CPFlight EFIS737 CAPT", "CPFlight EFIS737 F/O", "CPFlight NAV737 NAV1", "CPFlight NAV737 NAV2" }, names);
         }
 
         #endregion

@@ -374,7 +374,8 @@ namespace MobiFlight.Joysticks.CpFlight
             connection.ValueReceived += OnValueReceived;
             connection.StateDump += inputs.OnStateDump;
 
-            if (offsetStore is not null) ShareOffsetValues(offsetStore);
+            offsetStore?.DeclareValuesOf(device);
+            connection.OffsetValueReceived += OnOffsetValueReceived;
         }
 
         private static string NameOf(JoystickDefinition definition, CpFlightEndpoint endpoint)
@@ -391,12 +392,17 @@ namespace MobiFlight.Joysticks.CpFlight
                     string.Join(" ", CpFlightDeviceCatalog.Problems));
         }
 
-        // The offsets of this model's values are declared in the shared store, and every offset message the panel sends
-        // is written to it. The store reports a problem (an undeclared offset, a wrong size) once through its own callback.
-        private void ShareOffsetValues(CpFlightOffsetStore offsetStore)
+        // A finished value goes to the panel or module whose device file has it, and into the shared store. The module comes
+        // first, because finding it declares its offsets there. The store reports a problem (an undeclared offset, a wrong
+        // size) once through its own callback.
+        private void OnOffsetValueReceived(object sender, CpFlightOffsetValueEventArgs e)
         {
-            offsetStore.DeclareValuesOf(device);
-            connection.OffsetValueReceived += (sender, e) => offsetStore.Write(e.Offset, e.Size, e.Value);
+            var target = device.FindValueAt(e.Offset, e.Size) is null
+                ? FindModuleFor($"E0{e.Offset:X4}{e.Size}", description => description.FindValueAt(e.Offset, e.Size) is not null)
+                : null;
+            (target?.Inputs ?? inputs).OnOffsetValueReceived(sender, e);
+
+            offsetStore?.Write(e.Offset, e.Size, e.Value);
         }
 
         // The key of any known module with this command, whether or not that module was found on this chain.

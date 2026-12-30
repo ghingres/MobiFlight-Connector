@@ -10,13 +10,9 @@ namespace MobiFlightCpFlight.Protocol.Tests
     {
         private const string SourceName = "test.cpflight.json";
 
-        private const string Nav1Value = """{ "Id": "NAV1 ACTIVE", "Label": "NAV1 active", "Offset": "0350", "Size": 2, "Encoding": "Bcd" }""";
+        private const string Nav1Value = """{ "Id": "NAV1", "Label": "NAV1 active", "Commands": [ "E003502" ], "Kind": "NavFrequency", "AxisId": 48, "Writable": true, "Min": 108, "Max": 117.97 }""";
 
-        private const string Adf1Value = """
-            { "Id": "ADF1 FREQUENCY", "Label": "ADF1 frequency", "Parts": [
-                { "Name": "Main", "Offset": "034C", "Size": 2, "Encoding": "Bcd" },
-                { "Name": "Extension", "Offset": "0356", "Size": 2, "Encoding": "Bcd" } ] }
-            """;
+        private const string Nav2Value = """{ "Id": "NAV2", "Label": "NAV2 active", "Commands": [ "E003522" ], "Kind": "NavFrequency", "AxisId": 49 }""";
 
         private static JSchema LoadShippedSchema()
             => CpFlightDeviceDescriptionLoader.LoadSchema(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName));
@@ -47,48 +43,20 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        public void Parse_ShouldReadASingleOffsetValue_WhenTheFileHasOne()
+        public void Parse_ShouldReadEveryField_WhenTheFileHasValues()
         {
             // Act
-            var device = Parse(Nav1Value);
+            var device = Parse(Nav1Value, Nav2Value);
 
-            // Assert
-            var value = device.FindValue("NAV1 ACTIVE");
-            Assert.IsNotNull(value);
-            Assert.AreEqual("NAV1 active", value.Label);
-            Assert.IsFalse(value.IsMultiPart);
-            Assert.HasCount(1, value.Parts);
-            Assert.AreEqual(0x0350, value.Parts[0].Offset);
-            Assert.AreEqual(2, value.Parts[0].Size);
-            Assert.AreEqual(CpFlightValueEncoding.Bcd, value.Parts[0].Encoding);
-            Assert.IsNull(value.Parts[0].Scale);
+            // Assert: 0350 and 0352 are two bytes each and touch without overlapping.
+            var value = device.FindValue("NAV1");
+            Assert.AreEqual(("NAV1 active", CpFlightValueKind.NavFrequency, 48, true, 108d, 117.97), (value.Label, value.Kind, value.AxisId, value.Writable, value.Min, value.Max));
+            Assert.AreEqual(("E003502", 0x0350, 2, CpFlightValueEncoding.Bcd), (value.Command, value.Parts.Single().Offset, value.Parts.Single().Size, value.Parts.Single().Encoding));
+            Assert.IsFalse(device.FindValue("NAV2").Writable);
+            Assert.AreEqual("NAV2", device.FindValueAt(0x0352, 2).Id);
+            Assert.AreEqual("NAV2", device.FindValueByAxisId(49).Id);
+            Assert.IsNull(device.FindValueAt(0x0352, 4));
             Assert.IsNull(device.FindValue("NOPE"));
-        }
-
-        [TestMethod]
-        public void Parse_ShouldReadAMultiPartValue_WhenTheFileListsParts()
-        {
-            // Act
-            var device = Parse(Adf1Value);
-
-            // Assert
-            var value = device.FindValue("ADF1 FREQUENCY");
-            Assert.IsNotNull(value);
-            Assert.IsTrue(value.IsMultiPart);
-            CollectionAssert.AreEqual(new[] { "Main", "Extension" }, value.Parts.Select(part => part.Name).ToArray());
-            CollectionAssert.AreEqual(new[] { 0x034C, 0x0356 }, value.Parts.Select(part => part.Offset).ToArray());
-        }
-
-        [TestMethod]
-        public void Parse_ShouldReadTheScaleAndLowerCaseHex_WhenTheValueIsScaled()
-        {
-            // Act
-            var device = Parse("""{ "Id": "SCALED", "Label": "Scaled", "Offset": "03ab", "Size": 4, "Encoding": "Scaled", "Scale": 0.01 }""");
-
-            // Assert
-            var part = device.FindValue("SCALED").Parts[0];
-            Assert.AreEqual(0x03AB, part.Offset);
-            Assert.AreEqual(0.01, part.Scale);
         }
 
         [TestMethod]
@@ -106,158 +74,121 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        [DataRow("35")]
-        [DataRow("03500")]
-        [DataRow("GGGG")]
-        public void Parse_ShouldFail_WhenTheOffsetIsNotFourHexDigits(string offset)
+        [DataRow("E003502", "003502")]
+        [DataRow("E003502", "E003503")]
+        [DataRow("E003502", "E0035O2")]
+        [DataRow("NavFrequency", "Frequency")]
+        [DataRow("48", "47")]
+        public void Parse_ShouldFail_WhenAFieldOfAValueIsWrong(string right, string wrong)
         {
             // Act
-            var failure = ParseExpectingFailure($$"""{ "Id": "X", "Label": "X", "Offset": "{{offset}}", "Size": 2, "Encoding": "Bcd" }""");
+            var failure = ParseExpectingFailure(Nav1Value.Replace(right, wrong));
 
             // Assert
             Assert.IsNotEmpty(failure.Problems);
         }
 
         [TestMethod]
-        public void Parse_ShouldFail_WhenTheSizeIsNotSupported()
+        [DataRow("[ \"E003502\" ]", "[ \"E003502\", \"E003562\" ]", "has 2 Commands, but a NavFrequency has 1")]
+        [DataRow(", \"Min\": 108, \"Max\": 117.97", "", "needs a Min below its Max")]
+        [DataRow("\"Id\": \"NAV1\"", "\"Id\": \"LCD ONE\"", "is also used by an output or a display")]
+        [DataRow("\"Id\": \"NAV1\"", "\"Id\": \"N1\"", "is also used by an output or a display")]
+        public void Parse_ShouldSayWhatIsWrong_WhenAValueBreaksARule(string right, string wrong, string expectedInMessage)
         {
             // Act
-            var failure = ParseExpectingFailure("""{ "Id": "X", "Label": "X", "Offset": "0350", "Size": 3, "Encoding": "Bcd" }""");
+            var failure = ParseExpectingFailure(Nav1Value.Replace(right, wrong));
 
             // Assert
-            Assert.IsNotEmpty(failure.Problems);
+            StringAssert.Contains(string.Join(" ", failure.Problems), expectedInMessage);
         }
 
         [TestMethod]
-        public void Parse_ShouldFail_WhenTheEncodingIsUnknown()
+        public void Parse_ShouldFail_WhenTwoValuesUseOneAxis()
         {
             // Act
-            var failure = ParseExpectingFailure("""{ "Id": "X", "Label": "X", "Offset": "0350", "Size": 2, "Encoding": "Hex" }""");
+            var failure = ParseExpectingFailure(Nav1Value, Nav2Value.Replace("49", "48"));
 
             // Assert
-            Assert.IsNotEmpty(failure.Problems);
-        }
-
-        [TestMethod]
-        public void Parse_ShouldFail_WhenAMultiPartValueHasOnlyOnePart()
-        {
-            // Act
-            var failure = ParseExpectingFailure("""{ "Id": "X", "Label": "X", "Parts": [ { "Name": "Main", "Offset": "0350", "Size": 2, "Encoding": "Bcd" } ] }""");
-
-            // Assert
-            Assert.IsNotEmpty(failure.Problems);
-        }
-
-        [TestMethod]
-        public void Parse_ShouldSayWhatIsMissing_WhenAValueHasNeitherAnOffsetNorParts()
-        {
-            // Act
-            var failure = ParseExpectingFailure("""{ "Id": "X", "Label": "X", "Offset": "0350" }""");
-
-            // Assert
-            StringAssert.Contains(string.Join(" ", failure.Problems), "Value 'X' needs Offset, Size and Encoding, or a list of Parts.");
-        }
-
-        [TestMethod]
-        public void Parse_ShouldSayWhichFormToUse_WhenAValueHasBothAnOffsetAndParts()
-        {
-            // Act
-            var failure = ParseExpectingFailure("""
-                { "Id": "X", "Label": "X", "Offset": "0350", "Size": 2, "Encoding": "Bcd", "Parts": [
-                    { "Name": "A", "Offset": "0360", "Size": 2, "Encoding": "Bcd" },
-                    { "Name": "B", "Offset": "0362", "Size": 2, "Encoding": "Bcd" } ] }
-                """);
-
-            // Assert
-            StringAssert.Contains(string.Join(" ", failure.Problems), "use one form or the other");
+            StringAssert.Contains(string.Join(" ", failure.Problems), "Duplicate axis id 48");
         }
 
         [TestMethod]
         public void Parse_ShouldFail_WhenAValueIdIsUsedTwice()
         {
             // Arrange
-            var second = Nav1Value.Replace("0350", "0352");
+            var second = Nav2Value.Replace("NAV2", "NAV1");
 
             // Act
             var failure = ParseExpectingFailure(Nav1Value, second);
 
             // Assert
-            StringAssert.Contains(string.Join(" ", failure.Problems), "Duplicate value id NAV1 ACTIVE");
-        }
-
-        [TestMethod]
-        public void Parse_ShouldFail_WhenPartNamesRepeatInsideAValue()
-        {
-            // Arrange
-            var repeated = Adf1Value.Replace("Extension", "Main");
-
-            // Act
-            var failure = ParseExpectingFailure(repeated);
-
-            // Assert
-            StringAssert.Contains(string.Join(" ", failure.Problems), "Duplicate part name in value 'ADF1 FREQUENCY' Main");
-        }
-
-        [TestMethod]
-        public void Parse_ShouldFail_WhenAScaledValueHasNoScale()
-        {
-            // Act
-            var failure = ParseExpectingFailure("""{ "Id": "X", "Label": "X", "Offset": "0350", "Size": 2, "Encoding": "Scaled" }""");
-
-            // Assert
-            StringAssert.Contains(string.Join(" ", failure.Problems), "is Scaled, so it needs a Scale");
-        }
-
-        [TestMethod]
-        public void Parse_ShouldFail_WhenAScaleIsGivenForAnotherEncoding()
-        {
-            // Act
-            var failure = ParseExpectingFailure("""{ "Id": "X", "Label": "X", "Offset": "0350", "Size": 2, "Encoding": "Bcd", "Scale": 0.1 }""");
-
-            // Assert
-            StringAssert.Contains(string.Join(" ", failure.Problems), "only the Scaled encoding uses one");
+            StringAssert.Contains(string.Join(" ", failure.Problems), "Duplicate value id NAV1");
         }
 
         [TestMethod]
         public void Parse_ShouldFail_WhenTwoValuesOverlap()
         {
-            // Arrange: a 4 byte value at 0350 also covers 0352.
-            var wide = """{ "Id": "WIDE", "Label": "Wide", "Offset": "0350", "Size": 4, "Encoding": "Unsigned" }""";
-            var inside = """{ "Id": "INSIDE", "Label": "Inside", "Offset": "0352", "Size": 2, "Encoding": "Unsigned" }""";
-
-            // Act
-            var failure = ParseExpectingFailure(wide, inside);
+            // Act: a 4 byte value at 0350 also covers 0352.
+            var failure = ParseExpectingFailure(Nav1Value.Replace("E003502", "E003504"), Nav2Value);
 
             // Assert
             StringAssert.Contains(string.Join(" ", failure.Problems), "overlaps");
         }
 
         [TestMethod]
-        public void Parse_ShouldAccept_WhenTwoValuesSitSideBySide()
+        [DataRow(5152, 114.20)]
+        [DataRow(2048, 108.00)]
+        [DataRow(6039, 117.97)]
+        [DataRow(4690, 112.52)]
+        public void ValueFormatter_ShouldReadAndWriteTheSameNumber_WhenItIsAnExampleOfCpFlight(int rawValue, double expected)
         {
-            // Arrange: 0350 and 0352 are two bytes each and touch without overlapping.
-            var next = Nav1Value.Replace("NAV1 ACTIVE", "NAV2 ACTIVE").Replace("0350", "0352");
+            // Arrange: the examples of CPFlight's NAV1 and NAV2 command lists.
+            var value = Parse(Nav1Value).Values.Single();
 
             // Act
-            var device = Parse(Nav1Value, next);
+            var decoded = CpFlightValueFormatter.TryDecode(value, rawValue, out double number);
+            var encoded = CpFlightValueFormatter.TryEncode(value, expected.ToString(System.Globalization.CultureInfo.InvariantCulture), out string command, out _);
 
             // Assert
-            Assert.HasCount(2, device.Values);
+            Assert.IsTrue(decoded);
+            Assert.AreEqual(expected, number);
+            Assert.IsTrue(encoded);
+            Assert.AreEqual($"E003502{rawValue}", command);
         }
 
         [TestMethod]
-        public void ToMarkdown_ShouldListTheValuesAndTheirOffsets_WhenTheFileHasValues()
+        [DataRow(-1)]
+        [DataRow(0x142A)]
+        [DataRow(0x11420)]
+        public void TryDecode_ShouldFail_WhenTheNumberIsNoNavFrequency(int rawValue)
         {
-            // Arrange
-            var device = Parse(Nav1Value, Adf1Value);
+            // Act / Assert
+            Assert.IsFalse(CpFlightValueFormatter.TryDecode(Parse(Nav1Value).Values.Single(), rawValue, out _));
+        }
 
+        [TestMethod]
+        [DataRow("0")]
+        [DataRow("107.95")]
+        [DataRow("118.00")]
+        [DataRow("114200000")]
+        [DataRow("NaN")]
+        [DataRow("---")]
+        public void TryEncode_ShouldFail_WhenTheTextIsOutsideTheLimits(string text)
+        {
+            // Act / Assert
+            Assert.IsFalse(CpFlightValueFormatter.TryEncode(Parse(Nav1Value).Values.Single(), text, out _, out _));
+        }
+
+        [TestMethod]
+        public void ToMarkdown_ShouldListTheValues_WhenTheFileHasValues()
+        {
             // Act
-            var markdown = CpFlightDeviceDocumentation.ToMarkdown(device);
+            var markdown = CpFlightDeviceDocumentation.ToMarkdown(Parse(Nav1Value, Nav2Value));
 
             // Assert
             StringAssert.Contains(markdown, "\n## Values\n");
-            StringAssert.Contains(markdown, "| NAV1 ACTIVE | NAV1 active | 0350, 2 bytes, Bcd |  |");
-            StringAssert.Contains(markdown, "| ADF1 FREQUENCY | ADF1 frequency | Main: 034C, 2 bytes, Bcd; Extension: 0356, 2 bytes, Bcd |  |");
+            StringAssert.Contains(markdown, "| NAV1 | NAV1 active | E003502 | NavFrequency | 48 | 108.00 to 117.97 |  |");
+            StringAssert.Contains(markdown, "| NAV2 | NAV2 active | E003522 | NavFrequency | 49 | no |  |");
         }
 
         [TestMethod]
@@ -271,21 +202,19 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        public void DeclareValuesOf_ShouldDeclareEveryOffsetOfEveryPart_WhenTheDeviceHasValues()
+        public void DeclareValuesOf_ShouldDeclareEveryOffset_WhenTheDeviceHasValues()
         {
             // Arrange
             List<string> problems = [];
             var store = new CpFlightOffsetStore(problems.Add);
-            var device = Parse(Nav1Value, Adf1Value);
 
             // Act
-            var accepted = store.DeclareValuesOf(device);
+            var accepted = store.DeclareValuesOf(Parse(Nav1Value, Nav2Value));
 
             // Assert
-            Assert.AreEqual(3, accepted);
+            Assert.AreEqual(2, accepted);
             Assert.IsTrue(store.IsDeclared(0x0350));
-            Assert.IsTrue(store.IsDeclared(0x034C));
-            Assert.IsTrue(store.IsDeclared(0x0356));
+            Assert.IsTrue(store.IsDeclared(0x0352));
             Assert.AreEqual(CpFlightWriteResult.Changed, store.Write(0x0350, 2, 5152));
             Assert.IsEmpty(problems);
         }
@@ -296,12 +225,11 @@ namespace MobiFlightCpFlight.Protocol.Tests
             // Arrange: both files declare 0350, but with different sizes.
             List<string> problems = [];
             var store = new CpFlightOffsetStore(problems.Add);
-            var first = Parse(Nav1Value);
             var second = CpFlightDeviceDescriptionLoader.Parse(
-                DescriptionJson(Nav1Value.Replace("\"Size\": 2", "\"Size\": 4")).Replace("TEST1", "TEST2"), LoadShippedSchema(), "other.cpflight.json");
+                DescriptionJson(Nav1Value.Replace("E003502", "E003504")).Replace("TEST1", "TEST2"), LoadShippedSchema(), "other.cpflight.json");
 
             // Act
-            store.DeclareValuesOf(first);
+            store.DeclareValuesOf(Parse(Nav1Value));
             var accepted = store.DeclareValuesOf(second);
 
             // Assert

@@ -48,6 +48,9 @@ namespace MobiFlight.Joysticks.CpFlight
         // The button of the position each selector stands on, by its group label. A selector is missing until it reported one.
         private readonly Dictionary<string, int> selectorPosition = new();
 
+        // The buttons (by their index) of keys with a ReleaseCommand that are held down now.
+        private readonly HashSet<int> heldButtons = [];
+
         private readonly HashSet<string> warned = [];
 
         /// <param name="name">The controller name, used to prefix every log line.</param>
@@ -188,11 +191,44 @@ namespace MobiFlight.Joysticks.CpFlight
 
             if (key?.Button is int buttonNumber && buttonIndexByNumber.TryGetValue(buttonNumber, out int index))
             {
-                PressMomentary(index);
+                if (key.ReleaseCommand is null) PressMomentary(index);
+                else ApplyHeldButton(index, pressed: e.Command == key.Command);
                 return;
             }
 
             Log.Instance.log($"{name}: ignoring unknown key {e.Command}.", LogSeverity.Debug);
+        }
+
+        /// <summary>
+        /// The panel sent a finished value, for example a frequency when the button of the radio was pressed. It is raised every
+        /// time, also when it equals the one before, because the user pressed the button again.
+        /// </summary>
+        public void OnOffsetValueReceived(object sender, CpFlightOffsetValueEventArgs e)
+        {
+            var value = device.FindValueAt(e.Offset, e.Size);
+            if (value is null) return;
+
+            if (!CpFlightValueFormatter.TryDecode(value, e.Value, out double number))
+            {
+                if (warned.Add("value " + value.Id))
+                    Log.Instance.log($"{name}: ignoring {e.Value} for '{value.Label}', because it is not a {value.Kind}.", LogSeverity.Warn);
+                return;
+            }
+
+            // The panel already shows it, so the config must not write its old value back over it.
+            if (value.Writable) outputs.NoteKnobTurn(value.Command, number);
+
+            if (axisIndexByCommand.TryGetValue(value.Command, out int index)) events.Add(axisEvent(index, number));
+        }
+
+        /// <summary>
+        /// Releases every button that is held down. Called when the session starts again: the message that the button was let go
+        /// may have been lost with the connection.
+        /// </summary>
+        public void ReleaseHeldButtons()
+        {
+            foreach (var index in heldButtons) events.Add(buttonEvent(index, MobiFlightButton.InputEvent.RELEASE));
+            heldButtons.Clear();
         }
 
         /// <summary>The panel reported every switch position, after start-up or a restore.</summary>
@@ -251,6 +287,17 @@ namespace MobiFlight.Joysticks.CpFlight
             if (buttonNumber is int number && buttonIndexByNumber.TryGetValue(number, out int buttonIndex)) PressMomentary(buttonIndex);
 
             if (axisIndexByCommand.TryGetValue(encoder.Command, out int axisIndex)) events.Add(axisEvent(axisIndex, step));
+        }
+
+        // A button that reports both that it is pressed and that it is let go. A release without a press is no event, and a
+        // second press means that the release in between was lost.
+        private void ApplyHeldButton(int index, bool pressed)
+        {
+            if (heldButtons.Remove(index)) events.Add(buttonEvent(index, MobiFlightButton.InputEvent.RELEASE));
+            if (!pressed) return;
+
+            heldButtons.Add(index);
+            events.Add(buttonEvent(index, MobiFlightButton.InputEvent.PRESS));
         }
 
         // Presses a button now and releases it on the next update. When it is pressed twice in one update (a knob turned

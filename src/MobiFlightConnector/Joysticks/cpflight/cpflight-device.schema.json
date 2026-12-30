@@ -118,6 +118,7 @@
         "required": [ "Command", "Label", "Kind" ],
         "properties": {
           "Command": { "description": "The complete text the panel sends, exactly as in CPFlight's command list, for example K021. It is given by the panel and cannot be chosen. Unique.", "$ref": "#/definitions/Command" },
+          "ReleaseCommand": { "description": "Momentary only: the complete text the panel sends when the button is let go, for example Z00021. The button is then held in MobiFlight for as long as the user holds it. Leave it out for a key that sends one message.", "$ref": "#/definitions/Command" },
           "Button": { "description": "The number of the button in MobiFlight. Unique. Required for Momentary, SwitchOn and Position, not allowed on SwitchOff (checked by the loader). Saved configs refer to a button by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 0, "maximum": 999 },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
           "Kind": {
@@ -213,39 +214,26 @@
       }
     },
     "Values": {
-      "description": "Named values the module exchanges with the host at FSUIPC style offsets, for example a radio frequency. Optional; the MCP737 files have none. A value is either one offset (Offset, Size, Encoding) or several (Parts); the C# loader checks that it is one or the other and reports it in plain words.",
+      "description": "The finished values the panel sends in one go, for example a frequency that is sent when the button of the radio is pressed. Optional; the MCP737 files have none.",
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [ "Id", "Label" ],
+        "required": [ "Id", "Label", "Commands", "Kind", "AxisId" ],
         "properties": {
-          "Id": { "description": "Unique name of the value inside the file, for example NAV1 ACTIVE.", "type": "string", "minLength": 1 },
+          "Id": { "description": "Unique name of the value inside the file. For a Writable value it is also the LcdDisplay address in the MobiFlight joystick definition, so do not change it on a panel in use.", "type": "string", "minLength": 1 },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
-          "Offset": { "description": "Single-offset form: the offset as four hex digits, as in the vendor's documentation (0350).", "type": "string", "pattern": "^[0-9A-Fa-f]{4}$" },
-          "Size": { "description": "Single-offset form: the size in bytes.", "enum": [ 1, 2, 4 ] },
-          "Encoding": {
-            "description": "Single-offset form: how the raw number is read. Unsigned and Signed are plain numbers. Bcd means every nibble is one decimal digit (114.20 is 0x1420, sent as the decimal 5152). Scaled needs a Scale. Bits is a set of flags.",
-            "enum": [ "Unsigned", "Signed", "Bcd", "Scaled", "Bits" ]
-          },
-          "Scale": { "description": "Single-offset form: the factor of a Scaled value. Only allowed with the Scaled encoding (checked by the loader).", "type": "number", "exclusiveMinimum": 0 },
-          "Parts": {
-            "description": "Multi-offset form: the offsets that together make the value, for example the two offsets of an ADF frequency. At least two.",
+          "Commands": {
+            "description": "The start of each message that carries the value, before the number: E0, the offset as four hex digits and the size in bytes, for example E003502. It is given by the panel. A NavFrequency has one (checked by the loader).",
             "type": "array",
-            "minItems": 2,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [ "Name", "Offset", "Size", "Encoding" ],
-              "properties": {
-                "Name": { "description": "The role of the part inside the value, for example Main or Extension. Unique inside the value.", "type": "string", "minLength": 1 },
-                "Offset": { "description": "The offset as four hex digits.", "type": "string", "pattern": "^[0-9A-Fa-f]{4}$" },
-                "Size": { "description": "The size in bytes.", "enum": [ 1, 2, 4 ] },
-                "Encoding": { "description": "How the raw number is read; see the single-offset form.", "enum": [ "Unsigned", "Signed", "Bcd", "Scaled", "Bits" ] },
-                "Scale": { "description": "The factor of a Scaled part. Only allowed with the Scaled encoding (checked by the loader).", "type": "number", "exclusiveMinimum": 0 }
-              }
-            }
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^E0[0-9A-F]{4}[124]$" }
           },
+          "Kind": { "description": "What the value is, which decides how the number is read. NavFrequency: MHz, sent as binary coded decimal without the leading 1 (114.20 is 0x1420, sent as 5152).", "enum": [ "NavFrequency" ] },
+          "AxisId": { "description": "The axis id in MobiFlight, which accepts 48 to 55 only. Unique among the encoders and values. Saved configs refer to an axis by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 48, "maximum": 55 },
+          "Writable": { "description": "The panel also accepts the value, so a config can write it like a display. Needs Min and Max. Default: false.", "type": "boolean" },
+          "Min": { "description": "The lowest value sent to the panel, for example 108. A lower one is ignored, not sent as the limit.", "type": "number" },
+          "Max": { "description": "The highest value sent to the panel.", "type": "number" },
           "Description": { "type": "string" }
         }
       }

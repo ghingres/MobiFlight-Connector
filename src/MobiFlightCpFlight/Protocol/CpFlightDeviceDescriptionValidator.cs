@@ -29,7 +29,7 @@ namespace MobiFlightCpFlight.Protocol
         {
             List<string> problems = [];
 
-            ReportDuplicates(problems, keys.Select(key => key.Command), "key command");
+            ReportDuplicates(problems, keys.Select(key => key.Command).Concat(keys.Select(key => key.ReleaseCommand).Where(command => command is not null)), "key command");
             ReportDuplicates(problems, outputs.Select(output => output.Id), "output id");
             // Once per output: an output may use one command for two of its own states.
             ReportDuplicates(problems, outputs.SelectMany(output => output.States.Values.Distinct()), "output command");
@@ -41,7 +41,8 @@ namespace MobiFlightCpFlight.Protocol
             var buttons = keys.Select(key => key.Button).Concat(encoders.SelectMany(encoder => new[] { encoder.DecreaseButton, encoder.IncreaseButton }));
             ReportDuplicates(problems, buttons.Where(button => button is not null).Select(button => button.Value), "button number");
             ReportDuplicates(problems, encoders.Select(encoder => encoder.Command), "encoder command");
-            ReportDuplicates(problems, encoders.Select(encoder => encoder.AxisId), "axis id");
+            values ??= [];
+            ReportDuplicates(problems, encoders.Select(encoder => encoder.AxisId).Concat(values.Select(value => value.AxisId)), "axis id");
 
             ValidateEncoders(problems, encoders, displays);
 
@@ -64,7 +65,14 @@ namespace MobiFlightCpFlight.Protocol
 
             ValidatePanelPower(problems, outputs);
 
-            ValidateValues(problems, values ?? []);
+            ValidateValues(problems, values);
+
+            // A writable value is a display in the MobiFlight definition, so its id must not clash either.
+            var displayIds = displays.Select(display => display.DisplayId).ToHashSet();
+            foreach (var value in values.Where(value => value.Writable && (outputsById.ContainsKey(value.Id) || displayIds.Contains(value.Id))))
+            {
+                problems.Add($"Value id '{value.Id}' is also used by an output or a display; the id of a Writable value must be unique across all three.");
+            }
 
             return problems;
         }
@@ -81,7 +89,8 @@ namespace MobiFlightCpFlight.Protocol
         /// after the model ("CPFlight EFIS737 CAPT").
         /// </param>
         public static List<string> ValidateJoystick(string model, CpFlightJoystickInfo joystick,
-            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays, bool isModule = false)
+            IReadOnlyList<CpFlightOutputInfo> outputs, IReadOnlyList<CpFlightDisplayInfo> displays, bool isModule = false,
+            IReadOnlyList<CpFlightValueInfo> values = null)
         {
             List<string> problems = [];
             if (joystick is null) return problems;
@@ -101,9 +110,10 @@ namespace MobiFlightCpFlight.Protocol
             }
 
             // The definition gives every output and window its own number, which has to fit in a byte.
-            if (outputs.Count + displays.Count > byte.MaxValue)
+            var numbered = outputs.Count + displays.Count + (values?.Count(value => value.Writable) ?? 0);
+            if (numbered > byte.MaxValue)
             {
-                problems.Add($"The file has {outputs.Count + displays.Count} outputs and displays together, but a joystick definition can hold {byte.MaxValue}.");
+                problems.Add($"The file has {numbered} outputs and displays together, but a joystick definition can hold {byte.MaxValue}.");
             }
 
             return problems;
@@ -153,6 +163,11 @@ namespace MobiFlightCpFlight.Protocol
                 if (key.Kind != CpFlightKeyKind.SwitchOff && key.Button is null)
                 {
                     problems.Add($"Key {key.Command} ('{key.Label}') is a {key.Kind} key, so it needs a Button number.");
+                }
+
+                if (!isMomentary && key.ReleaseCommand is not null)
+                {
+                    problems.Add($"Key {key.Command} ('{key.Label}') is a {key.Kind} key, so it cannot have a ReleaseCommand; only a Momentary key has one.");
                 }
 
                 if (isMomentary && key.GroupLabel is not null)
@@ -291,35 +306,27 @@ namespace MobiFlightCpFlight.Protocol
             }
         }
 
-        // Rules for the "Values" section: unique ids, unique part names, a scale exactly where the encoding needs one,
-        // and no two offsets that overlap (a 4 byte value at 0350 also covers 0351 to 0353).
+        // Rules for the "Values" section: unique ids, the commands its kind needs, limits for a value that is written, and no
+        // two offsets that overlap (a 4 byte value at 0350 also covers 0351 to 0353).
         private static void ValidateValues(List<string> problems, IReadOnlyList<CpFlightValueInfo> values)
         {
             ReportDuplicates(problems, values.Select(entry => entry.Id), "value id");
 
-            foreach (var value in values.Where(entry => entry.IsMultiPart))
+            foreach (var value in values)
             {
-                ReportDuplicates(problems, value.Parts.Select(entry => entry.Name), $"part name in value '{value.Id}'");
-
-                foreach (var part in value.Parts.Where(entry => string.IsNullOrEmpty(entry.Name)))
+                var commandCount = CpFlightValueFormatter.CommandCountOf(value.Kind);
+                if (value.Parts.Count != commandCount)
                 {
-                    problems.Add($"Value '{value.Id}' has a part at offset {part.Offset:X4} without a Name; every part of a multi-part value needs one.");
+                    problems.Add($"Value '{value.Id}' has {value.Parts.Count} Commands, but a {value.Kind} has {commandCount}.");
+                }
+
+                if (value.Writable && value.Min >= value.Max)
+                {
+                    problems.Add($"Value '{value.Id}' is Writable, so it needs a Min below its Max.");
                 }
             }
 
             var owners = values.SelectMany(entry => entry.Parts.Select(entryPart => (Value: entry, Part: entryPart))).ToList();
-
-            foreach (var (value, part) in owners)
-            {
-                if (part.Encoding == CpFlightValueEncoding.Scaled && part.Scale is null)
-                {
-                    problems.Add($"Value '{value.Id}' at offset {part.Offset:X4} is Scaled, so it needs a Scale.");
-                }
-                else if (part.Encoding != CpFlightValueEncoding.Scaled && part.Scale is not null)
-                {
-                    problems.Add($"Value '{value.Id}' at offset {part.Offset:X4} has a Scale, but only the Scaled encoding uses one.");
-                }
-            }
 
             for (var first = 0; first < owners.Count; first++)
             {

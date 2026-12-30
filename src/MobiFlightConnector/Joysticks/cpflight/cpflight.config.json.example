@@ -1,7 +1,7 @@
 {
   "$comment": [
-    "EXAMPLE of a module table that links a device file. The program does not read this file; the real one has the same entries for EFI1 and EFI2.",
-    "Only the parts that matter for the EFIS are shown; the real file keeps all its families and modules.",
+    "EXAMPLE of a module table that links a device file. The program does not read this file; the real one has the same entries for these modules.",
+    "Only the modules with a device file are shown; the real file keeps all its families and modules.",
     "Every connected module is its own MobiFlight controller, so its buttons and axes are numbered on their own and cannot clash with the MCP or another module."
   ],
   "DefaultModel": "MCP737EL",
@@ -27,6 +27,18 @@
       "Description": "EFIS control panel 2 (first officer)",
       "Device": "device.efis.json",
       "Placeholders": { "Side": "1", "Name": "F/O", "MinsKnob": "V12", "BaroKnob": "V13" }
+    },
+    {
+      "Id": "NAV1",
+      "Description": "NAV radio panel 1",
+      "Device": "device.nav.json",
+      "Placeholders": { "Name": "NAV1", "Offset": "0350", "TestOn": "Z00020", "TestOff": "Z00021" }
+    },
+    {
+      "Id": "NAV2",
+      "Description": "NAV radio panel 2",
+      "Device": "device.nav.json",
+      "Placeholders": { "Name": "NAV2", "Offset": "0352", "TestOn": "Z00022", "TestOff": "Z00023" }
     }
   ]
 }

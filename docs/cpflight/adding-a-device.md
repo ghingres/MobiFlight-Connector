@@ -13,11 +13,11 @@ references are [mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md) and [mcp73
 | `Connections` (optional, top level) | way the model can be connected | `Serial` (USB or RS232 COM port) and/or `Tcp` (Ethernet). Missing means `Serial` only. The dialog and the backend refuse any other combination. |
 | `Joystick` (optional, top level) | file | `InstanceName`, `VendorId`, `ProductId`, optional `Mode`. The head of the MobiFlight joystick definition; see [json-files.md](json-files.md#what-the-joystick-definition-needs). |
 | `Timing` (optional, top level) | file | Waiting times in milliseconds: `KnobHoldMs` (500: a window is left alone this long after a knob turn), `LedVerifyMs` (300: changed LEDs are sent again after this), `CommandSettleMs` (300, also the minimum: the gap between output test commands, because the panel drops commands that come faster), `SwitchResendMs` (5000: the switch positions are sent to the simulator again this long after it loaded an aircraft; raise it when a slow aircraft ignores them), `WriteStallMs` (2000: a serial port that takes longer to accept one command counts as lost and is opened again), `CloseWaitMs` (1000: closing the serial port waits at most this long for the last commands). A missing field gets the value shown here. |
-| `Keys` | button, or position of a switch or selector | `Command`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`, `Position`), `Button` (not on `SwitchOff`), `GroupLabel` (not on `Momentary`), optional `Description` |
+| `Keys` | button, or position of a switch or selector | `Command`, `Label`, `Kind` (`Momentary`, `SwitchOn`, `SwitchOff`, `Position`), `Button` (not on `SwitchOff`), `GroupLabel` (not on `Momentary`), `ReleaseCommand` (`Momentary` only, optional), optional `Description` |
 | `Outputs` | LED or function the program can set | `Id`, `States`, optional `Label`, `VerifyAfterSend`, `ClearAtStop`, `RewritesDisplay`, `StateAfterStart`, `SendFirst`, `PanelPower`, `Description` |
 | `Encoders` (optional) | knob or selector that reports a number | `Command`, `Label`, `AxisId`, optional `Kind` (`Absolute` or `Relative`), `DecreaseButton` and `IncreaseButton` (`Relative` only), `Description` |
 | `Displays` | numeric window | `Command`, `Id`, `Label`, `Format` (see below), optional `Description`, `TestValues`, `StartValue`, `BeforeTest`, `AfterTest` (see below) |
-| `Values` (optional) | named value exchanged at an FSUIPC style offset | `Id`, `Label`, then either `Offset`, `Size`, `Encoding` (and `Scale`), or `Parts`; optional `Description`. See below. |
+| `Values` (optional) | finished value the panel sends in one go | `Id`, `Label`, `Commands`, `Kind`, `AxisId`, optional `Writable` with `Min` and `Max`, `Description`. See below. |
 
 ## How the panel's messages map to the file
 
@@ -31,7 +31,7 @@ lists, in a field that is called `Command` for a key, an encoder and a display, 
 | `V03` + value | panel to program | `Encoders`: `Command` is the part before the value | heading knob turned to 090: `V03 090` |
 | `V10` + direction + step | panel to program | `Encoders` of the `Kind` `Relative` | MINS knob 10 up: `V101010` |
 | `V03` + value | program to panel | `Displays`: `Command` is the part before the value | show 090 in the heading window |
-| `E0` + offset, size, value | panel to program | `Values`: the offset | see [Values](#values) |
+| `E003502` + number | both ways | `Values`: `Commands` is the part before the number | NAV1 set to 114.20: `E0035025152` |
 
 A command is given by the panel; it cannot be chosen. `K999` (ends the session) and `Q001` (starts it) are commands from the
 program, not keys. They are not in the file. A key does not have to start with `K`: any fixed text the panel sends for a
@@ -49,6 +49,8 @@ button can be a `Command`.
   do. Saved configs refer to a button by this number, so do not change it on a panel in use.
 - A two-position switch is **one** button in MobiFlight: on is a press, off is the release. Its two keys have the same
   `GroupLabel`, which is the name MobiFlight shows. Only the `SwitchOn` key has a `Button`.
+- A button that sends one text when it is pressed and another when it is let go has a `ReleaseCommand` (`Z00020` and `Z00021`
+  for the TEST button of a NAV radio). It is held in MobiFlight for as long as the user holds it.
 - A selector with several positions has one key of the kind `Position` for each, and **every position is a button of its
   own**: it is pressed when the selector enters it and released when the selector leaves it. The positions have the same
   `GroupLabel`, and MobiFlight shows it with the label of the position (`ND MODE MAP`).
@@ -138,28 +140,28 @@ full field table is in [json-files.md](json-files.md).
 
 ## Values
 
-A module such as a radio panel exchanges numbers with the host at FSUIPC style offsets (a NAV1 frequency at `0350`,
-for example). The `Values` section says which offsets a file's module uses. The MCP737 files have none.
-
-- `Offset` is four hex digits, as in the vendor's documentation. `Size` is 1, 2 or 4 bytes.
-- `Encoding` says how the raw number is read: `Unsigned`, `Signed`, `Bcd` (every nibble is one decimal digit, so 114.20 is
-  `0x1420` and travels as the decimal `5152`), `Scaled` (needs a `Scale`, the factor) or `Bits` (a set of flags).
-- A value that the module spreads over several offsets, such as an ADF frequency, lists `Parts` (at least two). Each part
-  has a `Name` (its role, unique inside the value), `Offset`, `Size` and `Encoding`.
+A radio does not report every click of its knob. The user dials a frequency on the panel and presses a button, and the panel
+sends the finished frequency in one message. The `Values` section describes such a message:
 
 ```json
 "Values": [
-  { "Id": "NAV1 ACTIVE", "Label": "NAV1 active frequency", "Offset": "0350", "Size": 2, "Encoding": "Bcd" },
-  { "Id": "ADF1 FREQUENCY", "Label": "ADF1 frequency", "Parts": [
-      { "Name": "Main", "Offset": "034C", "Size": 2, "Encoding": "Bcd" },
-      { "Name": "Extension", "Offset": "0356", "Size": 2, "Encoding": "Bcd" } ] }
+  { "Id": "FREQUENCY", "Label": "NAV1 FREQUENCY", "Commands": ["E003502"], "Kind": "NavFrequency", "AxisId": 48,
+    "Writable": true, "Min": 108, "Max": 117.97 }
 ]
 ```
 
-The program keeps the last raw value of every declared offset in memory (`CpFlightOffsetStore`). An offset that no
-loaded file declares is ignored and reported once. When the panel sends an offset message (`E0`, the offset as four hex
-digits, the size in bytes as one digit, then the value as a decimal number, so `E0035025152` is offset `0350`, 2 bytes,
-value 5152), the program writes it to the store. Writing offsets to a panel is added in a later step.
+- `Commands` is the start of the message, as in CPFlight's lists: `E0`, the offset (`0350`) and the size in bytes (`2`). The
+  number follows it: `E0035025152`.
+- `Kind` says how the number is read. `NavFrequency` is the only one so far: 5152 is `0x1420`, which means 114.20 MHz. A new
+  kind needs code (`CpFlightValueFormatter`).
+- `AxisId` is the axis in MobiFlight. Each press gives one event, and `@` in the input action is the frequency in MHz (`114.2`),
+  for example `@ 1000000 * (>K:NAV1_RADIO_SET_HZ)` in MSFS. The same frequency sent twice gives two events.
+- `Writable` means the panel accepts the value as well. It then appears as a display with the `Id` of the value, and a config writes
+  the simulator's frequency in MHz to it. A number outside `Min` and `Max` is not sent. A frequency the user just set
+  stays on the panel until the config wants a different one.
+
+The program also keeps the last raw number of every declared offset in memory (`CpFlightOffsetStore`). An offset that no loaded
+file declares is ignored and reported once.
 
 ## Rules
 

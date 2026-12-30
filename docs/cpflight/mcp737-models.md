@@ -49,6 +49,7 @@ PRO3 that reports something other than `MCP737PRO`) is logged with its exact nam
 
 The chained modules (EFIS, radios, ATC, audio panel, weather radar, CDU) send their messages through the MCP. The **EFIS**
 panels have a device file and become controllers of their own (`CPFlight EFIS737 CAPT` and `CPFlight EFIS737 F/O`); see
-[efis737.md](efis737.md). That file is written from CPFlight's documents and not yet checked on a panel. Of the other modules
+[efis737.md](efis737.md). These files are written from CPFlight's documents and not yet checked on a panel. The **NAV** radio panels NAV1 and NAV2 have one as well
+(`CPFlight NAV737 NAV1`, see [nav737.md](nav737.md)), but not the upgraded M_NAV1 and M_NAV2, which send other messages. Of the other modules
 the program only logs that the panel reports them. They use separate message families (`S`, `M`, `Z`,
 `ASP…`, `WXR_…`, `V10` to `V13`), so they do not collide with the MCP keys (`K010` to `K041`, `K121`).
