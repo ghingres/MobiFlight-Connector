@@ -67,7 +67,7 @@ dialog's Reset button and output test (see [capture.md](capture.md)); `SetTestOu
 
 One panel has one connection, but MobiFlight allows eight axes per controller and the MCP alone uses seven. So every module
 that is chained to the panel is a controller of its own (`CpFlightModuleController`), with its own name, serial and button
-numbers. It has its own input mapper and output writer, and uses the connection and the lock of the panel.
+numbers. An audio panel has more than eight knobs, so it links two device files and is two controllers (`MoreDevices`). A controller has its own input mapper and output writer, and uses the connection and the lock of the panel.
 
 - **Finding a module.** The panel lists its modules in `MOD485`, before it sends the first switch position. A module that
   is missing from that list is added as soon as a message arrives that only this module can send, unless the module table

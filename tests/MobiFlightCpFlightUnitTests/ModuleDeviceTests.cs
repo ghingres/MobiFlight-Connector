@@ -141,6 +141,32 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        [DataRow(""", "Kind": "Position", "OffAbove": 700""", "belong together")]
+        [DataRow(""", "Kind": "Position", "OnButton": 3""", "belong together")]
+        [DataRow(""", "Kind": "Position", "OffAbove": 700, "OnButton": 1""", "Duplicate button number")]
+        public void Parse_ShouldFail_WhenTheOffLimitOrTheOnButtonIsWrong(string fields, string expectedInMessage)
+        {
+            // Arrange
+            var json = EncoderJson(fields).Replace("\"V10\"", "\"ASP1AN01\"");
+
+            // Act
+            var failure = Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(() => Parse(json, FirstOfficer));
+
+            // Assert
+            StringAssert.Contains(string.Join(" ", failure.Problems), expectedInMessage);
+        }
+
+        [TestMethod]
+        public void Parse_ShouldFail_WhenAModuleHasNoKeysAndNoEncoders()
+        {
+            // Act
+            var message = ParseExpectingFailure("""{ "Model": "EFIS737", "Label": "EFIS {Name} {Side}", "Keys": [] }""", FirstOfficer);
+
+            // Assert
+            StringAssert.Contains(message, "Keys is empty");
+        }
+
+        [TestMethod]
         [DataRow("V10", "Position")]
         [DataRow("WXR_AN01", "Absolute")]
         public void Parse_ShouldFail_WhenTheKindDoesNotFitTheCommand(string command, string kind)
@@ -220,7 +246,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             return modules;
         });
 
-        private static CpFlightDeviceDescription Shipped(string moduleId) => shippedModules.Value.Single(module => module.Module.Id == moduleId).Device;
+        private static CpFlightDeviceDescription Shipped(string moduleId) => shippedModules.Value.Single(module => module.Id == moduleId).Device;
 
         [TestMethod]
         [DataRow("EFI1", "CPFlight EFIS737 CAPT", "B001 M005 S008 K070 K063 V10 V11")]
@@ -245,6 +271,19 @@ namespace MobiFlightCpFlight.Protocol.Tests
             // Assert
             CollectionAssert.AreEquivalent(new[] { "K044", "K045", "K048", "K049" }, shared);
             Assert.IsEmpty(Shipped("EFI1").Encoders.Select(encoder => encoder.Command).Intersect(Shipped("EFI2").Encoders.Select(encoder => encoder.Command)));
+        }
+
+        [TestMethod]
+        public void ShippedAudioPanel_ShouldBeTwoControllersWithAllKnobs_WhenTheModuleIsLoaded()
+        {
+            // Act
+            var parts = shippedModules.Value.Where(module => module.Module.Id == "ASP2").ToList();
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "ASP2", "ASP2-2" }, parts.Select(part => part.Id).ToArray());
+            CollectionAssert.AreEqual(new[] { "CPFlight ASP737 ASP2", "CPFlight ASP737 ASP2 NAV" }, parts.Select(part => part.Device.Joystick.InstanceName).ToArray());
+            CollectionAssert.AreEqual(Enumerable.Range(1, 14).Select(number => $"ASP2AN{number:00}").ToArray(),
+                parts.SelectMany(part => part.Device.Encoders).Select(knob => knob.Command).ToArray());
         }
 
         [TestMethod]
@@ -274,6 +313,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("ADF1", "adf737")]
         [DataRow("XPND", "atc737")]
         [DataRow("WXR2", "wxr737")]
+        [DataRow("ASP1", "asp737")]
+        [DataRow("ASP1-2", "aspnav737")]
         public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheModuleFileIsUnchanged(string moduleId, string pageName)
         {
             // Arrange
@@ -303,7 +344,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
                 File.WriteAllText(configFile, config.ToString());
 
                 // The test's own module file takes the place of the shipped ones, or there is none.
-                foreach (var moduleFile in shippedModules.Value.Select(module => module.Module.Device).Distinct()) File.Delete(Path.Combine(folder, moduleFile));
+                foreach (var moduleFile in shippedModules.Value.SelectMany(module => module.Module.MoreDevices.Append(module.Module.Device)).Distinct()) File.Delete(Path.Combine(folder, moduleFile));
                 if (efisJson is not null) File.WriteAllText(Path.Combine(folder, "device.efis.json"), efisJson);
 
                 test(folder);
@@ -386,6 +427,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [TestMethod]
         [DataRow("""{ "Id": "EFI1", "Placeholders": { "Side": "0" } }""", "no Device")]
         [DataRow("""{ "Id": "EFI1", "DetectByMessage": false }""", "has DetectByMessage but no Device")]
+        [DataRow("""{ "Id": "ASP1", "MoreDevices": [ "device.aspnav.json" ] }""", "has MoreDevices but no Device")]
+        [DataRow("""{ "Id": "ASP1", "Device": "device.asp.json", "MoreDevices": [ "device.mcp737el.json" ] }""", "already belongs to a model")]
         [DataRow("""{ "Id": "EFI1", "Device": "device.mcp737el.json" }""", "already belongs to a model")]
         [DataRow("""{ "Id": "EFI1", "Device": "device.efis.json", "Placeholders": { "Side": 0 } }""", "Side")]
         public void LoadConfigFolder_ShouldReportTheModule_WhenItsEntryIsWrong(string module, string expectedInProblem)

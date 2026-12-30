@@ -37,8 +37,8 @@ namespace MobiFlightCpFlight.Protocol
             ReportDuplicates(problems, displays.Select(display => display.DisplayId), "display id");
 
             encoders ??= [];
-            // The two buttons of a relative encoder are numbered together with those of the keys.
-            var buttons = keys.Select(key => key.Button).Concat(encoders.SelectMany(encoder => new[] { encoder.DecreaseButton, encoder.IncreaseButton }));
+            // The buttons of an encoder are numbered together with those of the keys.
+            var buttons = keys.Select(key => key.Button).Concat(encoders.SelectMany(encoder => new[] { encoder.DecreaseButton, encoder.IncreaseButton, encoder.OnButton }));
             ReportDuplicates(problems, buttons.Where(button => button is not null).Select(button => button.Value), "button number");
             ReportDuplicates(problems, encoders.Select(encoder => encoder.Command), "encoder command");
             values ??= [];
@@ -133,6 +133,13 @@ namespace MobiFlightCpFlight.Protocol
                 if (isValueCommand == (encoder.Kind == CpFlightEncoderKind.Position))
                 {
                     problems.Add($"Encoder {encoder.Command} ('{encoder.Label}') is {encoder.Kind}. A V command is Absolute or Relative, and every other command is a Position.");
+                }
+
+                var canBeSwitchedOff = encoder.OffAbove is not null && encoder.OnButton is not null;
+                var hasOneOfBoth = encoder.OffAbove is not null || encoder.OnButton is not null;
+                if (hasOneOfBoth && (!canBeSwitchedOff || encoder.Kind != CpFlightEncoderKind.Position))
+                {
+                    problems.Add($"Encoder {encoder.Command} ('{encoder.Label}'): OffAbove and OnButton belong together, and only a Position knob can have them.");
                 }
 
                 if (encoder.Kind != CpFlightEncoderKind.Relative)

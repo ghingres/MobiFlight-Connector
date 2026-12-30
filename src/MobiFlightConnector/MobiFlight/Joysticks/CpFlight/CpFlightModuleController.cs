@@ -15,7 +15,10 @@ namespace MobiFlight.Joysticks.CpFlight
     /// </summary>
     internal sealed class CpFlightModuleController : CpFlightController
     {
-        /// <summary>The id of the module as the panel reports it, for example "EFI1".</summary>
+        /// <summary>
+        /// The id of the module as the panel reports it, for example "EFI1". A module with several device files has a controller
+        /// for each; the later ones have a number behind the id ("ASP1-2").
+        /// </summary>
         public string ModuleId { get; }
 
         /// <summary>What the module has, with the placeholders filled in.</summary>
@@ -35,10 +38,10 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <param name="now">The clock, replaced by a fake one in tests.</param>
         public CpFlightModuleController(JoystickDefinition definition, CpFlightModuleDevice module, CpFlightEndpoint endpoint,
             CpFlightConnection connection, Lock gate, Func<DateTime> now)
-            : base(definition, module.Device.Joystick.InstanceName, SerialFor(endpoint, module.Module.Id), endpoint.ConnectionText,
+            : base(definition, module.Device.Joystick.InstanceName, SerialFor(endpoint, module.Id), endpoint.ConnectionText,
                   module.Device, connection, gate, now)
         {
-            ModuleId = module.Module.Id;
+            ModuleId = module.Id;
 
             // The first messages arrive before the owner connects the controller, and they need the buttons.
             EnumerateOnce();

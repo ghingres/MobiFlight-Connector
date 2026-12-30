@@ -115,9 +115,8 @@
       }
     },
     "Keys": {
-      "description": "Every key (button or switch position) the panel reports with a fixed command.",
+      "description": "Every key (button or switch position) the panel reports with a fixed command. Empty only in the file of a module that has Encoders (checked by the loader).",
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -178,6 +177,8 @@
           "Kind": { "description": "Absolute (the default): the number is the value, for example a heading. Relative: the number is a direction (0 is down, 1 is up) and a step of three digits, so V101010 is 10 up; the axis then gives the step with its sign. A Relative encoder needs DecreaseButton and IncreaseButton. Position: the number is where a knob with a fixed range stands (WXR_AN010530 is 530); it is sent to the simulator again when a config starts. A Position knob has a Command that does not start with V, and only a Position knob can.", "enum": [ "Absolute", "Relative", "Position" ] },
           "DecreaseButton": { "description": "Relative only: the number of the button pressed once for every message that turns down, whatever the step is. Unique among all buttons of the file.", "type": "integer", "minimum": 1 },
           "IncreaseButton": { "description": "Relative only: the number of the button pressed once for every message that turns up. Unique among all buttons of the file.", "type": "integer", "minimum": 1 },
+          "OffAbove": { "description": "Position only: a number above this one means that the knob is switched off (a volume knob that sends 0 to 673, and 1016 when it is off). The axis then keeps its last value. Needs OnButton.", "type": "integer", "minimum": 1 },
+          "OnButton": { "description": "Position only: the number of the button that is pressed while the knob is on and released when it is switched off. Unique among all buttons of the file. Needs OffAbove.", "type": "integer", "minimum": 1 },
           "AxisId": { "description": "The axis id in MobiFlight, which accepts 48 to 55 only. Unique. Saved configs refer to an axis by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 48, "maximum": 55 },
           "Description": { "type": "string" }
         }

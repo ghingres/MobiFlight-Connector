@@ -47,6 +47,7 @@ namespace MobiFlightCpFlight.Protocol
             public string Device { get; set; }
             public Dictionary<string, string> Placeholders { get; set; } = [];
             public bool? DetectByMessage { get; set; }
+            public List<string> MoreDevices { get; set; } = [];
         }
 
         private sealed class FamilyEntry
@@ -246,7 +247,9 @@ namespace MobiFlightCpFlight.Protocol
                 if (catalogFile is null) return files;
 
                 var modules = JObject.Parse(File.ReadAllText(catalogFile))["Modules"] as JArray;
-                files.UnionWith((modules ?? []).OfType<JObject>().Select(module => (module["Device"] as JValue)?.Value as string)
+                files.UnionWith((modules ?? []).OfType<JObject>()
+                    .SelectMany(module => (module["MoreDevices"] as JArray ?? []).Append(module["Device"]))
+                    .Select(device => (device as JValue)?.Value as string)
                     .Where(device => !string.IsNullOrEmpty(device)));
             }
             catch (Exception)
@@ -311,7 +314,7 @@ namespace MobiFlightCpFlight.Protocol
 
             var modules = file.Modules
                 .Select(module => new CpFlightModuleInfo(module.Id, module.Description, module.Device, module.Placeholders,
-                    module.DetectByMessage ?? true))
+                    module.DetectByMessage ?? true, module.MoreDevices))
                 .ToList();
 
             return new CpFlightConfig(families, modules, file.DefaultModel);
@@ -362,11 +365,17 @@ namespace MobiFlightCpFlight.Protocol
                 problems.Add($"Module {module.Id} has DetectByMessage but no Device; without a device file no message can show that it is there.");
             }
 
+            foreach (var module in file.Modules.Where(module => string.IsNullOrEmpty(module.Device) && module.MoreDevices.Count > 0))
+            {
+                problems.Add($"Module {module.Id} has MoreDevices but no Device; put the first file in Device.");
+            }
+
             var modelFiles = file.Families.SelectMany(family => family.Models).Where(entry => !string.IsNullOrEmpty(entry.Device))
                 .Select(entry => entry.Device).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var module in file.Modules.Where(module => !string.IsNullOrEmpty(module.Device) && modelFiles.Contains(module.Device)))
+            foreach (var (module, deviceFile) in file.Modules.SelectMany(module => module.MoreDevices.Prepend(module.Device).Select(deviceFile => (module, deviceFile)))
+                         .Where(link => !string.IsNullOrEmpty(link.deviceFile) && modelFiles.Contains(link.deviceFile)))
             {
-                problems.Add($"Module {module.Id} links the device file {module.Device}, which already belongs to a model; a chained module has its own file.");
+                problems.Add($"Module {module.Id} links the device file {deviceFile}, which already belongs to a model; a chained module has its own file.");
             }
 
             foreach (var entry in file.Families.SelectMany(family => family.Models).Where(entry => entry.TcpDefaults is not null && entry.TcpDefaults.Port is null))

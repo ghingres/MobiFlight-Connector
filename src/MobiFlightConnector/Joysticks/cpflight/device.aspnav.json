@@ -1,0 +1,16 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "The 6 navigation volume knobs of the audio selector panel, as a controller of their own; device.asp.json has the rest and says why. A volume knob sends 0 to about 673 and about 1016 when it is pressed off. Written from CPFlight's documents; a capture of a real ASP1 has the knobs and the positions of the four switches, the rest is not yet checked. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
+  "Model": "ASP737",
+  "Label": "CPFlight 737 audio selector panel {Name}, navigation knobs",
+  "Joystick": {"InstanceName": "CPFlight ASP737 {Name} NAV", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [],
+  "Encoders": [
+    {"Command": "ASP{Unit}AN09", "Label": "VOL NAV 1", "Kind": "Position", "AxisId": 48, "OffAbove": 700, "OnButton": 1},
+    {"Command": "ASP{Unit}AN10", "Label": "VOL NAV 2", "Kind": "Position", "AxisId": 49, "OffAbove": 700, "OnButton": 2},
+    {"Command": "ASP{Unit}AN11", "Label": "VOL ADF 1", "Kind": "Position", "AxisId": 50, "OffAbove": 700, "OnButton": 3},
+    {"Command": "ASP{Unit}AN12", "Label": "VOL ADF 2", "Kind": "Position", "AxisId": 51, "OffAbove": 700, "OnButton": 4},
+    {"Command": "ASP{Unit}AN13", "Label": "VOL MKR", "Kind": "Position", "AxisId": 52, "OffAbove": 700, "OnButton": 5},
+    {"Command": "ASP{Unit}AN14", "Label": "VOL SPKR", "Kind": "Position", "AxisId": 53, "OffAbove": 700, "OnButton": 6}
+  ]
+}

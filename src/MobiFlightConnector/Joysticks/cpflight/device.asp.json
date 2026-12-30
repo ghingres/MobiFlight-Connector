@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the volume knobs (ASP1AN01 to ASP1AN16 with 0000 to about 0673, and about 1016 when switched off). There are more of them than the 8 axes MobiFlight allows for one controller. CPFlight's list calls position 1 of the R/T switch A/C; it is taken to be I/C. How to use it: docs/example-files.md.",
+  "$comment": "The audio selector panel (ASP1 and ASP2). It has 14 volume knobs and MobiFlight allows 8 axes per controller, so it is two controllers: this file has the keys, switches, LEDs and the 8 communication knobs, device.aspnav.json the 6 navigation knobs. CPFlight's list calls position 1 of the R/T switch A/C; it is taken to be I/C. A volume knob sends 0 to about 673 and about 1016 when it is pressed off. Written from CPFlight's documents; a capture of a real ASP1 has the knobs and the positions of the four switches, the rest is not yet checked. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "ASP737",
   "Label": "CPFlight 737 audio selector panel {Name}",
   "Joystick": {"InstanceName": "CPFlight ASP737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -37,5 +37,15 @@
     {"Id": "MIC FLT LED", "States": {"0": "E0ASP{Unit}LED06OFF", "1": "E0ASP{Unit}LED06ON"}},
     {"Id": "MIC SVC LED", "States": {"0": "E0ASP{Unit}LED07OFF", "1": "E0ASP{Unit}LED07ON"}},
     {"Id": "MIC PA LED", "States": {"0": "E0ASP{Unit}LED08OFF", "1": "E0ASP{Unit}LED08ON"}}
+  ],
+  "Encoders": [
+    {"Command": "ASP{Unit}AN01", "Label": "VOL VHF 1", "Kind": "Position", "AxisId": 48, "OffAbove": 700, "OnButton": 19},
+    {"Command": "ASP{Unit}AN02", "Label": "VOL VHF 2", "Kind": "Position", "AxisId": 49, "OffAbove": 700, "OnButton": 20},
+    {"Command": "ASP{Unit}AN03", "Label": "VOL VHF 3", "Kind": "Position", "AxisId": 50, "OffAbove": 700, "OnButton": 21},
+    {"Command": "ASP{Unit}AN04", "Label": "VOL HF 1", "Kind": "Position", "AxisId": 51, "OffAbove": 700, "OnButton": 22},
+    {"Command": "ASP{Unit}AN05", "Label": "VOL HF 2", "Kind": "Position", "AxisId": 52, "OffAbove": 700, "OnButton": 23},
+    {"Command": "ASP{Unit}AN06", "Label": "VOL FLT", "Kind": "Position", "AxisId": 53, "OffAbove": 700, "OnButton": 24},
+    {"Command": "ASP{Unit}AN07", "Label": "VOL SVC", "Kind": "Position", "AxisId": 54, "OffAbove": 700, "OnButton": 25},
+    {"Command": "ASP{Unit}AN08", "Label": "VOL PA", "Kind": "Position", "AxisId": 55, "OffAbove": 700, "OnButton": 26}
   ]
 }

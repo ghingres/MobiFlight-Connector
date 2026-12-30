@@ -26,6 +26,23 @@ namespace MobiFlightCpFlight.Protocol
             text.Append("Model name reported by the panel: `").Append(device.Model).Append("`.\n");
             text.Append("Generated from `").Append(sourceFileName).Append("`. Do not edit this page; edit the JSON file and generate it again.\n");
 
+            AppendKeys(text, device);
+            AppendOutputs(text, device);
+            AppendEncoders(text, device);
+            AppendRelativeEncoders(text, device);
+            AppendPositionKnobs(text, device);
+            AppendDisplays(text, device);
+
+            AppendValues(text, device);
+
+            return text.ToString();
+        }
+
+        // The second file of a module can have knobs only.
+        private static void AppendKeys(StringBuilder text, CpFlightDeviceDescription device)
+        {
+            if (device.Keys.Count == 0) return;
+
             text.Append("\n## Keys\n\n");
             text.Append("Commands the panel sends. A momentary key is reported when it is released. ");
             text.Append("A two-position switch has one command for each position; both belong to the same switch, which is one button in MobiFlight: ");
@@ -44,16 +61,6 @@ namespace MobiFlightCpFlight.Protocol
                     .Append(Cell(key.Label)).Append(" | ").Append(key.Kind).Append(" | ").Append(Cell(key.GroupLabel)).Append(" | ")
                     .Append(Cell(key.Description)).Append(" |\n");
             }
-
-            AppendOutputs(text, device);
-            AppendEncoders(text, device);
-            AppendRelativeEncoders(text, device);
-            AppendPositionKnobs(text, device);
-            AppendDisplays(text, device);
-
-            AppendValues(text, device);
-
-            return text.ToString();
         }
 
         // The Values section only appears for a device whose file declares values, so the pages of the MCP737 models stay as they are.
@@ -163,13 +170,16 @@ namespace MobiFlightCpFlight.Protocol
 
             text.Append("\n## Knob positions\n\n");
             text.Append("Knobs with a fixed range: the panel sends the command followed by where the knob stands, also at the start. ");
-            text.Append("The position is sent to the simulator again when a config starts and when an aircraft is loaded.\n\n");
-            text.Append("| Command | Label | Axis | Notes |\n");
-            text.Append("|---|---|---|---|\n");
+            text.Append("The position is sent to the simulator again when a config starts and when an aircraft is loaded. ");
+            text.Append("A number above \"Off above\" means that the knob is switched off: its button is released and the axis keeps its last value.\n\n");
+            text.Append("| Command | Label | Axis | Off above | On button | Notes |\n");
+            text.Append("|---|---|---|---|---|---|\n");
             foreach (var encoder in encoders)
             {
                 text.Append("| ").Append(Cell(encoder.Command)).Append(" | ").Append(Cell(encoder.Label)).Append(" | ")
                     .Append(encoder.AxisId.ToString(CultureInfo.InvariantCulture)).Append(" | ")
+                    .Append(encoder.OffAbove?.ToString(CultureInfo.InvariantCulture)).Append(" | ")
+                    .Append(encoder.OnButton?.ToString(CultureInfo.InvariantCulture)).Append(" | ")
                     .Append(Cell(encoder.Description)).Append(" |\n");
             }
         }

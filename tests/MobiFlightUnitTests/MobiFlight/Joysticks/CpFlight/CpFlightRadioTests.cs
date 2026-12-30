@@ -10,7 +10,7 @@ using System.Linq;
 
 namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 {
-    /// <summary>Tests the NAV, COM and ADF radio panels, the transponder and the weather radar chained to a panel, with the shipped device files.</summary>
+    /// <summary>Tests the NAV, COM and ADF radio panels, the transponder, the weather radar and the audio panel chained to a panel, with the shipped device files.</summary>
     [TestClass]
     public class CpFlightRadioTests
     {
@@ -385,6 +385,83 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             Assert.Contains("TILT L 607", events);
+        }
+
+        #endregion
+
+        #region Audio panel
+
+        [TestMethod]
+        public void Update_ShouldConnectBothControllers_WhenThePanelListsTheAudioPanel()
+        {
+            // Act
+            Start("ASP1");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "ASP1", "ASP1-2" }, connected.Select(module => module.ModuleId).ToArray());
+            Assert.EndsWith("-ASP1-2", Radio("ASP1-2").Serial);
+        }
+
+        [TestMethod]
+        public void Update_ShouldConnectBothControllers_WhenAnAudioPanelIsNotListedButSendsAMessage()
+        {
+            // Arrange
+            Start("XPND");
+
+            // Act: a knob of the second controller.
+            Step(100, "ASP2AN090331");
+            Step(20);
+
+            // Assert
+            CollectionAssert.IsSubsetOf(new[] { "ASP2", "ASP2-2" }, connected.Select(module => module.ModuleId).ToArray());
+            CollectionAssert.AreEqual(new[] { "VOL NAV 1 ON 0", "VOL NAV 1 331" }, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldReleaseTheButtonAndKeepTheVolume_WhenAKnobIsSwitchedOff()
+        {
+            // Arrange
+            Start("ASP1");
+
+            // Act
+            Step(100, "ASP1AN010607");
+            Step(100, "ASP1AN010328");
+            Step(100, "ASP1AN011016");
+            Step(100, "ASP1AN010328");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "VOL VHF 1 ON 0", "VOL VHF 1 607", "VOL VHF 1 328", "VOL VHF 1 ON 1", "VOL VHF 1 ON 0", "VOL VHF 1 328" }, events);
+        }
+
+        [TestMethod]
+        public void Retrigger_ShouldLeaveOutTheKnobsThatAreOff_WhenAConfigStarts()
+        {
+            // Arrange
+            Start("ASP1");
+            Step(100, "ASP1AN010607", "ASP1AN021017", "ASP1AN030100", "ASP1AN031018");
+            Step(20);
+            events.Clear();
+
+            // Act
+            Radio("ASP1").Retrigger();
+            Step(20);
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "VOL VHF 1 ON 0", "VOL VHF 1 607" }, events);
+        }
+
+        [TestMethod]
+        public void SetOutputDeviceState_ShouldSendTheLedOfItsUnit_WhenAConfigSwitchesIt()
+        {
+            // Arrange
+            Start("ASP2");
+
+            // Act
+            Radio("ASP2").SetOutputDeviceState("MIC VHF 2 LED", 1);
+            Step(20);
+
+            // Assert
+            Assert.Contains("E0ASP2LED02ON", port.Written);
         }
 
         #endregion

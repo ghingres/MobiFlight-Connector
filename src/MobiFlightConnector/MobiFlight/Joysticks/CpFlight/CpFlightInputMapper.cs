@@ -43,7 +43,7 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly Dictionary<int, int> buttonIndexByNumber = new();
         private readonly Dictionary<string, int> axisIndexByCommand = new();
 
-        // The last known position of each switch, by its button number.
+        // The last known position of each switch, and whether each knob that can be switched off is on, by its button number.
         private readonly Dictionary<int, bool> switchState = new();
 
         // The button of the position each selector stands on, by its group label. A selector is missing until it reported one.
@@ -335,8 +335,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
             if (encoder?.Kind == CpFlightEncoderKind.Position)
             {
-                knobPosition[e.Command] = e.Value;
-                if (axisIndexByCommand.TryGetValue(e.Command, out int knobIndex)) events.Add(axisEvent(knobIndex, e.Value));
+                ApplyKnobPosition(encoder, e.Value);
                 return;
             }
 
@@ -350,6 +349,23 @@ namespace MobiFlight.Joysticks.CpFlight
             if (!hasAxis) return;
 
             events.Add(axisEvent(index, e.Value));
+        }
+
+        // A knob that is switched off sends a number outside its range. That is no position, so it only releases the button of
+        // the knob, and the position is not sent again until the knob is on.
+        private void ApplyKnobPosition(CpFlightEncoderInfo knob, double position)
+        {
+            var isOff = knob.OffAbove is int limit && position > limit;
+            if (knob.OnButton is int button) ApplySwitch(button, !isOff);
+
+            if (isOff)
+            {
+                knobPosition.Remove(knob.Command);
+                return;
+            }
+
+            knobPosition[knob.Command] = position;
+            if (axisIndexByCommand.TryGetValue(knob.Command, out int index)) events.Add(axisEvent(index, position));
         }
 
         // A step is raised every time, also when it equals the one before: each message is one more turn. It is never queued
@@ -414,12 +430,14 @@ namespace MobiFlight.Joysticks.CpFlight
         }
 
         // The first position seen only raises a press when it is ON; after that, every change raises an event.
-        private void ApplySwitch(CpFlightSwitchGroup group, bool on)
-        {
-            var known = switchState.TryGetValue(group.Button, out bool previous);
-            switchState[group.Button] = on;
+        private void ApplySwitch(CpFlightSwitchGroup group, bool on) => ApplySwitch(group.Button, on);
 
-            if (!buttonIndexByNumber.TryGetValue(group.Button, out int index)) return;
+        private void ApplySwitch(int buttonNumber, bool on)
+        {
+            var known = switchState.TryGetValue(buttonNumber, out bool previous);
+            switchState[buttonNumber] = on;
+
+            if (!buttonIndexByNumber.TryGetValue(buttonNumber, out int index)) return;
 
             if (!known)
             {

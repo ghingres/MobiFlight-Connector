@@ -48,6 +48,12 @@ namespace MobiFlightCpFlight.Protocol
         public string Device { get; }
 
         /// <summary>
+        /// More device files of the same module, each of which becomes a controller of its own. For a module with more knobs
+        /// than the eight axes MobiFlight allows per controller, such as an audio panel. Empty for most modules.
+        /// </summary>
+        public IReadOnlyList<string> MoreDevices { get; }
+
+        /// <summary>
         /// What the <c>{Name}</c> marks of the device file stand for in this module, for example Side = 1. It lets one
         /// file describe both EFIS panels. Empty when the file has no marks.
         /// </summary>
@@ -60,7 +66,7 @@ namespace MobiFlightCpFlight.Protocol
         public bool DetectByMessage { get; }
 
         public CpFlightModuleInfo(string id, string description, string device = "", IReadOnlyDictionary<string, string> placeholders = null,
-            bool detectByMessage = true)
+            bool detectByMessage = true, IReadOnlyList<string> moreDevices = null)
         {
             ArgumentException.ThrowIfNullOrEmpty(id);
 
@@ -75,6 +81,7 @@ namespace MobiFlightCpFlight.Protocol
             Device = device ?? string.Empty;
             Placeholders = placeholders ?? new Dictionary<string, string>();
             DetectByMessage = detectByMessage;
+            MoreDevices = moreDevices ?? [];
         }
     }
 

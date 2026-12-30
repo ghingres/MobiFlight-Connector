@@ -6,20 +6,33 @@ using Newtonsoft.Json.Schema;
 
 namespace MobiFlightCpFlight.Protocol
 {
-    /// <summary>A chained module together with what it has: its keys, encoders, outputs and displays, with every placeholder filled in.</summary>
+    /// <summary>
+    /// A chained module together with what it has: its keys, encoders, outputs and displays, with every placeholder filled in.
+    /// A module with several device files has one of these for each file.
+    /// </summary>
     public sealed class CpFlightModuleDevice
     {
+        /// <summary>
+        /// The id of the controller: the id of the module for its first device file ("ASP1"), and with the number of the file
+        /// for the next ones ("ASP1-2"). Saved configs find a controller by it.
+        /// </summary>
+        public string Id { get; }
+
         /// <summary>The entry of the module table.</summary>
         public CpFlightModuleInfo Module { get; }
 
         /// <summary>The description read from the module's device file.</summary>
         public CpFlightDeviceDescription Device { get; }
 
-        public CpFlightModuleDevice(CpFlightModuleInfo module, CpFlightDeviceDescription device)
+        /// <param name="module">The entry of the module table.</param>
+        /// <param name="device">The description read from one of its device files.</param>
+        /// <param name="fileNumber">Which of the module's device files it is, counted from 1.</param>
+        public CpFlightModuleDevice(CpFlightModuleInfo module, CpFlightDeviceDescription device, int fileNumber = 1)
         {
             ArgumentNullException.ThrowIfNull(module);
             ArgumentNullException.ThrowIfNull(device);
 
+            Id = fileNumber == 1 ? module.Id : $"{module.Id}-{fileNumber}";
             Module = module;
             Device = device;
         }
@@ -101,7 +114,11 @@ namespace MobiFlightCpFlight.Protocol
                 var schema = CpFlightDeviceDescriptionLoader.LoadSchema(schemaFile);
                 foreach (var module in linkedModules)
                 {
-                    LoadModule(folder, module, schema, modules, problems);
+                    var fileNumber = 1;
+                    foreach (var deviceFile in module.MoreDevices.Prepend(module.Device))
+                    {
+                        LoadModule(folder, module, deviceFile, fileNumber++, schema, modules, problems);
+                    }
                 }
             }
             catch (Exception ex)
@@ -113,14 +130,15 @@ namespace MobiFlightCpFlight.Protocol
             return modules;
         }
 
-        private static void LoadModule(string folder, CpFlightModuleInfo module, JSchema schema, List<CpFlightModuleDevice> modules, List<string> problems)
+        private static void LoadModule(string folder, CpFlightModuleInfo module, string fileName, int fileNumber, JSchema schema,
+            List<CpFlightModuleDevice> modules, List<string> problems)
         {
             try
             {
-                var deviceFile = Directory.GetFiles(folder, module.Device, SearchOption.AllDirectories).FirstOrDefault();
+                var deviceFile = Directory.GetFiles(folder, fileName, SearchOption.AllDirectories).FirstOrDefault();
                 if (deviceFile is null)
                 {
-                    problems.Add($"Module {module.Id}: its device file {module.Device} was not found below '{folder}'.");
+                    problems.Add($"Module {module.Id}: its device file {fileName} was not found below '{folder}'.");
                     return;
                 }
 
@@ -134,15 +152,15 @@ namespace MobiFlightCpFlight.Protocol
                     return;
                 }
 
-                modules.Add(new CpFlightModuleDevice(module, device));
+                modules.Add(new CpFlightModuleDevice(module, device, fileNumber));
             }
             catch (CpFlightDeviceDescriptionException ex)
             {
-                problems.AddRange(ex.Problems.Select(problem => $"Module {module.Id} ({module.Device}): {problem}"));
+                problems.AddRange(ex.Problems.Select(problem => $"Module {module.Id} ({fileName}): {problem}"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                problems.Add($"Module {module.Id}: its device file {module.Device} cannot be read: {ex.Message}");
+                problems.Add($"Module {module.Id}: its device file {fileName} cannot be read: {ex.Message}");
             }
         }
     }

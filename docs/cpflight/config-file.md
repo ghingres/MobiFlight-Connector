@@ -90,7 +90,22 @@ in when the file is loaded, before it is checked. A mark without a value and a v
 errors. Every module becomes a MobiFlight controller of its own, so its `InstanceName` needs a mark too
 (`CPFlight EFIS737 {Name}`), and two modules can use the same button numbers.
 
-EFI1 and EFI2 (`device.efis.json`), NAV1 and NAV2 (`device.nav.json`), COM1 and COM2 (`device.com.json`), ADF1 and ADF2 (`device.adf.json`), XPND (`device.atc.json`), and WXR2 (`device.wxr.json`) are the only modules with a device file so far. For the other modules there are examples to start
+### Several files for one module
+
+MobiFlight allows 8 axes per controller, and the audio panel has 14 volume knobs. `MoreDevices` names further device files of the
+same module, and each file becomes a controller:
+
+```json
+{ "Id": "ASP1", "Device": "device.asp.json", "MoreDevices": [ "device.aspnav.json" ], "Placeholders": { "Name": "ASP1", "Unit": "1" } }
+```
+
+All files get the same `Placeholders`, so each has to use every mark. The serial of the first controller ends in `-ASP1`, that of the
+second in `-ASP1-2`. Saved configs find a controller by its serial, so add a file only at the end of the list. When the panel does not
+list the module, a message of one file connects all its controllers.
+
+### Modules with a device file
+
+EFI1 and EFI2 (`device.efis.json`), NAV1 and NAV2 (`device.nav.json`), COM1 and COM2 (`device.com.json`), ADF1 and ADF2 (`device.adf.json`), XPND (`device.atc.json`), WXR2 (`device.wxr.json`), and ASP1 and ASP2 (`device.asp.json` and `device.aspnav.json`) are the only modules with a device file so far. For the other modules there are examples to start
 from: [example-files.md](example-files.md).
 
 ## Rules

@@ -84,6 +84,8 @@ namespace MobiFlightCpFlight.Protocol
             public CpFlightEncoderKind Kind { get; set; } = CpFlightEncoderKind.Absolute;
             public int? DecreaseButton { get; set; }
             public int? IncreaseButton { get; set; }
+            public int? OffAbove { get; set; }
+            public int? OnButton { get; set; }
             public string Description { get; set; }
         }
 
@@ -224,7 +226,7 @@ namespace MobiFlightCpFlight.Protocol
                 new CpFlightDisplayFormat(entry.Format.Kind, entry.Format.Min, entry.Format.Max, entry.Format.Digits, entry.Format.Step,
                     entry.Format.MachMin, entry.Format.MachMax))).ToList();
             var encoders = file.Encoders.Select(entry => new CpFlightEncoderInfo(entry.Command, entry.Label, entry.AxisId, entry.Description,
-                entry.Kind, entry.DecreaseButton, entry.IncreaseButton)).ToList();
+                entry.Kind, entry.DecreaseButton, entry.IncreaseButton, entry.OffAbove, entry.OnButton)).ToList();
             var joystick = file.Joystick is null ? null : new CpFlightJoystickInfo(file.Joystick.InstanceName,
                 ParseUsbId(file.Joystick.VendorId), ParseUsbId(file.Joystick.ProductId), file.Joystick.Mode);
 
@@ -232,6 +234,10 @@ namespace MobiFlightCpFlight.Protocol
                 file.Timing.SwitchResendMs, file.Timing.WriteStallMs, file.Timing.CloseWaitMs, file.Timing.ValueJoinMs);
 
             List<string> problems = [];
+            // The second file of a module can have knobs only.
+            var isKnobFile = module is not null && encoders.Count > 0;
+            if (keys.Count == 0 && !isKnobFile) problems.Add("Keys is empty; only the file of a module that has Encoders can do without keys.");
+
             var values = file.Values.Select(entry => new CpFlightValueInfo(entry.Id, entry.Label, entry.Kind, entry.AxisId, entry.Commands,
                 entry.Writable, entry.Min, entry.Max, entry.Description)).ToList();
             problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values, encoders));

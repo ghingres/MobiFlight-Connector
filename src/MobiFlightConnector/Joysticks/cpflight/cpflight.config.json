@@ -46,11 +46,17 @@
     },
     {
       "Id": "ASP1",
-      "Description": "Audio selector panel 1"
+      "Description": "Audio selector panel 1",
+      "Device": "device.asp.json",
+      "MoreDevices": [ "device.aspnav.json" ],
+      "Placeholders": { "Name": "ASP1", "Unit": "1" }
     },
     {
       "Id": "ASP2",
-      "Description": "Audio selector panel 2"
+      "Description": "Audio selector panel 2",
+      "Device": "device.asp.json",
+      "MoreDevices": [ "device.aspnav.json" ],
+      "Placeholders": { "Name": "ASP2", "Unit": "2" }
     },
     {
       "Id": "BRT2",

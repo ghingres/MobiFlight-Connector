@@ -121,6 +121,9 @@ The tilt and gain knobs of the weather radar have a fixed range. The panel sends
   what the simulator wants, for example with `@/1023*100`.
 - At the start the panel can report a knob twice, the first time with a wrong number. Only the last one counts.
 - The position is sent to the simulator again when a config starts and when an aircraft is loaded, as for a switch.
+- A volume knob of the audio panel can be pressed off; it then sends a number outside its range (about 1016 instead of 0 to 673).
+  `"OffAbove": 700, "OnButton": 19` makes that a button: pressed while the knob is on, released when it is off. The axis never
+  gets the 1016. The two fields belong together.
 - The `Command` of a Position knob does not start with `V`; the other two kinds always have a `V` command.
 
 ## How a window shows a value

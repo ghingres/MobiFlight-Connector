@@ -420,14 +420,14 @@ namespace MobiFlight.Joysticks.CpFlight
             var withoutFile = new List<string>();
             foreach (var reported in connection.ReportedModules.ActiveModules)
             {
-                var known = knownModules.FirstOrDefault(candidate => candidate.Module.Id == reported.Id);
-                if (known?.Device.Joystick is null)
+                var controllers = ControllersOf(reported.Id);
+                if (controllers.Count == 0)
                 {
                     withoutFile.Add(reported.Id);
                     continue;
                 }
 
-                AddModule(known, "the panel lists it");
+                controllers.ForEach(known => AddModule(known, "the panel lists it"));
             }
 
             if (withoutFile.Count > 0)
@@ -436,10 +436,14 @@ namespace MobiFlight.Joysticks.CpFlight
             }
         }
 
+        // One entry for each device file of the module that can be a controller; none when the module has no usable file.
+        private List<CpFlightModuleDevice> ControllersOf(string moduleId)
+            => knownModules.Where(known => known.Module.Id == moduleId && known.Device.Joystick is not null).ToList();
+
         // Creates the controller of a module, unless it has one. The owner is told on the way out of the update. The gate is held.
         private void AddModule(CpFlightModuleDevice known, string reason)
         {
-            if (modules.Any(module => module.ModuleId == known.Module.Id)) return;
+            if (modules.Any(module => module.ModuleId == known.Id)) return;
 
             try
             {
@@ -455,7 +459,7 @@ namespace MobiFlight.Joysticks.CpFlight
             catch (Exception ex)
             {
                 // The panel and its other modules go on without this one.
-                Log.Instance.log($"{Name}: module {known.Module.Id} cannot be used ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Error);
+                Log.Instance.log($"{Name}: module {known.Id} cannot be used ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Error);
             }
         }
 
@@ -490,8 +494,9 @@ namespace MobiFlight.Joysticks.CpFlight
             var senders = knownModules.Where(known => known.Device.Joystick is not null && handles(known.Device)).ToList();
             if (senders.Count != 1 || !senders[0].Module.DetectByMessage) return null;
 
-            AddModule(senders[0], $"it sent {command}");
-            return modules.FirstOrDefault(module => module.IsInUse && module.ModuleId == senders[0].Module.Id);
+            // All controllers of the module, also those whose messages did not come yet.
+            ControllersOf(senders[0].Module.Id).ForEach(known => AddModule(known, $"it sent {command}"));
+            return modules.FirstOrDefault(module => module.IsInUse && module.ModuleId == senders[0].Id);
         }
 
         public override void Connect(IntPtr handle)

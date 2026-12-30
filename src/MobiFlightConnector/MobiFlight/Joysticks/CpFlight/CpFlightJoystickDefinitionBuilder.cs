@@ -41,6 +41,8 @@ namespace MobiFlight.Joysticks.CpFlight
                 .. ButtonsOfKind(device, CpFlightKeyKind.SwitchOn),
                 .. ButtonsOfKind(device, CpFlightKeyKind.Position),
                 .. device.Encoders.Where(encoder => encoder.Kind == CpFlightEncoderKind.Relative).SelectMany(DirectionButtons),
+                .. device.Encoders.Where(encoder => encoder.OnButton is not null)
+                    .Select(encoder => new JoystickInput { Id = encoder.OnButton.Value, Type = JoystickDeviceType.Button, Label = encoder.OnLabel }),
                 .. device.Encoders.Select(encoder => new JoystickInput { Id = encoder.AxisId, Type = JoystickDeviceType.Axis, Label = encoder.Label }),
                 .. device.Values.Select(value => new JoystickInput { Id = value.AxisId, Type = JoystickDeviceType.Axis, Label = value.Label })
             ];

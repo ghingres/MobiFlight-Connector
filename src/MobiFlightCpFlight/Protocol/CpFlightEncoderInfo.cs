@@ -29,6 +29,9 @@ namespace MobiFlightCpFlight.Protocol
         private const string DecreaseSuffix = " DEC";
         private const string IncreaseSuffix = " INC";
 
+        // What the label of the on/off button adds to the label of the knob.
+        private const string OnSuffix = " ON";
+
         /// <summary>The start of the message, before the value, for example "V03".</summary>
         public string Command { get; }
 
@@ -56,8 +59,21 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The label of <see cref="IncreaseButton"/>, for example "MINS INC".</summary>
         public string IncreaseLabel => Label + IncreaseSuffix;
 
+        /// <summary>
+        /// Position knobs only: a number above this one means that the knob is switched off, for example 1016 of a volume knob
+        /// whose range ends at 673. Null when the knob cannot be switched off.
+        /// </summary>
+        public int? OffAbove { get; }
+
+        /// <summary>Position knobs with an <see cref="OffAbove"/> only: the number of the button that is pressed while the knob is on.</summary>
+        public int? OnButton { get; }
+
+        /// <summary>The label of <see cref="OnButton"/>, for example "VOL VHF 1 ON".</summary>
+        public string OnLabel => Label + OnSuffix;
+
         public CpFlightEncoderInfo(string command, string label, int axisId, string description = "",
-            CpFlightEncoderKind kind = CpFlightEncoderKind.Absolute, int? decreaseButton = null, int? increaseButton = null)
+            CpFlightEncoderKind kind = CpFlightEncoderKind.Absolute, int? decreaseButton = null, int? increaseButton = null,
+            int? offAbove = null, int? onButton = null)
         {
             Command = command;
             Label = label;
@@ -66,6 +82,8 @@ namespace MobiFlightCpFlight.Protocol
             Kind = kind;
             DecreaseButton = decreaseButton;
             IncreaseButton = increaseButton;
+            OffAbove = offAbove;
+            OnButton = onButton;
         }
     }
 }

@@ -136,6 +136,16 @@
               "minLength": 1
             }
           },
+          "MoreDevices": {
+            "description": "More device files of the same module. Each one becomes a MobiFlight controller of its own, for a module with more knobs than the 8 axes of one controller. They get the same Placeholders. The order matters: the second controller of ASP1 has the serial ...-ASP1-2, by which saved configs find it. Only allowed with Device.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^device\\..+\\.json$"
+            }
+          },
           "DetectByMessage": {
             "description": "Whether a message that only this module's file has shows that the module is there when MOD485 does not list it. Default: true. Set false when a module without a device file sends the same messages. Only allowed with Device.",
             "type": "boolean"
