@@ -17,6 +17,20 @@
   ],
   "Modules": [
     {
+      "Id": "COM1",
+      "Description": "COM radio panel 1",
+      "Device": "device.com.json",
+      "Placeholders": { "Name": "COM1", "Offset": "034E", "TestOn": "Z00024", "TestOff": "Z00025" },
+      "DetectByMessage": false
+    },
+    {
+      "Id": "COM2",
+      "Description": "COM radio panel 2",
+      "Device": "device.com.json",
+      "Placeholders": { "Name": "COM2", "Offset": "3118", "TestOn": "Z00026", "TestOff": "Z00027" },
+      "DetectByMessage": false
+    },
+    {
       "Id": "EFI1",
       "Description": "EFIS control panel 1 (captain)",
       "Device": "device.efis.json",

@@ -135,6 +135,10 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "DetectByMessage": {
+            "description": "Whether a message that only this module's file has shows that the module is there when MOD485 does not list it. Default: true. Set false when a module without a device file sends the same messages. Only allowed with Device.",
+            "type": "boolean"
           }
         }
       }

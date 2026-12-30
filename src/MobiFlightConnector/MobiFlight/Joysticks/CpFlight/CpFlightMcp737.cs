@@ -473,7 +473,8 @@ namespace MobiFlight.Joysticks.CpFlight
         /// one was pressed: the first connected module takes it, and the button fires once.
         /// <para>
         /// A module does not always appear in the list of the panel (an audio panel was missing in a real capture). When a
-        /// message comes that only one known module sends, that module must be there, so it is added now.
+        /// message comes that only one known module sends, that module must be there, so it is added now. A module that shares its
+        /// messages with one we have no file for is the exception (<c>DetectByMessage</c> in the module table).
         /// </para>
         /// </summary>
         private CpFlightModuleController FindModuleFor(string command, Func<CpFlightDeviceDescription, bool> handles)
@@ -482,7 +483,7 @@ namespace MobiFlight.Joysticks.CpFlight
             if (connected is not null) return connected;
 
             var senders = knownModules.Where(known => known.Device.Joystick is not null && handles(known.Device)).ToList();
-            if (senders.Count != 1) return null;
+            if (senders.Count != 1 || !senders[0].Module.DetectByMessage) return null;
 
             AddModule(senders[0], $"it sent {command}");
             return modules.FirstOrDefault(module => module.IsInUse && module.ModuleId == senders[0].Module.Id);

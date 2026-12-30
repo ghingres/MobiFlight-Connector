@@ -11,7 +11,7 @@ and `Joysticks/cpflight/README.md` says where to start. The pages in the reposit
 |---|---|---|---|
 | `cpflight.config.json` and `cpflight-config.schema.json` | project | The CPFlight code | [config-file.md](config-file.md) |
 | `device.<name>.json` (for example `device.mcp737el.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
-| `device.<name>.json` of a chained module (`device.efis.json`, `device.nav.json`) | kind of module | The CPFlight code | the same page, and [config-file.md](config-file.md#one-file-for-several-modules) |
+| `device.<name>.json` of a chained module (`device.efis.json`, `device.nav.json`, `device.com.json`) | kind of module | The CPFlight code | the same page, and [config-file.md](config-file.md#one-file-for-several-modules) |
 | `*.json.example` | example | Nobody: the name does not end in `.json`, so the program skips it | [config-file.md](config-file.md#one-file-for-several-modules) |
 | `cpflight-device.schema.json` | project | The loader, to check every device file | the same page |
 
@@ -37,7 +37,7 @@ Which message of the panel belongs to which entry (`K021` to `Keys`, `L0121` to 
 
 `device.<name>.json` says what a model has: its keys, LEDs, display windows, the connections it supports and,
 optionally, the finished values it sends, such as a frequency. It is the one place to describe the hardware. A page for each model
-([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md), [efis737.md](efis737.md) for the captain's EFIS and [nav737.md](nav737.md) for NAV1) is generated from it, and a test
+([mcp737el.md](mcp737el.md), [mcp737ng.md](mcp737ng.md), [mcp737pro.md](mcp737pro.md), [efis737.md](efis737.md) for the captain's EFIS, [nav737.md](nav737.md) for NAV1 and [com737.md](com737.md) for COM1) is generated from it, and a test
 fails when the page is out of date. Follow [adding-a-device.md](adding-a-device.md).
 
 ### What a window needs for the guided test

@@ -46,6 +46,7 @@ namespace MobiFlightCpFlight.Protocol
             public string Description { get; set; }
             public string Device { get; set; }
             public Dictionary<string, string> Placeholders { get; set; } = [];
+            public bool? DetectByMessage { get; set; }
         }
 
         private sealed class FamilyEntry
@@ -309,7 +310,8 @@ namespace MobiFlightCpFlight.Protocol
                 .ToList();
 
             var modules = file.Modules
-                .Select(module => new CpFlightModuleInfo(module.Id, module.Description, module.Device, module.Placeholders))
+                .Select(module => new CpFlightModuleInfo(module.Id, module.Description, module.Device, module.Placeholders,
+                    module.DetectByMessage ?? true))
                 .ToList();
 
             return new CpFlightConfig(families, modules, file.DefaultModel);
@@ -353,6 +355,11 @@ namespace MobiFlightCpFlight.Protocol
             foreach (var module in file.Modules.Where(module => string.IsNullOrEmpty(module.Device) && module.Placeholders.Count > 0))
             {
                 problems.Add($"Module {module.Id} has Placeholders but no Device; they are filled into a device file, so name one.");
+            }
+
+            foreach (var module in file.Modules.Where(module => string.IsNullOrEmpty(module.Device) && module.DetectByMessage is not null))
+            {
+                problems.Add($"Module {module.Id} has DetectByMessage but no Device; without a device file no message can show that it is there.");
             }
 
             var modelFiles = file.Families.SelectMany(family => family.Models).Where(entry => !string.IsNullOrEmpty(entry.Device))

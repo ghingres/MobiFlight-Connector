@@ -224,12 +224,12 @@
           "Id": { "description": "Unique name of the value inside the file. For a Writable value it is also the LcdDisplay address in the MobiFlight joystick definition, so do not change it on a panel in use.", "type": "string", "minLength": 1 },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
           "Commands": {
-            "description": "The start of each message that carries the value, before the number: E0, the offset as four hex digits and the size in bytes, for example E003502. It is given by the panel. A NavFrequency has one (checked by the loader).",
+            "description": "The start of each message that carries the value, before the number: E0, the offset as four hex digits and the size in bytes, for example E003502. It is given by the panel. A NavFrequency and a ComFrequency have one (checked by the loader).",
             "type": "array",
             "minItems": 1,
             "items": { "type": "string", "pattern": "^E0[0-9A-F]{4}[124]$" }
           },
-          "Kind": { "description": "What the value is, which decides how the number is read. NavFrequency: MHz, sent as binary coded decimal without the leading 1 (114.20 is 0x1420, sent as 5152).", "enum": [ "NavFrequency" ] },
+          "Kind": { "description": "What the value is, which decides how the number is read. NavFrequency: MHz, sent as binary coded decimal without the leading 1 (114.20 is 0x1420, sent as 5152). ComFrequency: the same, and the third decimal that the panel leaves out is put back (0x2322, sent as 08994, is 123.225).", "enum": [ "NavFrequency", "ComFrequency" ] },
           "AxisId": { "description": "The axis id in MobiFlight, which accepts 48 to 55 only. Unique among the encoders and values. Saved configs refer to an axis by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 48, "maximum": 55 },
           "Writable": { "description": "The panel also accepts the value, so a config can write it like a display. Needs Min and Max. Default: false.", "type": "boolean" },
           "Min": { "description": "The lowest value sent to the panel, for example 108. A lower one is ignored, not sent as the limit.", "type": "number" },

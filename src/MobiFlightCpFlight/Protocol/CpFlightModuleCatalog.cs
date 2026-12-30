@@ -53,7 +53,14 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public IReadOnlyDictionary<string, string> Placeholders { get; }
 
-        public CpFlightModuleInfo(string id, string description, string device = "", IReadOnlyDictionary<string, string> placeholders = null)
+        /// <summary>
+        /// True when a message that only this module sends shows that it is there, although the panel did not list it. False
+        /// for a module whose messages another module, for which there is no device file, sends as well.
+        /// </summary>
+        public bool DetectByMessage { get; }
+
+        public CpFlightModuleInfo(string id, string description, string device = "", IReadOnlyDictionary<string, string> placeholders = null,
+            bool detectByMessage = true)
         {
             ArgumentException.ThrowIfNullOrEmpty(id);
 
@@ -67,6 +74,7 @@ namespace MobiFlightCpFlight.Protocol
             Description = description ?? string.Empty;
             Device = device ?? string.Empty;
             Placeholders = placeholders ?? new Dictionary<string, string>();
+            DetectByMessage = detectByMessage;
         }
     }
 

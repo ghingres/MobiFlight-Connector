@@ -55,6 +55,7 @@ every module id in a `MOD485` message counts as unknown, so a damaged file never
 | `Modules[].Description` | A short readable description. Not used by the protocol. |
 | `Modules[].Device` | Optional. The device file of the module, for example `device.efis.json`. Several modules can link the same file, but not the file of a model. Leave it out while no file describes the module; the program then only logs that the module is there. |
 | `Modules[].Placeholders` | Optional, only with `Device`. What the `{Name}` marks of the device file stand for in this module; see [below](#one-file-for-several-modules). |
+| `Modules[].DetectByMessage` | Optional, only with `Device`. A module that `MOD485` does not list is still added when a message arrives that only its device file has. `false` switches that off, for a module that shares its messages with one that has no file: COM1 and the newer VHF1 radio send the same frequency message. Default `true`. |
 
 Defaults are suggestions only: the user can change the address and the port. Do not enter a value that has not been
 checked against the vendor's manual or a capture; leave the field out instead.
@@ -89,7 +90,7 @@ in when the file is loaded, before it is checked. A mark without a value and a v
 errors. Every module becomes a MobiFlight controller of its own, so its `InstanceName` needs a mark too
 (`CPFlight EFIS737 {Name}`), and two modules can use the same button numbers.
 
-EFI1 and EFI2 (`device.efis.json`), and NAV1 and NAV2 (`device.nav.json`), are the only modules with a device file so far. `device.efis.json.example` and `cpflight.config.json.example`,
+EFI1 and EFI2 (`device.efis.json`), NAV1 and NAV2 (`device.nav.json`), and COM1 and COM2 (`device.com.json`) are the only modules with a device file so far. `device.efis.json.example` and `cpflight.config.json.example`,
 next to the real files, show how both look. The program does not load a file whose name ends in `.example`.
 
 ## Rules

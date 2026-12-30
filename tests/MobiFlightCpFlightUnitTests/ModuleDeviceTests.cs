@@ -216,6 +216,16 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        public void ShippedModules_ShouldNotBeDetectedByMessage_WhenAnUpgradedRadioSendsTheSame()
+        {
+            // Act
+            var switchedOff = shippedModules.Value.Where(module => !module.Module.DetectByMessage).Select(module => module.Module.Id).ToArray();
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "COM1", "COM2" }, switchedOff);
+        }
+
+        [TestMethod]
         public void ShippedEfis_ShouldNotUseACommandOfThePanel_WhenComparedWithTheMcp()
         {
             // Act
@@ -245,6 +255,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [TestMethod]
         [DataRow("EFI1", "efis737")]
         [DataRow("NAV1", "nav737")]
+        [DataRow("COM1", "com737")]
         public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheModuleFileIsUnchanged(string moduleId, string pageName)
         {
             // Arrange
@@ -356,6 +367,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         [TestMethod]
         [DataRow("""{ "Id": "EFI1", "Placeholders": { "Side": "0" } }""", "no Device")]
+        [DataRow("""{ "Id": "EFI1", "DetectByMessage": false }""", "has DetectByMessage but no Device")]
         [DataRow("""{ "Id": "EFI1", "Device": "device.mcp737el.json" }""", "already belongs to a model")]
         [DataRow("""{ "Id": "EFI1", "Device": "device.efis.json", "Placeholders": { "Side": 0 } }""", "Side")]
         public void LoadConfigFolder_ShouldReportTheModule_WhenItsEntryIsWrong(string module, string expectedInProblem)

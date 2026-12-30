@@ -14,6 +14,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         private const string Nav2Value = """{ "Id": "NAV2", "Label": "NAV2 active", "Commands": [ "E003522" ], "Kind": "NavFrequency", "AxisId": 49 }""";
 
+        private const string ComValue = """{ "Id": "COM1", "Label": "COM1", "Commands": [ "E0034E2" ], "Kind": "ComFrequency", "AxisId": 48, "Writable": true, "Min": 118, "Max": 136.99 }""";
+
         private static JSchema LoadShippedSchema()
             => CpFlightDeviceDescriptionLoader.LoadSchema(Path.Combine(TestDevices.DeviceFolder, CpFlightDeviceDescriptionLoader.SchemaFileName));
 
@@ -154,6 +156,43 @@ namespace MobiFlightCpFlight.Protocol.Tests
             Assert.AreEqual(expected, number);
             Assert.IsTrue(encoded);
             Assert.AreEqual($"E003502{rawValue}", command);
+        }
+
+        [TestMethod]
+        [DataRow("08994", 123.225)]
+        [DataRow("10567", 129.475)]
+        [DataRow("13943", 136.775)]
+        [DataRow("08485", 121.250)]
+        [DataRow("09511", 125.275)]
+        [DataRow("13106", 133.325)]
+        [DataRow("06144", 118.000)]
+        public void ValueFormatter_ShouldPutTheThirdDecimalBack_WhenItIsAComFrequency(string sent, double expected)
+        {
+            // Arrange: the examples of CPFlight's COM1 and COM2 command lists, and the lowest frequency.
+            var value = Parse(ComValue).Values.Single();
+
+            // Act
+            var decoded = CpFlightValueFormatter.TryDecode(value, int.Parse(sent), out double number);
+            var encoded = CpFlightValueFormatter.TryEncode(value, expected.ToString(System.Globalization.CultureInfo.InvariantCulture), out string command, out double shown);
+
+            // Assert
+            Assert.IsTrue(decoded);
+            Assert.AreEqual(expected, number);
+            Assert.IsTrue(encoded);
+            Assert.AreEqual("E0034E2" + sent, command);
+            Assert.AreEqual(expected, shown);
+        }
+
+        [TestMethod]
+        [DataRow("118.005", 118.0)]
+        [DataRow("132.040", 132.04)]
+        public void TryEncode_ShouldSayWhatThePanelStandsOn_WhenTheChannelHasNoRoomInTheMessage(string text, double expected)
+        {
+            // Act
+            CpFlightValueFormatter.TryEncode(Parse(ComValue).Values.Single(), text, out _, out double shown);
+
+            // Assert
+            Assert.AreEqual(expected, shown);
         }
 
         [TestMethod]

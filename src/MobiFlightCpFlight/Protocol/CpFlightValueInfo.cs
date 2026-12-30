@@ -13,7 +13,13 @@ namespace MobiFlightCpFlight.Protocol
         /// A NAV frequency in MHz. The message has the four digits after the leading 1 as binary coded decimal, written as a
         /// decimal number: 114.20 is 0x1420, which is sent as 5152.
         /// </summary>
-        NavFrequency
+        NavFrequency,
+
+        /// <summary>
+        /// A COM frequency in MHz, sent like a NAV frequency. The panel leaves the third decimal out, which the 25 kHz
+        /// channels give back: 0x2322, sent as 08994, is 123.225.
+        /// </summary>
+        ComFrequency
     }
 
     /// <summary>One command of a value, taken apart: the offset and the size in bytes that are written in it.</summary>

@@ -152,8 +152,10 @@ sends the finished frequency in one message. The `Values` section describes such
 
 - `Commands` is the start of the message, as in CPFlight's lists: `E0`, the offset (`0350`) and the size in bytes (`2`). The
   number follows it: `E0035025152`.
-- `Kind` says how the number is read. `NavFrequency` is the only one so far: 5152 is `0x1420`, which means 114.20 MHz. A new
-  kind needs code (`CpFlightValueFormatter`).
+- `Kind` says how the number is read. `NavFrequency`: 5152 is `0x1420`, which means 114.20 MHz. `ComFrequency`: the same, but
+  the panel leaves out the third decimal, and the program puts it back: 08994 is `0x2322`, which means 123.225 MHz. That
+  works for the 25 kHz channels; the message has no room for every 8.33 kHz channel. A new kind needs code
+  (`CpFlightValueFormatter`).
 - `AxisId` is the axis in MobiFlight. Each press gives one event, and `@` in the input action is the frequency in MHz (`114.2`),
   for example `@ 1000000 * (>K:NAV1_RADIO_SET_HZ)` in MSFS. The same frequency sent twice gives two events.
 - `Writable` means the panel accepts the value as well. It then appears as a display with the `Id` of the value, and a config writes

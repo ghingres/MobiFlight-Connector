@@ -10,7 +10,7 @@ using System.Linq;
 
 namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 {
-    /// <summary>Tests the NAV radio panels chained to a panel, with the shipped device file.</summary>
+    /// <summary>Tests the NAV and COM radio panels chained to a panel, with the shipped device files.</summary>
     [TestClass]
     public class CpFlightRadioTests
     {
@@ -120,6 +120,36 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
+        public void Update_ShouldGiveTheFullFrequency_WhenAComRadioSendsIt()
+        {
+            // Arrange
+            Start("NAV1COM1COM2");
+
+            // Act
+            Step(100, "E0034E208994");
+            Step(100, "E03118209511");
+            Step(100, "Z00026");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "COM1 FREQUENCY 123.225", "COM2 FREQUENCY 125.275", "COM2 TEST 0" }, events);
+        }
+
+        [TestMethod]
+        [DataRow("M_VHF1")]
+        [DataRow("")]
+        public void Update_ShouldConnectNoComRadio_WhenThePanelDoesNotListIt(string moduleList)
+        {
+            // Arrange
+            Start(moduleList);
+
+            // Act: the upgraded VHF1 radio sends the same message.
+            Step(100, "E0034E208994");
+
+            // Assert
+            Assert.IsEmpty(connected);
+        }
+
+        [TestMethod]
         public void Update_ShouldRaiseNothing_WhenTheNumberIsNoFrequency()
         {
             // Arrange
@@ -214,6 +244,25 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             CollectionAssert.AreEqual(new[] { "E0035224690" }, port.Written);
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldNotWriteTheFrequencyBack_WhenTheSimulatorFollowsAComRadio()
+        {
+            // Arrange
+            Start("COM1");
+            Step(100, "E0034E208994");
+
+            // Act
+            Radio("COM1").SetLcdDisplay(Frequency, "123.225");
+            Step(1000);
+            var afterFollowing = port.Written.Count;
+            Radio("COM1").SetLcdDisplay(Frequency, "121.250");
+            Step(20);
+
+            // Assert
+            Assert.AreEqual(0, afterFollowing);
+            CollectionAssert.AreEqual(new[] { "E0034E208485" }, port.Written);
         }
 
         [TestMethod]

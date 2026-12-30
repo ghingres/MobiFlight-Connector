@@ -70,7 +70,8 @@ that is chained to the panel is a controller of its own (`CpFlightModuleControll
 numbers. It has its own input mapper and output writer, and uses the connection and the lock of the panel.
 
 - **Finding a module.** The panel lists its modules in `MOD485`, before it sends the first switch position. A module that
-  is missing from that list is added as soon as a message arrives that only this module can send.
+  is missing from that list is added as soon as a message arrives that only this module can send, unless the module table
+  switches that off (`DetectByMessage`).
 - **Passing a message on.** `CpFlightMcp737` gives a message to the controller whose device file has the command. Some
   EFIS buttons send the same command on both sides; the first connected module takes it, so the button fires once.
 - **Joining MobiFlight.** After the update `CpFlightMcp737` raises `ModulesConnected`, and `JoystickManager` adds the
