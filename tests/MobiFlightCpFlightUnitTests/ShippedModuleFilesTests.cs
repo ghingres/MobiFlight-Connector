@@ -20,6 +20,29 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        [DataRow("CDU1", '1')]
+        [DataRow("CDU2", '2')]
+        public void CduKeys_ShouldHaveFiveCharacters_AsInCpFlightsKeyList(string moduleId, char unit)
+        {
+            // Act: 'p' or 'r', the key name filled up with spaces to three characters, and the unit.
+            var keys = CpFlightModuleDeviceCatalog.LoadFolder(TestDevices.DeviceFolder, []).Single(module => module.Module.Id == moduleId).Device.Keys;
+            var wrong = keys.Where(key => !HasTheFormOfACduKey(key.Command, 'p', unit) || !HasTheFormOfACduKey(key.ReleaseCommand, 'r', unit)
+                || key.Command[1..] != key.ReleaseCommand[1..]).Select(key => key.Command);
+
+            // Assert
+            Assert.HasCount(71, keys);
+            Assert.IsEmpty(wrong);
+            Assert.Contains($"pA  {unit}", keys.Select(key => key.Command));
+        }
+
+        /// <summary>Whether a text is a CDU key message: the first letter, a name of three characters without a space in front or inside, the unit.</summary>
+        private static bool HasTheFormOfACduKey(string command, char firstLetter, char unit)
+        {
+            return command.Length == 5 && command[0] == firstLetter && command[4] == unit
+                && command[1] != ' ' && !command[1..4].TrimEnd().Contains(' ');
+        }
+
+        [TestMethod]
         public void Parse_ShouldIgnoreComments_WhenADeviceFileHasThem()
         {
             // Arrange

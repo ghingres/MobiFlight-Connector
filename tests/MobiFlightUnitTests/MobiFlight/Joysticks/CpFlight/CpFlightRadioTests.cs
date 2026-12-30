@@ -476,9 +476,9 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             Start("CDU1CDU2");
             events.Clear();
 
-            // Act: the space is part of the command.
-            Step(100, "pA 1");
-            Step(100, "rA 1");
+            // Act: the two spaces are part of the command.
+            Step(100, "pA  1");
+            Step(100, "rA  1");
             Step(100, "pLK12");
 
             // Assert
