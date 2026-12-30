@@ -12,6 +12,7 @@ and `Joysticks/cpflight/README.md` says where to start. The pages in the reposit
 | `cpflight.config.json` and `cpflight-config.schema.json` | project | The CPFlight code | [config-file.md](config-file.md) |
 | `device.<name>.json` (for example `device.mcp737el.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
 | `device.<name>.json` of a chained module (none is shipped yet) | kind of module | The CPFlight code | the same page, and [config-file.md](config-file.md#one-file-for-several-modules) |
+| `*.json.example` | example | Nobody: the name does not end in `.json`, so the program skips it | [config-file.md](config-file.md#one-file-for-several-modules) |
 | `cpflight-device.schema.json` | project | The loader, to check every device file | the same page |
 
 There is no `*.joystick.json` file for a CPFlight panel: MobiFlight's joystick definition is generated from the device
