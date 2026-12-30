@@ -10,7 +10,7 @@ using System.Linq;
 
 namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 {
-    /// <summary>Tests the NAV, COM and ADF radio panels and the transponder chained to a panel, with the shipped device files.</summary>
+    /// <summary>Tests the NAV, COM and ADF radio panels, the transponder and the weather radar chained to a panel, with the shipped device files.</summary>
     [TestClass]
     public class CpFlightRadioTests
     {
@@ -302,6 +302,89 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             CollectionAssert.AreEqual(new[] { "ADF2 POWER 0", "ADF1 POWER 0", "ADF2 POWER 1" }, events);
+        }
+
+        #endregion
+
+        #region Weather radar
+
+        // The start of a session as a real panel sent it: the radar is not in the module list, and a knob reports twice.
+        private void StartWithRadar()
+        {
+            panel.Connect(IntPtr.Zero);
+            Step(35, "KCPF");
+            Step(15, "CPMCP737EL117");
+            Step(5500, "CHIAVE0000000");
+            Step(50, "MOD485EFI1XPND");
+            Step(1960, "K038", "WXR_AN010822", "K041", "WXR_KEYR06", "K020", "WXR_AN020329", "K018", "WXR_KEYR07");
+            Step(100, "WXR_AN010607", "WXR_AN030417", "WXR_AN040327");
+        }
+
+        [TestMethod]
+        public void Update_ShouldGiveTheLastPositionOfEachKnob_WhenTheStartupIsComplete()
+        {
+            // Arrange
+            StartWithRadar();
+            var duringStartup = events.Count(text => text.Contains("TILT") || text.Contains("GAIN"));
+
+            // Act
+            Step(600);
+            Step(20);
+
+            // Assert
+            Assert.AreEqual(0, duringStartup);
+            CollectionAssert.AreEquivalent(new[] { "TILT L 607", "GAIN L 329", "TILT R 417", "GAIN R 327" },
+                events.Where(text => text.Contains("TILT") || text.Contains("GAIN")).ToArray());
+        }
+
+        [TestMethod]
+        public void Update_ShouldGiveKnobsAndButtonsOfTheRadar_WhenTheUserMovesThem()
+        {
+            // Arrange
+            StartWithRadar();
+            Step(600);
+            Step(20);
+            events.Clear();
+
+            // Act
+            Step(100, "WXR_AN010530");
+            Step(100, "WXR_KEYP02");
+            Step(100, "WXR_KEYR02");
+            Step(100, "WXR_KEYP06");
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "TILT L 530", "WX L 0", "WX L 1", "AUTO 0" }, events);
+        }
+
+        [TestMethod]
+        public void Retrigger_ShouldSendThePositionsOfTheKnobsAgain_WhenAConfigStarts()
+        {
+            // Arrange
+            StartWithRadar();
+            Step(600);
+            Step(20);
+            Step(100, "WXR_AN010530");
+            events.Clear();
+
+            // Act
+            Radio("WXR2").Retrigger();
+            Step(20);
+
+            // Assert
+            CollectionAssert.AreEquivalent(new[] { "TILT L 530", "GAIN L 329", "TILT R 417", "GAIN R 327" }, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldFinishTheStartup_WhenAKnobNeverStopsReporting()
+        {
+            // Arrange
+            StartWithRadar();
+
+            // Act
+            for (var update = 0; update < 8; update++) Step(100, "WXR_AN01060" + update);
+
+            // Assert
+            Assert.Contains("TILT L 607", events);
         }
 
         #endregion

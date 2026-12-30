@@ -230,6 +230,16 @@ namespace MobiFlightCpFlight.Protocol
         public CpFlightEncoderInfo FindEncoder(string command)
             => Encoders.FirstOrDefault(encoder => encoder.Command == command);
 
+        /// <summary>
+        /// The <see cref="CpFlightEncoderKind.Position"/> knob that sent this message: its command followed by digits only, for
+        /// example "WXR_AN010530". Null for any other text.
+        /// </summary>
+        public CpFlightEncoderInfo FindPositionKnob(string message)
+            => Encoders.FirstOrDefault(encoder => encoder.Kind == CpFlightEncoderKind.Position
+                && message.Length > encoder.Command.Length
+                && message.StartsWith(encoder.Command, StringComparison.Ordinal)
+                && message.Skip(encoder.Command.Length).All(char.IsAsciiDigit));
+
         /// <summary>The switch one of whose two positions the panel reports with this command, or null for a momentary or unknown key.</summary>
         public CpFlightSwitchGroup FindSwitchGroup(string command)
             => command is not null && switchGroupsByCommand.TryGetValue(command, out var group) ? group : null;

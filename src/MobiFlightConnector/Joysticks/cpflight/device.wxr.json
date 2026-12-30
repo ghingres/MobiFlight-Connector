@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the tilt and gain knobs (WXR_AN01 to WXR_AN04 with 0000 to 1023). How to use it: docs/example-files.md.",
+  "$comment": "The weather radar panel (WXR2). L is the left side (upper buttons), R the right side (lower buttons). Written from CPFlight's documents; a capture of a real panel has the four knobs and the AUTO and L/R switches, the buttons are not yet checked. That panel did not name the radar in its module list, so the program finds it by its messages. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "WXR737",
   "Label": "CPFlight 737 weather radar panel",
   "Joystick": {"InstanceName": "CPFlight WXR737", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -22,5 +22,11 @@
 
     {"Command": "WXR_KEYP07", "Button": 13, "Label": "L/R ON", "Kind": "SwitchOn", "GroupLabel": "L/R"},
     {"Command": "WXR_KEYR07", "Label": "L/R OFF", "Kind": "SwitchOff", "GroupLabel": "L/R"}
+  ],
+  "Encoders": [
+    {"Command": "WXR_AN01", "Label": "TILT L", "Kind": "Position", "AxisId": 48, "Description": "0 to 1023, clockwise is up. The middle is about 530."},
+    {"Command": "WXR_AN02", "Label": "GAIN L", "Kind": "Position", "AxisId": 49, "Description": "0 to 1023, clockwise is more. The middle is about 562."},
+    {"Command": "WXR_AN03", "Label": "TILT R", "Kind": "Position", "AxisId": 50, "Description": "0 to 1023, clockwise is up. The middle is about 535."},
+    {"Command": "WXR_AN04", "Label": "GAIN R", "Kind": "Position", "AxisId": 51, "Description": "0 to 1023, clockwise is more. The middle is about 553."}
   ]
 }

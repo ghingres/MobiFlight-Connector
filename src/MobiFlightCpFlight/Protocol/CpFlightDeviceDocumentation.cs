@@ -48,6 +48,7 @@ namespace MobiFlightCpFlight.Protocol
             AppendOutputs(text, device);
             AppendEncoders(text, device);
             AppendRelativeEncoders(text, device);
+            AppendPositionKnobs(text, device);
             AppendDisplays(text, device);
 
             AppendValues(text, device);
@@ -150,6 +151,25 @@ namespace MobiFlightCpFlight.Protocol
                     .Append(encoder.AxisId.ToString(CultureInfo.InvariantCulture)).Append(" | ")
                     .Append(encoder.DecreaseButton?.ToString(CultureInfo.InvariantCulture)).Append(" | ")
                     .Append(encoder.IncreaseButton?.ToString(CultureInfo.InvariantCulture)).Append(" | ")
+                    .Append(Cell(encoder.Description)).Append(" |\n");
+            }
+        }
+
+        // Knobs with a fixed range, which report where they stand.
+        private static void AppendPositionKnobs(StringBuilder text, CpFlightDeviceDescription device)
+        {
+            var encoders = device.Encoders.Where(encoder => encoder.Kind == CpFlightEncoderKind.Position).ToList();
+            if (encoders.Count == 0) return;
+
+            text.Append("\n## Knob positions\n\n");
+            text.Append("Knobs with a fixed range: the panel sends the command followed by where the knob stands, also at the start. ");
+            text.Append("The position is sent to the simulator again when a config starts and when an aircraft is loaded.\n\n");
+            text.Append("| Command | Label | Axis | Notes |\n");
+            text.Append("|---|---|---|---|\n");
+            foreach (var encoder in encoders)
+            {
+                text.Append("| ").Append(Cell(encoder.Command)).Append(" | ").Append(Cell(encoder.Label)).Append(" | ")
+                    .Append(encoder.AxisId.ToString(CultureInfo.InvariantCulture)).Append(" | ")
                     .Append(Cell(encoder.Description)).Append(" |\n");
             }
         }

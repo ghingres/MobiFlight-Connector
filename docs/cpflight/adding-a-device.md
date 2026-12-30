@@ -109,6 +109,20 @@ Such a knob gives a config two ways to use it. Use one of them, not both:
 "Scan for input" finds the button; pick the axis from the list. A step is never repeated when a config starts. The button
 numbers must differ from those of the keys, and a relative encoder cannot have the `Command` of a display.
 
+#### Position knobs
+
+The tilt and gain knobs of the weather radar have a fixed range. The panel sends where they stand: `WXR_AN010530` is 530.
+
+```json
+{ "Command": "WXR_AN01", "Label": "TILT L", "Kind": "Position", "AxisId": 48 }
+```
+
+- The axis gives the number as the panel sends it, 0 to 1023, like an analog input of a MobiFlight board. A config turns it into
+  what the simulator wants, for example with `@/1023*100`.
+- At the start the panel can report a knob twice, the first time with a wrong number. Only the last one counts.
+- The position is sent to the simulator again when a config starts and when an aircraft is loaded, as for a switch.
+- The `Command` of a Position knob does not start with `V`; the other two kinds always have a `V` command.
+
 ## How a window shows a value
 
 `Format` of a display says how a number from a config is written to the window. Values outside the limits are sent as the

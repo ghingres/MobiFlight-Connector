@@ -49,6 +49,9 @@ namespace MobiFlight.Joysticks.CpFlight
         // The button of the position each selector stands on, by its group label. A selector is missing until it reported one.
         private readonly Dictionary<string, int> selectorPosition = new();
 
+        // Where each position knob stands, by its command. A knob is missing until it reported.
+        private readonly Dictionary<string, double> knobPosition = new();
+
         // The buttons (by their index) of keys with a ReleaseCommand that are held down now.
         private readonly HashSet<int> heldButtons = [];
 
@@ -126,9 +129,10 @@ namespace MobiFlight.Joysticks.CpFlight
         }
 
         /// <summary>
-        /// Queues a press for every switch that is currently ON and for the position every selector stands on, as the base class does for DirectInput devices. Knob values are
-        /// not queued: a knob here is an absolute display value that the sim owns, and replaying the value the panel
-        /// happened to hold would drive the sim to it when MobiFlight starts.
+        /// Queues a press for every switch that is currently ON and for the position every selector stands on, as the base class does for
+        /// DirectInput devices, and the position of every knob with a fixed range. The value of a knob with a window is not
+        /// queued: the sim owns it, and replaying the value the panel happened to hold would drive the sim to it when
+        /// MobiFlight starts.
         /// </summary>
         public void QueueSwitchPresses()
         {
@@ -141,6 +145,22 @@ namespace MobiFlight.Joysticks.CpFlight
             }
 
             QueueSelectorPositions();
+            QueueKnobPositions();
+        }
+
+        // Queues where every position knob stands. Returns the number of knobs queued.
+        private int QueueKnobPositions()
+        {
+            var queued = 0;
+            foreach (var (command, position) in knobPosition)
+            {
+                if (!axisIndexByCommand.TryGetValue(command, out int index)) continue;
+
+                events.Add(axisEvent(index, position));
+                queued++;
+            }
+
+            return queued;
         }
 
         // Queues a press for the position every known selector stands on. The other positions were released when the selector
@@ -161,11 +181,11 @@ namespace MobiFlight.Joysticks.CpFlight
 
         /// <summary>
         /// Queues the current position of every known switch (a press for ON, a release for OFF) and selector (a press for the
-        /// position it stands on). Used once the simulator has
-        /// loaded an aircraft, whose switches may stand differently from the panel's. Knob values are not queued, for the
-        /// reason given at <see cref="QueueSwitchPresses"/>.
+        /// position it stands on), and of every knob with a fixed range. Used once the simulator has loaded an aircraft, whose
+        /// switches may stand differently from the panel's. The values of knobs with a window are not queued, for the reason
+        /// given at <see cref="QueueSwitchPresses"/>.
         /// </summary>
-        /// <returns>The number of switches and selectors queued.</returns>
+        /// <returns>The number of switches, selectors and knobs queued.</returns>
         public int QueueSwitchPositions()
         {
             var queued = 0;
@@ -177,7 +197,7 @@ namespace MobiFlight.Joysticks.CpFlight
                 queued++;
             }
 
-            return queued + QueueSelectorPositions();
+            return queued + QueueSelectorPositions() + QueueKnobPositions();
         }
 
         /// <summary>A key was reported: a momentary button is pressed now and released on the next update, a switch or selector position is applied.</summary>
@@ -310,6 +330,13 @@ namespace MobiFlight.Joysticks.CpFlight
             if (encoder?.Kind == CpFlightEncoderKind.Relative)
             {
                 ApplyStep(encoder, e.Payload);
+                return;
+            }
+
+            if (encoder?.Kind == CpFlightEncoderKind.Position)
+            {
+                knobPosition[e.Command] = e.Value;
+                if (axisIndexByCommand.TryGetValue(e.Command, out int knobIndex)) events.Add(axisEvent(knobIndex, e.Value));
                 return;
             }
 

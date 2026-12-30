@@ -121,15 +121,25 @@ namespace MobiFlightCpFlight.Protocol
 
         // A relative encoder reports a direction, which needs a button each way, and it does not know the value, so it cannot
         // be the knob of a window. An absolute encoder has no direction to press a button for.
+        // "V" and two digits, for example V03.
+        private const int ValueCommandLength = 3;
+
         private static void ValidateEncoders(List<string> problems, IReadOnlyList<CpFlightEncoderInfo> encoders, IReadOnlyList<CpFlightDisplayInfo> displays)
         {
             foreach (var encoder in encoders)
             {
-                if (encoder.Kind == CpFlightEncoderKind.Absolute)
+                // The protocol only knows V messages as values; the session finds the others by the Position knobs.
+                var isValueCommand = encoder.Command.StartsWith('V') && encoder.Command.Length == ValueCommandLength;
+                if (isValueCommand == (encoder.Kind == CpFlightEncoderKind.Position))
+                {
+                    problems.Add($"Encoder {encoder.Command} ('{encoder.Label}') is {encoder.Kind}. A V command is Absolute or Relative, and every other command is a Position.");
+                }
+
+                if (encoder.Kind != CpFlightEncoderKind.Relative)
                 {
                     if (encoder.DecreaseButton is not null || encoder.IncreaseButton is not null)
                     {
-                        problems.Add($"Encoder {encoder.Command} ('{encoder.Label}') is Absolute, so it cannot have a DecreaseButton or an IncreaseButton.");
+                        problems.Add($"Encoder {encoder.Command} ('{encoder.Label}') is {encoder.Kind}, so it cannot have a DecreaseButton or an IncreaseButton.");
                     }
 
                     continue;

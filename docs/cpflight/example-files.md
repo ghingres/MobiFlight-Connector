@@ -16,8 +16,7 @@ accepts them.
 | `device.multi` | M_VHF1, M_VHF2 | keys, LED, tuning step, VHF 1 and VHF 2 frequencies | HF SENS knob, VHF 3 and HF frequencies |
 | `device.mmnav` | M_NAV1, M_NAV2 | keys | the two frequency windows |
 | `device.asp` | ASP1, ASP2 | microphone keys and LEDs, switches | the volume knobs |
-| `device.wxr` | WXR2 | keys, AUTO and L/R switches | tilt and gain knobs |
-| `device.radar` | RADAR | mode selector, key, LEDs | tilt and gain knobs |
+| `device.radar` | RADAR | everything in the list | |
 | `device.cdu` | CDU1, CDU2 | keys, LEDs | the screen (not in the documents) |
 | `device.mip` | MIP1 | buttons, selectors, N1, speed and ISFD knobs, LEDs (state 2 blinks) | brightness knobs, nose wheel |
 | `device.fire` | FIRE | everything in the list | |

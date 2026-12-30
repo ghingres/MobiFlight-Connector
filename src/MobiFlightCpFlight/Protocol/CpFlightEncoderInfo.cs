@@ -7,7 +7,13 @@ namespace MobiFlightCpFlight.Protocol
         Absolute,
 
         /// <summary>A step to add to a value the panel does not know: <c>V101010</c> is 10 up, <c>V100010</c> is 10 down.</summary>
-        Relative
+        Relative,
+
+        /// <summary>
+        /// Where a knob with a fixed range stands (a potentiometer): <c>WXR_AN010530</c> is 530. The panel also reports it at the
+        /// start, and it is sent to the simulator again like the position of a switch.
+        /// </summary>
+        Position
     }
 
     /// <summary>

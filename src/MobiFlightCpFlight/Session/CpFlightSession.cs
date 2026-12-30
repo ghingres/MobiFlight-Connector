@@ -114,6 +114,11 @@ namespace MobiFlightCpFlight.Session
         private readonly CpFlightDeviceDescription device;
         // Finds a key of the modules chained to the panel by its command; null when the owner drives no modules.
         private readonly Func<string, CpFlightKeyInfo> findModuleKey;
+        // Finds the position knob of a module that sent a message; null when the owner drives no modules.
+        private readonly Func<string, CpFlightEncoderInfo> findModuleKnob;
+        // The last position of each knob in the startup dump. A knob can report twice there, and the first number can be
+        // wrong: a real audio panel sent 812 and 0.4 s later 607.
+        private readonly Dictionary<string, CpFlightValueEventArgs> dumpPositions = [];
 
         private DateTime phaseStart;
         private DateTime lastQ001;
@@ -172,13 +177,19 @@ namespace MobiFlightCpFlight.Session
         /// Finds a key of a chained module by its command, or gives null. The protocol only knows K messages as keys, and
         /// a module also sends others (S001, M003). Leave it null when no modules are driven.
         /// </param>
+        /// <param name="findModuleKnob">
+        /// Finds the position knob of a chained module that sent a message (WXR_AN010530), or gives null. Leave it null when no
+        /// modules are driven.
+        /// </param>
         public CpFlightSession(ICpFlightTransport transport, Func<DateTime> now = null, bool resendQ001 = true,
-            CpFlightDeviceDescription device = null, Func<string, CpFlightKeyInfo> findModuleKey = null)
+            CpFlightDeviceDescription device = null, Func<string, CpFlightKeyInfo> findModuleKey = null,
+            Func<string, CpFlightEncoderInfo> findModuleKnob = null)
         {
             ArgumentNullException.ThrowIfNull(transport);
             this.transport = transport;
             this.device = device;
             this.findModuleKey = findModuleKey;
+            this.findModuleKnob = findModuleKnob;
             this.now = now ?? (() => DateTime.UtcNow);
             this.resendQ001 = resendQ001;
         }
@@ -335,8 +346,21 @@ namespace MobiFlightCpFlight.Session
             }
         }
 
+        // Raises where the knobs stood at the end of the startup dump.
+        private void RaiseDumpPositions()
+        {
+            var positions = dumpPositions.Values.ToArray();
+            dumpPositions.Clear();
+            foreach (var position in positions) RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, position));
+        }
+
+        private CpFlightEncoderInfo FindPositionKnob(string raw)
+            => this.device?.FindPositionKnob(raw) ?? findModuleKnob?.Invoke(raw);
+
         private void CheckDump()
         {
+            // Normally done when the startup dump is complete; here when the battery command replaced it by a restore dump.
+            if (dumpKind != CpFlightDumpKind.Startup) RaiseDumpPositions();
             if (dumpKind == CpFlightDumpKind.None) return;
 
             var now = this.now();
@@ -350,6 +374,7 @@ namespace MobiFlightCpFlight.Session
             dumpKind = CpFlightDumpKind.None;
             dumpKeys.Clear();
             RaiseGuarded(nameof(StateDump), () => StateDump?.Invoke(this, new CpFlightStateDumpEventArgs(kind, keys)));
+            RaiseDumpPositions();
         }
 
         private bool IsModulePosition(string command)
@@ -367,6 +392,12 @@ namespace MobiFlightCpFlight.Session
             {
                 message.Kind = CpFlightMessageKind.Key;
                 message.Command = message.Raw;
+            }
+            else if (message.Kind == CpFlightMessageKind.Unknown && FindPositionKnob(message.Raw) is CpFlightEncoderInfo knob)
+            {
+                message.Kind = CpFlightMessageKind.DisplayValue;
+                message.Command = knob.Command;
+                message.Payload = message.Raw.Substring(knob.Command.Length);
             }
 
             // The serial number is masked before any subscriber sees the text.
@@ -452,6 +483,15 @@ namespace MobiFlightCpFlight.Session
                     RaiseGuarded(nameof(KeyReceived), () => KeyReceived?.Invoke(this, new CpFlightKeyEventArgs(message.Command)));
                     break;
 
+                case CpFlightMessageKind.DisplayValue when FindPositionKnob(message.Raw) is not null:
+                    // It does not extend the dump: a knob that keeps moving a little would then never let it end.
+                    if (!CpFlightMcp737Protocol.TryParseDisplayValue(message.Payload, out double position)) break;
+
+                    var reported = new CpFlightValueEventArgs(message.Command, position, message.Payload);
+                    if (dumpKind == CpFlightDumpKind.Startup) dumpPositions[message.Command] = reported;
+                    else RaiseGuarded(nameof(ValueReceived), () => ValueReceived?.Invoke(this, reported));
+                    break;
+
                 case CpFlightMessageKind.DisplayValue:
                     if (dumpKind != CpFlightDumpKind.None) dumpLastRx = now;
                     // The startup dump's V message is not a current display value.
@@ -478,6 +518,7 @@ namespace MobiFlightCpFlight.Session
         {
             dumpKind = kind;
             dumpKeys.Clear();
+            dumpPositions.Clear();
             dumpStartedAt = dumpLastRx = this.now();
         }
 

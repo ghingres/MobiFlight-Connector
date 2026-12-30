@@ -58,7 +58,7 @@ namespace MobiFlight.Joysticks.CpFlight
         {
             ArgumentNullException.ThrowIfNull(device);
             ArgumentNullException.ThrowIfNull(connection);
-            ArgumentNullException.ThrowIfNull(gate);
+            if (gate is null) throw new ArgumentNullException(nameof(gate)); // ThrowIfNull would convert the Lock to object (CS9216)
             ArgumentNullException.ThrowIfNull(now);
 
             this.name = name;
@@ -213,7 +213,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
             switchResendAt = null;
             var queued = inputs.QueueSwitchPositions();
-            Log.Instance.log($"{Name}: sending {queued} switch positions again, because the simulator loaded an aircraft.", LogSeverity.Info);
+            Log.Instance.log($"{Name}: sending {queued} switch and knob positions again, because the simulator loaded an aircraft.", LogSeverity.Info);
         }
 
         private Action ButtonEvent(int index, MobiFlightButton.InputEvent inputEvent)

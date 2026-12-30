@@ -70,8 +70,10 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <param name="transport">The serial port or TCP/IP connection to the panel.</param>
         /// <param name="now">The clock, replaced by a fake one in tests.</param>
         /// <param name="findModuleKey">Finds a key of a chained module by its command; see <see cref="CpFlightSession"/>. Null when no modules are driven.</param>
+        /// <param name="findModuleKnob">Finds the position knob of a chained module that sent a message; see <see cref="CpFlightSession"/>.</param>
         public CpFlightConnection(string name, CpFlightEndpoint endpoint, CpFlightDeviceDescription device,
-            ICpFlightTransport transport, Func<DateTime> now, Func<string, CpFlightKeyInfo> findModuleKey = null)
+            ICpFlightTransport transport, Func<DateTime> now, Func<string, CpFlightKeyInfo> findModuleKey = null,
+            Func<string, CpFlightEncoderInfo> findModuleKnob = null)
         {
             ArgumentNullException.ThrowIfNull(endpoint);
             ArgumentNullException.ThrowIfNull(device);
@@ -82,7 +84,7 @@ namespace MobiFlight.Joysticks.CpFlight
             this.transport = transport;
             this.now = now;
 
-            session = new CpFlightSession(transport, now, device: device, findModuleKey: findModuleKey);
+            session = new CpFlightSession(transport, now, device: device, findModuleKey: findModuleKey, findModuleKnob: findModuleKnob);
             session.ModulesReported += (sender, e) => ModulesReported?.Invoke(this, e);
             session.Ready += OnSessionReady;
             session.Failed += OnSessionFailed;

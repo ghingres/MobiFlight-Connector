@@ -125,6 +125,38 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
         #endregion
 
+        #region Position knobs
+
+        [TestMethod]
+        [DataRow("WXR_AN010530", "TILT L")]
+        [DataRow("WXR_AN040000", "GAIN R")]
+        [DataRow("WXR_AN01", null)]
+        [DataRow("WXR_AN01+530", null)]
+        [DataRow("WXR_AN050530", null)]
+        [DataRow("WXR_KEYP01", null)]
+        public void FindPositionKnob_ShouldFindTheKnob_WhenItsCommandIsFollowedByDigits(string message, string expectedLabel)
+        {
+            // Act / Assert
+            Assert.AreEqual(expectedLabel, Shipped("WXR2").FindPositionKnob(message)?.Label);
+        }
+
+        [TestMethod]
+        [DataRow("V10", "Position")]
+        [DataRow("WXR_AN01", "Absolute")]
+        public void Parse_ShouldFail_WhenTheKindDoesNotFitTheCommand(string command, string kind)
+        {
+            // Arrange
+            var json = EncoderJson($", \"Kind\": \"{kind}\"").Replace("\"Command\": \"V10\"", $"\"Command\": \"{command}\"");
+
+            // Act
+            var failure = Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(() => Parse(json, FirstOfficer));
+
+            // Assert
+            StringAssert.Contains(string.Join(" ", failure.Problems), $"Encoder {command} ('MINS') is {kind}.");
+        }
+
+        #endregion
+
         #region Relative encoders
 
         private static string EncoderJson(string encoder, string displays = "")
@@ -241,6 +273,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("COM1", "com737")]
         [DataRow("ADF1", "adf737")]
         [DataRow("XPND", "atc737")]
+        [DataRow("WXR2", "wxr737")]
         public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheModuleFileIsUnchanged(string moduleId, string pageName)
         {
             // Arrange

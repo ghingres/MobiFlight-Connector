@@ -144,7 +144,8 @@
     },
     {
       "Id": "WXR2",
-      "Description": "Module WXR2 (centre tile in the NAV row of TestCPflightHardware)"
+      "Description": "Weather radar panel (centre tile in the NAV row of TestCPflightHardware)",
+      "Device": "device.wxr.json"
     },
     {
       "Id": "XPND",

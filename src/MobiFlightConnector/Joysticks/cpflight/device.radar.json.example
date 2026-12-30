@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the tilt and gain knobs (RADARAN0 and RADARAN1 with 0000 to 1023). How to use it: docs/example-files.md.",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. How to use it: docs/example-files.md.",
   "Model": "RADAR737",
   "Label": "CPFlight 737 radar panel (older version)",
   "Joystick": {"InstanceName": "CPFlight RADAR737", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -16,5 +16,9 @@
   "Outputs": [
     {"Id": "KEY LED", "States": {"0": "E0RADARLED01OFF", "1": "E0RADARLED01ON"}},
     {"Id": "CAL LED", "States": {"0": "E0RADARLED02OFF", "1": "E0RADARLED02ON"}}
+  ],
+  "Encoders": [
+    {"Command": "RADARAN0", "Label": "TILT", "Kind": "Position", "AxisId": 48, "Description": "0 to 1023."},
+    {"Command": "RADARAN1", "Label": "GAIN", "Kind": "Position", "AxisId": 49, "Description": "0 to 1023."}
   ]
 }
