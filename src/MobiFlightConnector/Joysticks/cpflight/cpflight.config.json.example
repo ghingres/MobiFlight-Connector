@@ -1,9 +1,6 @@
 {
-  "$comment": [
-    "EXAMPLE of a module table that links a device file. The program does not read this file; the real one has the same entries for these modules.",
-    "Only the modules with a device file are shown; the real file keeps all its families and modules.",
-    "Every connected module is its own MobiFlight controller, so its buttons and axes are numbered on their own and cannot clash with the MCP or another module."
-  ],
+  "$schema": "cpflight-config.schema.json",
+  "$comment": "EXAMPLE of the configuration file; the program does not read it, because its name ends in .example. It is cpflight.config.json with a device file linked for every module that has an example. BRT2, BRTINT1 and TRIM have none. How to use it: docs/example-files.md.",
   "DefaultModel": "MCP737EL",
   "Families": [
     {
@@ -11,11 +8,79 @@
       "Label": "Mode control panel (MCP)",
       "Protocol": "mcp-ascii",
       "Models": [
-        { "Model": "MCP737EL", "Device": "device.mcp737el.json", "BaudRate": 38400 }
+        {
+          "Model": "MCP737EL",
+          "Device": "device.mcp737el.json",
+          "BaudRate": 38400
+        },
+        {
+          "Model": "MCP737NG",
+          "Device": "device.mcp737ng.json",
+          "BaudRate": 38400
+        },
+        {
+          "Model": "MCP737PRO",
+          "Device": "device.mcp737pro.json",
+          "BaudRate": 38400,
+          "TcpDefaults": {
+            "Host": "192.168.1.40",
+            "Port": 4500
+          },
+          "Description": "The default address and port are those of the PRO2 and PRO3 quick start. Not yet verified on the wire."
+        }
       ]
     }
   ],
   "Modules": [
+    {
+      "Id": "ADF1",
+      "Description": "ADF radio panel 1",
+      "Device": "device.adf.json",
+      "Placeholders": { "Name": "ADF1", "Adf": "Z00040", "Ant": "Z00039" }
+    },
+    {
+      "Id": "ADF2",
+      "Description": "ADF radio panel 2",
+      "Device": "device.adf.json",
+      "Placeholders": { "Name": "ADF2", "Adf": "Z00042", "Ant": "Z00041" }
+    },
+    {
+      "Id": "ASP1",
+      "Description": "Audio selector panel 1",
+      "Device": "device.asp.json",
+      "Placeholders": { "Name": "ASP1", "Unit": "1" }
+    },
+    {
+      "Id": "ASP2",
+      "Description": "Audio selector panel 2",
+      "Device": "device.asp.json",
+      "Placeholders": { "Name": "ASP2", "Unit": "2" }
+    },
+    {
+      "Id": "BRT2",
+      "Description": "Module BRT2 (the SELCAL strip tile in TestCPflightHardware)"
+    },
+    {
+      "Id": "BRTINT1",
+      "Description": "Module BRTINT1 (the stabilizer trim and flight deck door tile in TestCPflightHardware)"
+    },
+    {
+      "Id": "CARGO",
+      "Description": "Module CARGO (small centre tile in the COM row of TestCPflightHardware)",
+      "Device": "device.cargo.json"
+    },
+    {
+      "Id": "CDU1",
+      "Description": "Control display unit 1 (captain)",
+      "Device": "device.cdu.json",
+      "Placeholders": { "Name": "CAPT", "Unit": "1" }
+    },
+    {
+      "Id": "CDU2",
+      "Description": "Control display unit 2 (first officer)",
+      "Device": "device.cdu.json",
+      "Placeholders": { "Name": "F/O", "Unit": "2" }
+    },
     {
       "Id": "COM1",
       "Description": "COM radio panel 1",
@@ -43,6 +108,40 @@
       "Placeholders": { "Side": "1", "Name": "F/O", "MinsKnob": "V12", "BaroKnob": "V13" }
     },
     {
+      "Id": "FIRE",
+      "Description": "Module FIRE (the \"1 APU 2\" tile in TestCPflightHardware)",
+      "Device": "device.fire.json"
+    },
+    {
+      "Id": "MIP1",
+      "Description": "Main instrument panel 1 (shows as five tiles in TestCPflightHardware)",
+      "Device": "device.mip.json"
+    },
+    {
+      "Id": "M_NAV1",
+      "Description": "NAV radio panel 1, upgraded version (replaces NAV1)",
+      "Device": "device.mmnav.json",
+      "Placeholders": { "Name": "NAV1", "Unit": "1" }
+    },
+    {
+      "Id": "M_NAV2",
+      "Description": "NAV radio panel 2, upgraded version (replaces NAV2)",
+      "Device": "device.mmnav.json",
+      "Placeholders": { "Name": "NAV2", "Unit": "2" }
+    },
+    {
+      "Id": "M_VHF1",
+      "Description": "Upgraded module M_VHF1 (green display tile under COM1; no standard version is known)",
+      "Device": "device.multi.json",
+      "Placeholders": { "Name": "MULTI1", "Unit": "1" }
+    },
+    {
+      "Id": "M_VHF2",
+      "Description": "Upgraded module M_VHF2 (green display tile under COM2; no standard version is known)",
+      "Device": "device.multi.json",
+      "Placeholders": { "Name": "MULTI2", "Unit": "2" }
+    },
+    {
       "Id": "NAV1",
       "Description": "NAV radio panel 1",
       "Device": "device.nav.json",
@@ -53,6 +152,25 @@
       "Description": "NAV radio panel 2",
       "Device": "device.nav.json",
       "Placeholders": { "Name": "NAV2", "Offset": "0352", "TestOn": "Z00022", "TestOff": "Z00023" }
+    },
+    {
+      "Id": "RADAR",
+      "Description": "Module RADAR (centre tile below CARGO in TestCPflightHardware)",
+      "Device": "device.radar.json"
+    },
+    {
+      "Id": "TRIM",
+      "Description": "Module TRIM (the blue display tile in TestCPflightHardware)"
+    },
+    {
+      "Id": "WXR2",
+      "Description": "Module WXR2 (centre tile in the NAV row of TestCPflightHardware)",
+      "Device": "device.wxr.json"
+    },
+    {
+      "Id": "XPND",
+      "Description": "Transponder panel",
+      "Device": "device.atc.json"
     }
   ]
 }

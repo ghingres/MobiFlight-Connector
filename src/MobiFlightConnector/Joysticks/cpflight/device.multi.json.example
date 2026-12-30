@@ -1,0 +1,27 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. That M_VHF1 and M_VHF2 are the units MULTI1 and MULTI2 follows from a startup example, but it is not confirmed. The VHF frequency messages do not say which unit sent them, so with two units they go to the first one. Not possible yet: the HF SENS knob (MULTI1ENC0_nnn) and the VHF 3 and HF frequencies (E0VHF3, HF1A, HF1S, HF2A, HF2S). How to use it: docs/example-files.md.",
+  "Model": "MULTI737",
+  "Label": "CPFlight 737 multi radio panel {Name}",
+  "Joystick": {"InstanceName": "CPFlight MULTI737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "MULTI{Unit}KEY01", "Button": 1, "Label": "VHF 1", "Kind": "Momentary"},
+    {"Command": "MULTI{Unit}KEY02", "Button": 2, "Label": "VHF 2", "Kind": "Momentary"},
+    {"Command": "MULTI{Unit}KEY03", "Button": 3, "Label": "VHF 3", "Kind": "Momentary"},
+    {"Command": "MULTI{Unit}KEY04", "Button": 4, "Label": "HF 1", "Kind": "Momentary"},
+    {"Command": "MULTI{Unit}KEY05", "Button": 5, "Label": "AM", "Kind": "Momentary"},
+    {"Command": "MULTI{Unit}KEY06", "Button": 6, "Label": "HF 2", "Kind": "Momentary"},
+    {"Command": "MULTI{Unit}KEY07", "Button": 7, "Label": "PNL OFF", "Kind": "Momentary"},
+    {"Command": "MULTI{Unit}KEY08", "ReleaseCommand": "MULTI{Unit}KEY18", "Button": 8, "Label": "TEST", "Kind": "Momentary"}
+  ],
+  "Outputs": [
+    {"Id": "TOP LED", "States": {"0": "E0MULTI{Unit}LED07OFF", "1": "E0MULTI{Unit}LED07ON"}},
+    {"Id": "TUNING STEP", "States": {"0": "E0FREQ25", "1": "E0FREQ83"}, "ClearAtStop": false, "Description": "0 tunes in steps of 0.025 MHz, 1 in steps of 0.005 MHz."}
+  ],
+  "Values": [
+    {"Id": "VHF 1 ACTIVE", "Label": "VHF 1 ACTIVE", "Commands": ["E0034E2"], "Kind": "ComFrequency", "AxisId": 48, "Writable": true, "Min": 118, "Max": 136.99},
+    {"Id": "VHF 1 STANDBY", "Label": "VHF 1 STANDBY", "Commands": ["E0311A2"], "Kind": "ComFrequency", "AxisId": 49},
+    {"Id": "VHF 2 ACTIVE", "Label": "VHF 2 ACTIVE", "Commands": ["E031182"], "Kind": "ComFrequency", "AxisId": 50, "Writable": true, "Min": 118, "Max": 136.99},
+    {"Id": "VHF 2 STANDBY", "Label": "VHF 2 STANDBY", "Commands": ["E0311C2"], "Kind": "ComFrequency", "AxisId": 51}
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the volume knobs (ASP1AN01 to ASP1AN16 with 0000 to about 0673, and about 1016 when switched off). There are more of them than the 8 axes MobiFlight allows for one controller. CPFlight's list calls position 1 of the R/T switch A/C; it is taken to be I/C. How to use it: docs/example-files.md.",
+  "Model": "ASP737",
+  "Label": "CPFlight 737 audio selector panel {Name}",
+  "Joystick": {"InstanceName": "CPFlight ASP737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "ASP{Unit}KEY01", "Button": 1, "Label": "MIC VHF 1", "Kind": "Momentary"},
+    {"Command": "ASP{Unit}KEY02", "Button": 2, "Label": "MIC VHF 2", "Kind": "Momentary"},
+    {"Command": "ASP{Unit}KEY03", "Button": 3, "Label": "MIC VHF 3", "Kind": "Momentary"},
+    {"Command": "ASP{Unit}KEY04", "Button": 4, "Label": "MIC HF 1", "Kind": "Momentary"},
+    {"Command": "ASP{Unit}KEY05", "Button": 5, "Label": "MIC HF 2", "Kind": "Momentary"},
+    {"Command": "ASP{Unit}KEY06", "Button": 6, "Label": "MIC FLT", "Kind": "Momentary"},
+    {"Command": "ASP{Unit}KEY07", "Button": 7, "Label": "MIC SVC", "Kind": "Momentary"},
+    {"Command": "ASP{Unit}KEY08", "Button": 8, "Label": "MIC PA", "Kind": "Momentary"},
+
+    {"Command": "ASP{Unit}COM1_0", "Button": 9, "Label": "V", "Kind": "Position", "GroupLabel": "FILTER"},
+    {"Command": "ASP{Unit}COM1_1", "Button": 10, "Label": "B", "Kind": "Position", "GroupLabel": "FILTER"},
+    {"Command": "ASP{Unit}COM1_2", "Button": 11, "Label": "R", "Kind": "Position", "GroupLabel": "FILTER"},
+
+    {"Command": "ASP{Unit}INT1_0", "Button": 12, "Label": "ALT", "Kind": "Position", "GroupLabel": "ALT/NORM"},
+    {"Command": "ASP{Unit}INT1_1", "Button": 13, "Label": "NORM", "Kind": "Position", "GroupLabel": "ALT/NORM"},
+
+    {"Command": "ASP{Unit}INT3_0", "Button": 14, "Label": "OFF", "Kind": "Position", "GroupLabel": "R/T-I/C"},
+    {"Command": "ASP{Unit}INT3_1", "Button": 15, "Label": "I/C", "Kind": "Position", "GroupLabel": "R/T-I/C"},
+    {"Command": "ASP{Unit}INT3_2", "Button": 16, "Label": "R/T", "Kind": "Position", "GroupLabel": "R/T-I/C"},
+
+    {"Command": "ASP{Unit}INT4_0", "Button": 17, "Label": "BOOM", "Kind": "Position", "GroupLabel": "MIC"},
+    {"Command": "ASP{Unit}INT4_1", "Button": 18, "Label": "MASK", "Kind": "Position", "GroupLabel": "MIC"}
+  ],
+  "Outputs": [
+    {"Id": "MIC VHF 1 LED", "States": {"0": "E0ASP{Unit}LED01OFF", "1": "E0ASP{Unit}LED01ON"}},
+    {"Id": "MIC VHF 2 LED", "States": {"0": "E0ASP{Unit}LED02OFF", "1": "E0ASP{Unit}LED02ON"}},
+    {"Id": "MIC VHF 3 LED", "States": {"0": "E0ASP{Unit}LED03OFF", "1": "E0ASP{Unit}LED03ON"}},
+    {"Id": "MIC HF 1 LED", "States": {"0": "E0ASP{Unit}LED04OFF", "1": "E0ASP{Unit}LED04ON"}},
+    {"Id": "MIC HF 2 LED", "States": {"0": "E0ASP{Unit}LED05OFF", "1": "E0ASP{Unit}LED05ON"}},
+    {"Id": "MIC FLT LED", "States": {"0": "E0ASP{Unit}LED06OFF", "1": "E0ASP{Unit}LED06ON"}},
+    {"Id": "MIC SVC LED", "States": {"0": "E0ASP{Unit}LED07OFF", "1": "E0ASP{Unit}LED07ON"}},
+    {"Id": "MIC PA LED", "States": {"0": "E0ASP{Unit}LED08OFF", "1": "E0ASP{Unit}LED08ON"}}
+  ]
+}

@@ -56,7 +56,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 ## Known limits
 - Tested on the MCP737EL, firmware 116, only. The MCP737NG and MCP737PRO (USB and TCP/IP) are described by device files but have not been run on hardware.
 - Firmware 124, sessions longer than about 16 minutes and USB-only powered panels are not covered.
-- Only the mode control panel and the EFIS, NAV and COM panels chained to it are supported. The module list a panel chain reports in its `MOD485` message is read into known modules (EFIS, radios, ATC, MIPs, audio, radar and so on) and unknown ids are logged and ignored, but the other chained modules have no device file yet, and neither are the standalone Ethernet devices (CDU737PRO, the overhead panels).
+- Only the mode control panel and the EFIS, NAV and COM panels chained to it are supported. The module list a panel chain reports in its `MOD485` message is read into known modules (EFIS, radios, ATC, MIPs, audio, radar and so on) and unknown ids are logged and ignored, but the other chained modules have no device file yet (most have an example, see `docs/cpflight/example-files.md`), and neither are the standalone Ethernet devices (CDU737PRO, the overhead panels).
 
 ## Documentation
 - `docs/cpflight/architecture.md`: how the code is built (connection, input mapper, output writer, session, offset store).

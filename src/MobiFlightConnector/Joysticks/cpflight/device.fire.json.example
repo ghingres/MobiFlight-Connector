@@ -1,0 +1,58 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Everything in CPFlight's list is described. How to use it: docs/example-files.md.",
+  "Model": "FIRE737",
+  "Label": "CPFlight 737 fire panel",
+  "Joystick": {"InstanceName": "CPFlight FIRE737", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "FIREKEY0", "Button": 1, "Label": "BELL CUTOUT", "Kind": "Momentary"},
+
+    {"Command": "FIREINT4_2", "Button": 2, "Label": "A", "Kind": "Position", "GroupLabel": "OVHT DET 1"},
+    {"Command": "FIREINT4_0", "Button": 3, "Label": "NORMAL", "Kind": "Position", "GroupLabel": "OVHT DET 1"},
+    {"Command": "FIREINT4_1", "Button": 4, "Label": "B", "Kind": "Position", "GroupLabel": "OVHT DET 1"},
+
+    {"Command": "FIREINT3_2", "Button": 5, "Label": "A", "Kind": "Position", "GroupLabel": "OVHT DET 2"},
+    {"Command": "FIREINT3_0", "Button": 6, "Label": "NORMAL", "Kind": "Position", "GroupLabel": "OVHT DET 2"},
+    {"Command": "FIREINT3_1", "Button": 7, "Label": "B", "Kind": "Position", "GroupLabel": "OVHT DET 2"},
+
+    {"Command": "FIREINT2_2", "Button": 8, "Label": "FAULT/INOP", "Kind": "Position", "GroupLabel": "DETECTOR TEST"},
+    {"Command": "FIREINT2_0", "Button": 9, "Label": "CENTER", "Kind": "Position", "GroupLabel": "DETECTOR TEST"},
+    {"Command": "FIREINT2_1", "Button": 10, "Label": "OVHT/FIRE", "Kind": "Position", "GroupLabel": "DETECTOR TEST"},
+
+    {"Command": "FIREINT1_2", "Button": 11, "Label": "1", "Kind": "Position", "GroupLabel": "EXT TEST"},
+    {"Command": "FIREINT1_0", "Button": 12, "Label": "CENTER", "Kind": "Position", "GroupLabel": "EXT TEST"},
+    {"Command": "FIREINT1_1", "Button": 13, "Label": "2", "Kind": "Position", "GroupLabel": "EXT TEST"},
+
+    {"Command": "FIREINT6_0", "Button": 14, "Label": "DOWN", "Kind": "Position", "GroupLabel": "DISCH 1"},
+    {"Command": "FIREINT6_3", "Button": 15, "Label": "UP", "Kind": "Position", "GroupLabel": "DISCH 1"},
+    {"Command": "FIREINT6_1", "Button": 16, "Label": "LEFT", "Kind": "Position", "GroupLabel": "DISCH 1"},
+    {"Command": "FIREINT6_2", "Button": 17, "Label": "RIGHT", "Kind": "Position", "GroupLabel": "DISCH 1"},
+
+    {"Command": "FIREINT5_0", "Button": 18, "Label": "DOWN", "Kind": "Position", "GroupLabel": "DISCH APU"},
+    {"Command": "FIREINT5_3", "Button": 19, "Label": "UP", "Kind": "Position", "GroupLabel": "DISCH APU"},
+    {"Command": "FIREINT5_1", "Button": 20, "Label": "LEFT", "Kind": "Position", "GroupLabel": "DISCH APU"},
+    {"Command": "FIREINT5_2", "Button": 21, "Label": "RIGHT", "Kind": "Position", "GroupLabel": "DISCH APU"},
+
+    {"Command": "FIREINT7_0", "Button": 22, "Label": "DOWN", "Kind": "Position", "GroupLabel": "DISCH 2"},
+    {"Command": "FIREINT7_3", "Button": 23, "Label": "UP", "Kind": "Position", "GroupLabel": "DISCH 2"},
+    {"Command": "FIREINT7_1", "Button": 24, "Label": "LEFT", "Kind": "Position", "GroupLabel": "DISCH 2"},
+    {"Command": "FIREINT7_2", "Button": 25, "Label": "RIGHT", "Kind": "Position", "GroupLabel": "DISCH 2"}
+  ],
+  "Outputs": [
+    {"Id": "R BOTTLE DISCHARGED LED", "States": {"0": "E0FIRELED01OFF", "1": "E0FIRELED01ON"}},
+    {"Id": "L BOTTLE DISCHARGED LED", "States": {"0": "E0FIRELED02OFF", "1": "E0FIRELED02ON"}},
+    {"Id": "ENG 2 OVERHEAT LED", "States": {"0": "E0FIRELED03OFF", "1": "E0FIRELED03ON"}},
+    {"Id": "WHEEL WELL LED", "States": {"0": "E0FIRELED04OFF", "1": "E0FIRELED04ON"}},
+    {"Id": "ENG 1 OVERHEAT LED", "States": {"0": "E0FIRELED05OFF", "1": "E0FIRELED05ON"}},
+    {"Id": "FAULT LED", "States": {"0": "E0FIRELED06OFF", "1": "E0FIRELED06ON"}},
+    {"Id": "APU DET INOP LED", "States": {"0": "E0FIRELED07OFF", "1": "E0FIRELED07ON"}},
+    {"Id": "APU BOTTLE DISCHARGED LED", "States": {"0": "E0FIRELED08OFF", "1": "E0FIRELED08ON"}},
+    {"Id": "TEST APU LED", "States": {"0": "E0FIRELED09OFF", "1": "E0FIRELED09ON"}},
+    {"Id": "TEST L LED", "States": {"0": "E0FIRELED10OFF", "1": "E0FIRELED10ON"}},
+    {"Id": "TEST R LED", "States": {"0": "E0FIRELED11OFF", "1": "E0FIRELED11ON"}},
+    {"Id": "LEVER 1 LED", "States": {"0": "E0FIRELED12OFF", "1": "E0FIRELED12ON"}},
+    {"Id": "LEVER APU LED", "States": {"0": "E0FIRELED13OFF", "1": "E0FIRELED13ON"}},
+    {"Id": "LEVER 2 LED", "States": {"0": "E0FIRELED14OFF", "1": "E0FIRELED14ON"}},
+    {"Id": "HANDLE UNLOCK", "States": {"0": "E0FIRESRVOFF", "1": "E0FIRESRVON"}}
+  ]
+}

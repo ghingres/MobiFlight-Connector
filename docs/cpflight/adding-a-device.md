@@ -196,7 +196,8 @@ same `Model`, the first one found wins and the second is reported.
 
 ## Adding or changing an entry
 
-1. Edit the `device.<name>.json` file. Take the commands from the vendor's serial documentation.
+1. Edit the `device.<name>.json` file. Take the commands from the vendor's serial documentation. For a chained module there may
+   be an example to start from, see [example-files.md](example-files.md).
 2. Give the file a `Joystick` block, so MobiFlight offers the buttons, axes and outputs. The joystick definition is
    generated from the device file; there is no `*.joystick.json` file to write. See
    [json-files.md](json-files.md#the-mobiflight-joystick-definition).

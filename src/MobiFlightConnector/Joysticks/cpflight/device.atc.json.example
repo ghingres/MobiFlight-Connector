@@ -1,0 +1,26 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the transponder code (E003542 and the code as binary coded decimal; 1200 is 04608). Only the newer document gives a release for TEST and IDENT (Z00137, Z00138); if a panel does not send it, take the ReleaseCommand out. How to use it: docs/example-files.md.",
+  "Model": "ATC737",
+  "Label": "CPFlight 737 transponder panel",
+  "Joystick": {"InstanceName": "CPFlight ATC737", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "Z00037", "ReleaseCommand": "Z00137", "Button": 1, "Label": "TEST", "Kind": "Momentary"},
+    {"Command": "Z00038", "ReleaseCommand": "Z00138", "Button": 2, "Label": "IDENT", "Kind": "Momentary"},
+
+    {"Command": "Z00028", "Button": 3, "Label": "STBY", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "Z00029", "Button": 4, "Label": "ALT RPTG OFF", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "Z00030", "Button": 5, "Label": "XPNDR", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "Z00031", "Button": 6, "Label": "TA ONLY", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "Z00032", "Button": 7, "Label": "TA/RA", "Kind": "Position", "GroupLabel": "MODE"},
+
+    {"Command": "Z00034", "Button": 8, "Label": "1", "Kind": "Position", "GroupLabel": "XPNDR"},
+    {"Command": "Z00033", "Button": 9, "Label": "2", "Kind": "Position", "GroupLabel": "XPNDR"},
+
+    {"Command": "Z00036", "Button": 10, "Label": "1", "Kind": "Position", "GroupLabel": "ALT SOURCE"},
+    {"Command": "Z00035", "Button": 11, "Label": "2", "Kind": "Position", "GroupLabel": "ALT SOURCE"}
+  ],
+  "Outputs": [
+    {"Id": "XPNDR FAIL", "States": {"0": "E0ATCB", "1": "E0ATCBP"}}
+  ]
+}

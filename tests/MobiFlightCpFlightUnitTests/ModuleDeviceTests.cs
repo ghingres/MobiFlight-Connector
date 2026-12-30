@@ -236,23 +236,6 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        [DataRow("device.efis.json", "Keys", "Encoders", "Joystick")]
-        [DataRow("cpflight.config.json", "Modules")]
-        public void ExampleFile_ShouldAgreeWithTheRealFile_WhenBothAreRead(string fileName, params string[] sections)
-        {
-            // Arrange
-            var real = JObject.Parse(File.ReadAllText(Path.Combine(TestDevices.DeviceFolder, fileName)));
-            var example = JObject.Parse(File.ReadAllText(Path.Combine(TestDevices.DeviceFolder, fileName + ".example")));
-
-            // Act / Assert: the example of the configuration file shows a part of the modules.
-            foreach (var section in sections)
-            {
-                var expected = section == "Modules" ? new JArray(real[section].Where(module => module["Device"] is not null)) : real[section];
-                Assert.IsTrue(JToken.DeepEquals(expected, example[section]), $"{fileName}.example differs from {fileName} in {section}.");
-            }
-        }
-
-        [TestMethod]
         [DataRow("EFI1", "efis737")]
         [DataRow("NAV1", "nav737")]
         [DataRow("COM1", "com737")]

@@ -52,5 +52,6 @@ panels have a device file and become controllers of their own (`CPFlight EFIS737
 [efis737.md](efis737.md). The radio panels **NAV1**, **NAV2**, **COM1** and **COM2** have one as well (`CPFlight NAV737 NAV1`,
 `CPFlight COM737 COM1`; see [nav737.md](nav737.md) and [com737.md](com737.md)), but not their upgraded versions (M_NAV1, M_NAV2,
 M_VHF1, M_VHF2). These files are written from CPFlight's documents and not yet checked on a panel. Of the other modules the
-program only logs that the panel reports them. The modules use separate message families (`S`, `M`, `Z`,
+program only logs that the panel reports them, but most have an example file to try, see [example-files.md](example-files.md).
+The modules use separate message families (`S`, `M`, `Z`,
 `ASP…`, `WXR_…`, `V10` to `V13`), so they do not collide with the MCP keys (`K010` to `K041`, `K121`).

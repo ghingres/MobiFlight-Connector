@@ -1,0 +1,31 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Everything in CPFlight's list is described. How to use it: docs/example-files.md.",
+  "Model": "CARGO737",
+  "Label": "CPFlight 737 cargo fire panel",
+  "Joystick": {"InstanceName": "CPFlight CARGO737", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "CARGOKEY1", "Button": 1, "Label": "FWD ARM", "Kind": "Momentary"},
+    {"Command": "CARGOKEY2", "Button": 2, "Label": "DISCH", "Kind": "Momentary"},
+    {"Command": "CARGOKEY3", "Button": 3, "Label": "AFT ARM", "Kind": "Momentary"},
+    {"Command": "CARGOKEY4", "Button": 4, "Label": "TEST", "Kind": "Momentary"},
+
+    {"Command": "CARGOCOM2_0", "Button": 5, "Label": "A", "Kind": "Position", "GroupLabel": "DET SELECT FWD"},
+    {"Command": "CARGOCOM2_1", "Button": 6, "Label": "NORM", "Kind": "Position", "GroupLabel": "DET SELECT FWD"},
+    {"Command": "CARGOCOM2_2", "Button": 7, "Label": "B", "Kind": "Position", "GroupLabel": "DET SELECT FWD"},
+
+    {"Command": "CARGOCOM1_0", "Button": 8, "Label": "A", "Kind": "Position", "GroupLabel": "DET SELECT AFT"},
+    {"Command": "CARGOCOM1_1", "Button": 9, "Label": "NORM", "Kind": "Position", "GroupLabel": "DET SELECT AFT"},
+    {"Command": "CARGOCOM1_2", "Button": 10, "Label": "B", "Kind": "Position", "GroupLabel": "DET SELECT AFT"}
+  ],
+  "Outputs": [
+    {"Id": "DETECTOR FAULT LED", "States": {"0": "E0CARGOLED01OFF", "1": "E0CARGOLED01ON"}},
+    {"Id": "AFT LED", "States": {"0": "E0CARGOLED02OFF", "1": "E0CARGOLED02ON"}},
+    {"Id": "FWD LED", "States": {"0": "E0CARGOLED03OFF", "1": "E0CARGOLED03ON"}},
+    {"Id": "AFT ARMED LED", "States": {"0": "E0CARGOLED04OFF", "1": "E0CARGOLED04ON"}},
+    {"Id": "FWD ARMED LED", "States": {"0": "E0CARGOLED05OFF", "1": "E0CARGOLED05ON"}},
+    {"Id": "EXT AFT LED", "States": {"0": "E0CARGOLED06OFF", "1": "E0CARGOLED06ON"}},
+    {"Id": "EXT FWD LED", "States": {"0": "E0CARGOLED07OFF", "1": "E0CARGOLED07ON"}},
+    {"Id": "DISCH LED", "States": {"0": "E0CARGOLED08OFF", "1": "E0CARGOLED08ON"}}
+  ]
+}

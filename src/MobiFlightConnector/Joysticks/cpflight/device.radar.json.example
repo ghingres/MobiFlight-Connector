@@ -1,0 +1,20 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the tilt and gain knobs (RADARAN0 and RADARAN1 with 0000 to 1023). How to use it: docs/example-files.md.",
+  "Model": "RADAR737",
+  "Label": "CPFlight 737 radar panel (older version)",
+  "Joystick": {"InstanceName": "CPFlight RADAR737", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "RADARKEY3", "Button": 1, "Label": "KEY", "Kind": "Momentary"},
+
+    {"Command": "RADARCOM1_0", "Button": 2, "Label": "WX", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "RADARCOM1_1", "Button": 3, "Label": "WX+T", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "RADARCOM1_2", "Button": 4, "Label": "WXR (VAR)", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "RADARCOM1_3", "Button": 5, "Label": "MAP", "Kind": "Position", "GroupLabel": "MODE"},
+    {"Command": "RADARCOM1_4", "Button": 6, "Label": "TEST", "Kind": "Position", "GroupLabel": "MODE"}
+  ],
+  "Outputs": [
+    {"Id": "KEY LED", "States": {"0": "E0RADARLED01OFF", "1": "E0RADARLED01ON"}},
+    {"Id": "CAL LED", "States": {"0": "E0RADARLED02OFF", "1": "E0RADARLED02ON"}}
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. CPFlight's list has no key for the digit 0. Not possible yet: the two windows, which are written as text with the mode (E0FRQ01AILS 123.50 for the active one, E0FRQ01SILS for standby). The panel only sends its keys, so a config has to build the frequency itself. How to use it: docs/example-files.md.",
+  "Model": "MMNAV737",
+  "Label": "CPFlight 737 multi-mode NAV radio panel {Name}",
+  "Joystick": {"InstanceName": "CPFlight MMNAV737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "NAVKEY01_{Unit}", "Button": 1, "Label": "1", "Kind": "Momentary"},
+    {"Command": "NAVKEY02_{Unit}", "Button": 2, "Label": "2", "Kind": "Momentary"},
+    {"Command": "NAVKEY03_{Unit}", "Button": 3, "Label": "3", "Kind": "Momentary"},
+    {"Command": "NAVKEY04_{Unit}", "Button": 4, "Label": "4", "Kind": "Momentary"},
+    {"Command": "NAVKEY05_{Unit}", "Button": 5, "Label": "5", "Kind": "Momentary"},
+    {"Command": "NAVKEY06_{Unit}", "Button": 6, "Label": "6", "Kind": "Momentary"},
+    {"Command": "NAVKEY07_{Unit}", "Button": 7, "Label": "7", "Kind": "Momentary"},
+    {"Command": "NAVKEY08_{Unit}", "Button": 8, "Label": "8", "Kind": "Momentary"},
+    {"Command": "NAVKEY09_{Unit}", "Button": 9, "Label": "9", "Kind": "Momentary"},
+    {"Command": "NAVKEY10_{Unit}", "Button": 10, "Label": "CLR", "Kind": "Momentary"},
+    {"Command": "NAVKEY15_{Unit}", "Button": 11, "Label": "CLR LONG", "Kind": "Momentary"},
+    {"Command": "NAVKEY11_{Unit}", "Button": 12, "Label": "MODE UP", "Kind": "Momentary"},
+    {"Command": "NAVKEY12_{Unit}", "Button": 13, "Label": "MODE DOWN", "Kind": "Momentary"},
+    {"Command": "NAVKEY13_{Unit}", "Button": 14, "Label": "TEST", "Kind": "Momentary"},
+    {"Command": "NAVKEY14_{Unit}", "Button": 15, "Label": "ACT-STBY", "Kind": "Momentary"}
+  ]
+}

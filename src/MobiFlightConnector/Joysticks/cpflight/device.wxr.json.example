@@ -1,0 +1,26 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. Not possible yet: the tilt and gain knobs (WXR_AN01 to WXR_AN04 with 0000 to 1023). How to use it: docs/example-files.md.",
+  "Model": "WXR737",
+  "Label": "CPFlight 737 weather radar panel",
+  "Joystick": {"InstanceName": "CPFlight WXR737", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [
+    {"Command": "WXR_KEYP01", "ReleaseCommand": "WXR_KEYR01", "Button": 1, "Label": "TFR L", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP02", "ReleaseCommand": "WXR_KEYR02", "Button": 2, "Label": "WX L", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP03", "ReleaseCommand": "WXR_KEYR03", "Button": 3, "Label": "WX+T L", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP04", "ReleaseCommand": "WXR_KEYR04", "Button": 4, "Label": "MAP L", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP05", "ReleaseCommand": "WXR_KEYR05", "Button": 5, "Label": "GC L", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP09", "ReleaseCommand": "WXR_KEYR09", "Button": 6, "Label": "TFR R", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP10", "ReleaseCommand": "WXR_KEYR10", "Button": 7, "Label": "WX R", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP11", "ReleaseCommand": "WXR_KEYR11", "Button": 8, "Label": "WX+T R", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP12", "ReleaseCommand": "WXR_KEYR12", "Button": 9, "Label": "MAP R", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP13", "ReleaseCommand": "WXR_KEYR13", "Button": 10, "Label": "GC R", "Kind": "Momentary"},
+    {"Command": "WXR_KEYP08", "ReleaseCommand": "WXR_KEYR08", "Button": 11, "Label": "TEST", "Kind": "Momentary"},
+
+    {"Command": "WXR_KEYP06", "Button": 12, "Label": "AUTO ON", "Kind": "SwitchOn", "GroupLabel": "AUTO"},
+    {"Command": "WXR_KEYR06", "Label": "AUTO OFF", "Kind": "SwitchOff", "GroupLabel": "AUTO"},
+
+    {"Command": "WXR_KEYP07", "Button": 13, "Label": "L/R ON", "Kind": "SwitchOn", "GroupLabel": "L/R"},
+    {"Command": "WXR_KEYR07", "Label": "L/R OFF", "Kind": "SwitchOff", "GroupLabel": "L/R"}
+  ]
+}
