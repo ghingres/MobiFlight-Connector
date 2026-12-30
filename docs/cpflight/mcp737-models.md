@@ -49,7 +49,6 @@ PRO3 that reports something other than `MCP737PRO`) is logged with its exact nam
 
 The chained modules (EFIS, radios, transponder, audio panel, weather radar, CDU and so on) send their messages through the MCP. Most of them
 have a device file and become controllers of their own; [config-file.md](config-file.md#modules-with-a-device-file) lists them. They are not
-yet checked on a panel. Of the other modules the program only logs that the panel reports them; some have an example file to try, see
-[example-files.md](example-files.md).
+yet checked on a panel. Of the other modules the program only logs that the panel reports them.
 The modules use separate message families (`S`, `M`, `Z`,
 `ASP…`, `WXR_…`, `V10` to `V13`), so they do not collide with the MCP keys (`K010` to `K041`, `K121`).

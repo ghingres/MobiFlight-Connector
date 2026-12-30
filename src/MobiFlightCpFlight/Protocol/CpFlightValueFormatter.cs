@@ -41,7 +41,8 @@ namespace MobiFlightCpFlight.Protocol
             [CpFlightValueKind.NavFrequency] = new(CpFlightValueEncoding.Bcd, Columns: 6, NumberFormats: ["D1"]),
             [CpFlightValueKind.ComFrequency] = new(CpFlightValueEncoding.Bcd, Columns: 7, NumberFormats: ["D5"]),
             [CpFlightValueKind.TransponderCode] = new(CpFlightValueEncoding.Bcd, Columns: 4, NumberFormats: ["D5"]),
-            [CpFlightValueKind.AdfFrequency] = new(CpFlightValueEncoding.Bcd, Columns: 6, NumberFormats: ["D3", "D4"])
+            [CpFlightValueKind.AdfFrequency] = new(CpFlightValueEncoding.Bcd, Columns: 6, NumberFormats: ["D3", "D4"]),
+            [CpFlightValueKind.PlainNumber] = new(CpFlightValueEncoding.Unsigned, Columns: 6, NumberFormats: ["D1"])
         };
 
         /// <summary>How the raw numbers of this kind of value are encoded.</summary>
@@ -65,6 +66,12 @@ namespace MobiFlightCpFlight.Protocol
             ArgumentNullException.ThrowIfNull(rawValues);
             number = 0;
             if (rawValues.Count != CommandCountOf(value.Kind)) return false;
+
+            if (value.Kind == CpFlightValueKind.PlainNumber)
+            {
+                number = rawValues[0];
+                return rawValues[0] >= 0;
+            }
 
             if (value.Kind == CpFlightValueKind.AdfFrequency) return TryDecodeAdf(rawValues[0], rawValues[1], out number);
 
@@ -109,6 +116,9 @@ namespace MobiFlightCpFlight.Protocol
         public static bool TryToRawValues(CpFlightValueKind kind, double number, out IReadOnlyList<long> rawValues)
         {
             rawValues = [];
+
+            // Never sent to the panel, so there is nothing to build.
+            if (kind == CpFlightValueKind.PlainNumber) return false;
 
             if (kind == CpFlightValueKind.AdfFrequency)
             {

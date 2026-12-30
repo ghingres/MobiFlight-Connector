@@ -135,18 +135,19 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
         }
 
         [TestMethod]
-        [DataRow("M_VHF1")]
-        [DataRow("")]
-        public void Update_ShouldConnectNoComRadio_WhenThePanelDoesNotListIt(string moduleList)
+        [DataRow("M_VHF1", 2)]
+        [DataRow("", 0)]
+        public void Update_ShouldConnectNoComRadio_WhenThePanelDoesNotListIt(string moduleList, int expectedControllers)
         {
             // Arrange
             Start(moduleList);
 
-            // Act: the upgraded VHF1 radio sends the same message.
+            // Act: the multi radio sends the same message.
             Step(100, "E0034E208994");
 
             // Assert
-            Assert.IsEmpty(connected);
+            Assert.HasCount(expectedControllers, connected);
+            Assert.IsEmpty(connected.Where(module => module.ModuleId.StartsWith("COM")));
         }
 
         [TestMethod]
@@ -511,6 +512,93 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             Assert.Contains("E0MIPLED13LON", port.Written);
+        }
+
+        #endregion
+
+        #region Multi radio, multi-mode NAV radio and trim panel
+
+        [TestMethod]
+        public void Update_ShouldGiveEveryFrequency_WhenAMultiRadioSwapsThem()
+        {
+            // Arrange
+            Start("M_VHF1");
+
+            // Act: the same number twice, because the user swapped back.
+            Step(100, "E0034E208994", "E0311A209511");
+            Step(100, "E0VHF3118000");
+            Step(100, "HF1A1234");
+            Step(100, "HF1A1234");
+            Step(100, "HF2S0567");
+            Step(100, "MULTI1ENC0_045");
+
+            // Assert
+            CollectionAssert.AreEqual(new[]
+            {
+                "VHF 1 ACTIVE 123.225", "VHF 1 STANDBY 125.275", "VHF 3 ACTIVE 118000", "HF 1 ACTIVE 1234", "HF 1 ACTIVE 1234", "HF 2 STANDBY 567", "HF SENS 45"
+            }, events);
+        }
+
+        [TestMethod]
+        public void Retrigger_ShouldOnlyRepeatTheKnob_WhenAConfigStarts()
+        {
+            // Arrange
+            Start("M_VHF1");
+            Step(100, "HF1A1234", "MULTI1ENC0_045");
+            events.Clear();
+
+            // Act
+            Radio("M_VHF1-2").Retrigger();
+            Step(100);
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "HF SENS 45" }, events);
+        }
+
+        [TestMethod]
+        public void Update_ShouldConnectBothControllers_WhenAMultiRadioThatIsNotListedSendsAKey()
+        {
+            // Arrange
+            Start("");
+
+            // Act
+            Step(100, "MULTI2KEY03");
+            Step(20);
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "M_VHF2", "M_VHF2-2" }, connected.Select(module => module.ModuleId).ToArray());
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldWriteTheText_WhenItFitsTheNavWindow()
+        {
+            // Arrange
+            Start("M_NAV1M_NAV2");
+
+            // Act
+            Radio("M_NAV2").SetLcdDisplay("LCD STANDBY", "ILS 109.50");
+            Radio("M_NAV2").SetLcdDisplay("LCD ACTIVE", "nonsense");
+            Step(20);
+
+            // Assert
+            Assert.Contains("E0FRQ02SILS 109.50", port.Written);
+            Assert.IsEmpty(port.Written.Where(written => written.StartsWith("E0FRQ02A")));
+        }
+
+        [TestMethod]
+        public void SetLcdDisplay_ShouldWriteTheTrim_WhenThePanelHasOnlyWindows()
+        {
+            // Arrange
+            Start("TRIM");
+
+            // Act
+            Radio("TRIM").SetLcdDisplay("LCD AILERON TRIM", "-7");
+            Radio("TRIM").SetOutputDeviceState("OFF LABEL", 1);
+            Step(20);
+
+            // Assert
+            Assert.Contains("E02EB04-007", port.Written);
+            Assert.Contains("E02EBX", port.Written);
         }
 
         #endregion

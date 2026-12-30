@@ -10,15 +10,26 @@ namespace MobiFlightCpFlight.Protocol
     public static class CpFlightMcp737DisplayFormatter
     {
         /// <summary>
-        /// Returns the full V command (e.g. "V02 250") for a window, or false when the text is not a number, the window is
-        /// null or it has no format.
+        /// Returns the full V command (e.g. "V02 250") for a window, or false when the text is not a number (or, for a
+        /// text window, does not fit its pattern), the window is null or it has no format.
         /// </summary>
         /// <param name="display">The window, with its <see cref="CpFlightDisplayInfo.Format"/> from the device file.</param>
         public static bool TryFormat(CpFlightDisplayInfo display, string text, out string command)
         {
             command = null;
             var format = display?.Format;
-            if (format is null || !TryParseNumber(text, out double value)) return false;
+            if (format is null) return false;
+
+            if (format.Kind == CpFlightDisplayFormatKind.Text)
+            {
+                var windowText = text?.Trim();
+                if (!format.AcceptsText(windowText)) return false;
+
+                command = display.Command + windowText;
+                return true;
+            }
+
+            if (!TryParseNumber(text, out double value)) return false;
 
             string payload;
             switch (format.Kind)

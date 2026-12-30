@@ -157,6 +157,51 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        [DataRow("ILS 109.50", "E0FRQ01AILS 109.50")]
+        [DataRow(" VOR ___.__ ", "E0FRQ01AVOR ___.__")]
+        [DataRow("GLS 8545_", "E0FRQ01AGLS 8545_")]
+        [DataRow("109.50", null)]
+        [DataRow("ILS 109.505", null)]
+        [DataRow("ILS 109.50\nK999", null)]
+        [DataRow("", null)]
+        public void TryFormat_ShouldOnlySendATextThatFits_WhenTheWindowIsATextWindow(string text, string expectedCommand)
+        {
+            // Act
+            CpFlightMcp737DisplayFormatter.TryFormat(Shipped("M_NAV1").FindDisplayById("LCD ACTIVE"), text, out var command);
+
+            // Assert
+            Assert.AreEqual(expectedCommand, command);
+        }
+
+        [TestMethod]
+        [DataRow("-12.4", "E02EC04-012")]
+        [DataRow("0", "E02EC04+000")]
+        [DataRow("250", "E02EC04+100")]
+        public void TryFormat_ShouldSendPercentWithASign_WhenTheWindowShowsTheTrim(string value, string expectedCommand)
+        {
+            // Act
+            CpFlightMcp737DisplayFormatter.TryFormat(Shipped("TRIM").FindDisplayById("LCD TRIM"), value, out var command);
+
+            // Assert
+            Assert.AreEqual(expectedCommand, command);
+        }
+
+        [TestMethod]
+        [DataRow(""" "Displays": [ { "Command": "E0FRQ01A", "Id": "A", "Label": "A", "Format": { "Kind": "Text", "Pattern": "(ILS", "Length": 10 } } ]""", "is not a regular expression")]
+        [DataRow(""" "Values": [ { "Id": "A", "Label": "A", "Commands": [ "HF1A" ], "Kind": "NavFrequency", "AxisId": 48 } ]""", "offset commands")]
+        [DataRow(""" "Values": [ { "Id": "A", "Label": "A", "Commands": [ "E003502" ], "Kind": "PlainNumber", "AxisId": 48 } ]""", "offset commands")]
+        [DataRow(""" "Values": [ { "Id": "A", "Label": "A", "Commands": [ "HF1A" ], "Kind": "PlainNumber", "AxisId": 48, "Writable": true, "Min": 0, "Max": 9 } ]""", "cannot be Writable")]
+        [DataRow(""" "Values": [ { "Id": "A", "Label": "A", "Commands": [ "HF1A" ], "Kind": "PlainNumber", "AxisId": 48 }, { "Id": "B", "Label": "B", "Commands": [ "HF1A" ], "Kind": "PlainNumber", "AxisId": 49 } ]""", "Duplicate encoder command")]
+        public void Parse_ShouldFail_WhenATextWindowOrAPlainNumberIsWrong(string section, string expectedInMessage)
+        {
+            // Act
+            var message = ParseExpectingFailure($$"""{ "Model": "EFIS737", "Label": "EFIS {Name} {Side}", "Keys": [ { "Command": "B001", "Button": 1, "Label": "WXR", "Kind": "Momentary" } ],{{section}} }""", FirstOfficer);
+
+            // Assert
+            StringAssert.Contains(message, expectedInMessage);
+        }
+
+        [TestMethod]
         public void Parse_ShouldFail_WhenAModuleHasNoKeysAndNoEncoders()
         {
             // Act
@@ -287,7 +332,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
-        public void ShippedModules_ShouldNotBeDetectedByMessage_WhenAnUpgradedRadioSendsTheSame()
+        public void ShippedModules_ShouldNotBeDetectedByMessage_WhenAMultiRadioSendsTheSame()
         {
             // Act
             var switchedOff = shippedModules.Value.Where(module => !module.Module.DetectByMessage).Select(module => module.Module.Id).ToArray();
@@ -320,6 +365,10 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("MIP1", "mip737")]
         [DataRow("FIRE", "fire737")]
         [DataRow("CARGO", "cargo737")]
+        [DataRow("M_VHF1", "multi737")]
+        [DataRow("M_VHF1-2", "multihf737")]
+        [DataRow("M_NAV1", "mmnav737")]
+        [DataRow("TRIM", "trim737")]
         public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenTheModuleFileIsUnchanged(string moduleId, string pageName)
         {
             // Arrange

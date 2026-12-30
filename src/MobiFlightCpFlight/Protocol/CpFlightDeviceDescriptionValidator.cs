@@ -40,8 +40,10 @@ namespace MobiFlightCpFlight.Protocol
             // The buttons of an encoder are numbered together with those of the keys.
             var buttons = keys.Select(key => key.Button).Concat(encoders.SelectMany(encoder => new[] { encoder.DecreaseButton, encoder.IncreaseButton, encoder.OnButton }));
             ReportDuplicates(problems, buttons.Where(button => button is not null).Select(button => button.Value), "button number");
-            ReportDuplicates(problems, encoders.Select(encoder => encoder.Command), "encoder command");
             values ??= [];
+            // Both are found by the start of a message, so they share their commands.
+            ReportDuplicates(problems, encoders.Select(encoder => encoder.Command)
+                .Concat(values.SelectMany(value => value.Parts).Where(part => !part.IsOffset).Select(part => part.Command)), "encoder command");
             ReportDuplicates(problems, encoders.Select(encoder => encoder.AxisId).Concat(values.Select(value => value.AxisId)), "axis id");
 
             ValidateEncoders(problems, encoders, displays);
@@ -266,6 +268,16 @@ namespace MobiFlightCpFlight.Protocol
             var format = display.Format;
             if (format is null || format.Kind == CpFlightDisplayFormatKind.Degrees) return;
 
+            if (format.Kind == CpFlightDisplayFormatKind.Text)
+            {
+                if (!format.HasUsablePattern)
+                {
+                    problems.Add($"Display '{display.DisplayId}' has a Format whose Pattern '{format.Pattern}' is not a regular expression.");
+                }
+
+                return;
+            }
+
             if (format.Min >= format.Max)
             {
                 problems.Add($"Display '{display.DisplayId}' has a Format whose Min ({format.Min}) is not below its Max ({format.Max}).");
@@ -337,13 +349,24 @@ namespace MobiFlightCpFlight.Protocol
                     problems.Add($"Value '{value.Id}' has {value.Parts.Count} Commands, but a {value.Kind} has {commandCount}.");
                 }
 
+                var isPlainNumber = value.Kind == CpFlightValueKind.PlainNumber;
+                if (value.Parts.Any(part => part.IsOffset == isPlainNumber))
+                {
+                    problems.Add($"Value '{value.Id}' is a {value.Kind}. The command of a PlainNumber is a text such as HF1A, and every other value has offset commands such as E003502.");
+                }
+
+                if (value.Writable && isPlainNumber)
+                {
+                    problems.Add($"Value '{value.Id}' is a PlainNumber, which the panel only sends, so it cannot be Writable.");
+                }
+
                 if (value.Writable && value.Min >= value.Max)
                 {
                     problems.Add($"Value '{value.Id}' is Writable, so it needs a Min below its Max.");
                 }
             }
 
-            var owners = values.SelectMany(entry => entry.Parts.Select(entryPart => (Value: entry, Part: entryPart))).ToList();
+            var owners = values.SelectMany(entry => entry.Parts.Where(entryPart => entryPart.IsOffset).Select(entryPart => (Value: entry, Part: entryPart))).ToList();
 
             for (var first = 0; first < owners.Count; first++)
             {

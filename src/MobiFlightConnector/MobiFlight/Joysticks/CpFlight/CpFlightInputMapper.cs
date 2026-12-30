@@ -339,6 +339,14 @@ namespace MobiFlight.Joysticks.CpFlight
                 return;
             }
 
+            // A number a radio sent after a text command, for example the HF frequency. Like any other finished value it is
+            // raised every time and never repeated when a config starts.
+            if (device.FindTextValue(e.Command) is CpFlightValueInfo textValue)
+            {
+                ApplyValue(textValue, [(long)e.Value]);
+                return;
+            }
+
             // A value for a window this panel does not have (for example a chained EFIS reporting V10 to V13) is none
             // of this controller's business: it must not leave state behind that the display writer would act on.
             var hasAxis = axisIndexByCommand.TryGetValue(e.Command, out int index);

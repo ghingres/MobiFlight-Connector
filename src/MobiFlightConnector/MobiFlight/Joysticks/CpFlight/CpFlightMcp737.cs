@@ -356,7 +356,7 @@ namespace MobiFlight.Joysticks.CpFlight
             Func<DateTime> now, CpFlightOffsetStore offsetStore, IReadOnlyList<CpFlightModuleDevice> knownModules, Func<string, JoystickDefinition> findDefinition)
             : this(definition, endpoint, device, now, offsetStore, knownModules, findDefinition,
                   new CpFlightConnection(NameOf(definition, endpoint), endpoint, device, transport, now, command => FindModuleKey(knownModules, command),
-                      message => FindModuleKnob(knownModules, message)))
+                      message => FindModuleKnob(knownModules, message), message => FindModuleTextValue(knownModules, message)))
         {
         }
 
@@ -413,6 +413,10 @@ namespace MobiFlight.Joysticks.CpFlight
         // The position knob of any known module that sent this message, whether or not that module was found on this chain.
         private static CpFlightEncoderInfo FindModuleKnob(IReadOnlyList<CpFlightModuleDevice> knownModules, string message)
             => knownModules.Select(known => known.Device.FindPositionKnob(message)).FirstOrDefault(knob => knob is not null);
+
+        // The plain number of any known module that this message carries, whether or not that module was found on this chain.
+        private static CpFlightValueInfo FindModuleTextValue(IReadOnlyList<CpFlightModuleDevice> knownModules, string message)
+            => knownModules.Select(known => known.Device.FindTextValueIn(message)).FirstOrDefault(value => value is not null);
 
         // The panel listed its modules, before it sends the first switch position. The gate is held.
         private void OnModulesReported(object sender, EventArgs e)

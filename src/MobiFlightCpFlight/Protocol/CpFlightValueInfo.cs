@@ -32,14 +32,26 @@ namespace MobiFlightCpFlight.Protocol
         /// A transponder code: four digits from 0 to 7, sent as binary coded decimal. 1200 is 0x1200, sent as 04608. A config
         /// gets it as a number, so 0021 is 21.
         /// </summary>
-        TransponderCode
+        TransponderCode,
+
+        /// <summary>
+        /// A number after a text command, for example HF1A1234. It is given to a config as the panel sends it, because CPFlight's
+        /// list does not say what the digits mean. The panel only sends it.
+        /// </summary>
+        PlainNumber
     }
 
-    /// <summary>One command of a value, taken apart: the offset and the size in bytes that are written in it.</summary>
+    /// <summary>One command of a value, taken apart: the offset and the size in bytes that are written in it, when it has them.</summary>
     public sealed class CpFlightValuePart
     {
+        // "E0", four hex digits and the size.
+        private const int OffsetCommandLength = 7;
+
         /// <summary>The command, for example "E003502". The number follows it.</summary>
         public string Command { get; }
+
+        /// <summary>True for a command with an offset ("E003502"), false for a text ("HF1A"). Without one, <see cref="Offset"/> and <see cref="Size"/> are 0.</summary>
+        public bool IsOffset { get; }
 
         /// <summary>The FSUIPC style offset, for example 0x0350.</summary>
         public int Offset { get; }
@@ -50,16 +62,21 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>How the raw number at the offset is to be read.</summary>
         public CpFlightValueEncoding Encoding { get; }
 
-        /// <param name="command">"E0", the offset as four hex digits and the size as one digit. The schema checks the form.</param>
+        /// <param name="command">"E0", the offset as four hex digits and the size as one digit, or any other text. The schema checks the form.</param>
         /// <param name="encoding">How the raw number is to be read.</param>
         public CpFlightValuePart(string command, CpFlightValueEncoding encoding)
         {
             ArgumentNullException.ThrowIfNull(command);
 
             Command = command;
+            Encoding = encoding;
+
+            IsOffset = command.Length == OffsetCommandLength && command.StartsWith("E0", StringComparison.Ordinal) && command[6] is ('1' or '2' or '4')
+                && int.TryParse(command.AsSpan(2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _);
+            if (!IsOffset) return;
+
             Offset = int.Parse(command.AsSpan(2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
             Size = command[6] - '0';
-            Encoding = encoding;
         }
     }
 

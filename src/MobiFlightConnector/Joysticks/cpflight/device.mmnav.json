@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. CPFlight's list has no key for the digit 0. Not possible yet: the two windows, which are written as text with the mode (E0FRQ01AILS 123.50 for the active one, E0FRQ01SILS for standby). The panel only sends its keys, so a config has to build the frequency itself. How to use it: docs/example-files.md.",
+  "$comment": "The multi-mode NAV radio panels (M_NAV1 and M_NAV2). Written from CPFlight's documents and not checked on a panel. CPFlight's list has no key for the digit 0. The panel only sends its keys, so a config has to build the frequency itself and write it to the two windows. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "MMNAV737",
   "Label": "CPFlight 737 multi-mode NAV radio panel {Name}",
   "Joystick": {"InstanceName": "CPFlight MMNAV737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -20,5 +20,9 @@
     {"Command": "NAVKEY12_{Unit}", "Button": 13, "Label": "MODE DOWN", "Kind": "Momentary"},
     {"Command": "NAVKEY13_{Unit}", "Button": 14, "Label": "TEST", "Kind": "Momentary"},
     {"Command": "NAVKEY14_{Unit}", "Button": 15, "Label": "ACT-STBY", "Kind": "Momentary"}
+  ],
+  "Displays": [
+    {"Command": "E0FRQ0{Unit}A", "Id": "LCD ACTIVE", "Label": "ACTIVE", "Format": {"Kind": "Text", "Pattern": "(ILS|VOR) [0-9_]{3}\\.[0-9_]{2}|GLS [0-9_]{5}", "Length": 10}, "Description": "The mode and the frequency, for example ILS 109.50 or GLS 12354. An underscore is an empty place: VOR ___.__"},
+    {"Command": "E0FRQ0{Unit}S", "Id": "LCD STANDBY", "Label": "STANDBY", "Format": {"Kind": "Text", "Pattern": "(ILS|VOR) [0-9_]{3}\\.[0-9_]{2}|GLS [0-9_]{5}", "Length": 10}, "Description": "The mode and the frequency, for example ILS 109.50 or GLS 12354. An underscore is an empty place: VOR ___.__"}
   ]
 }

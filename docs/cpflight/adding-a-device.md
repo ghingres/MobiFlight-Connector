@@ -31,6 +31,7 @@ lists, in a field that is called `Command` for a key, an encoder and a display, 
 | `V03` + value | panel to program | `Encoders`: `Command` is the part before the value | heading knob turned to 090: `V03 090` |
 | `V10` + direction + step | panel to program | `Encoders` of the `Kind` `Relative` | MINS knob 10 up: `V101010` |
 | `V03` + value | program to panel | `Displays`: `Command` is the part before the value | show 090 in the heading window |
+| `E0FRQ01A` + text | program to panel | `Displays` of a chained module, with a `Format` of the `Kind` `Text` | `E0FRQ01AILS 109.50` |
 | `E003502` + number | both ways | `Values`: `Commands` is the part before the number | NAV1 set to 114.20: `E0035025152` |
 
 A command is given by the panel; it cannot be chosen. `K999` (ends the session) and `Q001` (starts it) are commands from the
@@ -137,6 +138,9 @@ nearest limit.
 | `SpeedOrMach` | a value between 0 and 1 as Mach (`.78`), anything else as knots (`250`) | `Min`, `Max` (knots), `MachMin`, `MachMax` |
 | `Number` | a number padded with zeros, no sign (altitude `12300`) | `Min`, `Max`, `Digits`, optional `Step` |
 | `SignedNumber` | the same with a sign, always (V/S `+1500`) | `Min`, `Max`, `Digits`, optional `Step` |
+| `Text` | a text as the config gives it, for example the mode and frequency of a multi-mode NAV radio (`ILS 109.50`) | `Pattern`, `Length` |
+
+`Pattern` is a regular expression that the whole text must fit. A text that does not fit is not sent, and the log says so once.
 
 `Step` cuts the value down to a multiple: 100 for the altitude, because the panel keeps hundreds only. A new kind needs a
 code change; other limits do not.
@@ -174,7 +178,8 @@ sends the finished frequency in one message. The `Values` section describes such
   works for the 25 kHz channels; the message has no room for every 8.33 kHz channel. `AdfFrequency`: kHz in two messages, so it
   has two `Commands`: first the one with the thousands and the tenths, then the one with the digits between them. 1232.7 is
   `E003562263` (`0x0107`) and `E0034C20562` (`0x0232`). `TransponderCode`: 04608 is `0x1200`, which means
-  1200; a digit above 7 is refused. A new kind needs code (`CpFlightValueFormatter`).
+  1200; a digit above 7 is refused. `PlainNumber`: the digits after a text command as they are
+  (`HF1A1234` gives 1234), because CPFlight does not say what they mean; the panel only sends it. A new kind needs code (`CpFlightValueFormatter`).
 - `AxisId` is the axis in MobiFlight. Each press gives one event, and `@` in the input action is the frequency in MHz (`114.2`),
   for example `@ 1000000 * (>K:NAV1_RADIO_SET_HZ)` in MSFS. The same frequency sent twice gives two events.
 - `Writable` means the panel accepts the value as well. It then appears as a display with the `Id` of the value, and a config writes
@@ -219,8 +224,8 @@ same `Model`, the first one found wins and the second is reported.
 
 ## Adding or changing an entry
 
-1. Edit the `device.<name>.json` file. Take the commands from the vendor's serial documentation. For a chained module there may
-   be an example to start from, see [example-files.md](example-files.md).
+1. Edit the `device.<name>.json` file. Take the commands from the vendor's serial documentation. For a chained module,
+   start from the file of a similar one; [config-file.md](config-file.md#modules-with-a-device-file) lists them.
 2. Give the file a `Joystick` block, so MobiFlight offers the buttons, axes and outputs. The joystick definition is
    generated from the device file; there is no `*.joystick.json` file to write. See
    [json-files.md](json-files.md#the-mobiflight-joystick-definition).

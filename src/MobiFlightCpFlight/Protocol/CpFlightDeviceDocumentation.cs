@@ -111,7 +111,8 @@ namespace MobiFlightCpFlight.Protocol
             if (device.Displays.Count == 0) return;
 
             text.Append("\n## Displays\n\n");
-            text.Append("Numeric windows. The host writes one by sending the command followed by the value.\n\n");
+            var hasTextWindow = device.Displays.Any(display => display.Format?.Kind == CpFlightDisplayFormatKind.Text);
+            text.Append(hasTextWindow ? "Text windows." : "Numeric windows.").Append(" The host writes one by sending the command followed by the value.\n\n");
             text.Append("| Command | Id | Label | Notes |\n");
             text.Append("|---|---|---|---|\n");
             foreach (var display in device.Displays)

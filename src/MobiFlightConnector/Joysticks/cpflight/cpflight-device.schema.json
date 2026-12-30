@@ -13,9 +13,9 @@
       "maxLength": 32
     },
     "ValueCommand": {
-      "description": "The start of a panel message that carries a value: V and two digits.",
+      "description": "The start of the command that writes a window: V and two digits, or for a window of a chained module E0 and capitals, digits or underscores, for example E0FRQ01A.",
       "type": "string",
-      "pattern": "^V[0-9]{2}$"
+      "pattern": "^(V[0-9]{2}|E0[A-Z0-9_]{3,30})$"
     },
     "EncoderCommand": {
       "description": "The start of a message of a knob: V and two digits, or for a Position knob any text of capitals, digits and underscores, for example WXR_AN01, that does not look like a key (K009), a V message or an offset message (E0...).",
@@ -51,6 +51,15 @@
             "Max": { "description": "The highest value sent.", "type": "integer", "minimum": -999999, "maximum": 999999 },
             "Digits": { "description": "The number of digits, padded with zeros, without the sign.", "type": "integer", "minimum": 1, "maximum": 6 },
             "Step": { "description": "The value is cut down to a multiple of this, for example 100 for the altitude. Default: 1.", "type": "integer", "minimum": 1, "maximum": 10000 }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [ "Pattern", "Length" ],
+          "properties": {
+            "Kind": { "description": "A text, sent to the window as the config gives it, for example ILS 109.50.", "enum": [ "Text" ] },
+            "Pattern": { "description": "A regular expression (.NET) that the whole text must fit; any other text is not sent. The loader checks that it is one.", "type": "string", "minLength": 1 },
+            "Length": { "description": "The most characters the window shows.", "type": "integer", "minimum": 1, "maximum": 40 }
           }
         }
       ]
@@ -115,7 +124,7 @@
       }
     },
     "Keys": {
-      "description": "Every key (button or switch position) the panel reports with a fixed command. Empty only in the file of a module that has Encoders (checked by the loader).",
+      "description": "Every key (button or switch position) the panel reports with a fixed command. Empty only in the file of a module that has Encoders or Displays (checked by the loader).",
       "type": "array",
       "items": {
         "type": "object",
@@ -185,7 +194,7 @@
       }
     },
     "Displays": {
-      "description": "The numeric windows, written with a V command. Optional.",
+      "description": "The windows a config can write. Optional.",
       "type": "array",
       "items": {
         "type": "object",
@@ -231,12 +240,12 @@
           "Id": { "description": "Unique name of the value inside the file. For a Writable value it is also the LcdDisplay address in the MobiFlight joystick definition, so do not change it on a panel in use.", "type": "string", "minLength": 1 },
           "Label": { "description": "Name shown to the user.", "type": "string", "minLength": 1 },
           "Commands": {
-            "description": "The start of each message that carries the value, before the number: E0, the offset as four hex digits and the size in bytes, for example E003502. It is given by the panel. A NavFrequency, a ComFrequency and a TransponderCode have one, an AdfFrequency has two: first the one with the thousands and the tenths, then the one with the digits between them (checked by the loader).",
+            "description": "The start of each message that carries the value, before the number: E0, the offset as four hex digits and the size in bytes, for example E003502, or for a PlainNumber a text, for example HF1A. It is given by the panel. A NavFrequency, a ComFrequency and a TransponderCode have one, an AdfFrequency has two: first the one with the thousands and the tenths, then the one with the digits between them (checked by the loader).",
             "type": "array",
             "minItems": 1,
-            "items": { "type": "string", "pattern": "^E0[0-9A-F]{4}[124]$" }
+            "items": { "type": "string", "pattern": "^(E0[0-9A-F]{4}[124]|(?!K[0-9]|V[0-9]|E0[0-9A-F]{4}[124])[A-Z][A-Z0-9_]{3,31})$" }
           },
-          "Kind": { "description": "What the value is, which decides how the number is read. NavFrequency: MHz, sent as binary coded decimal without the leading 1 (114.20 is 0x1420, sent as 5152). ComFrequency: the same, and the third decimal that the panel leaves out is put back (0x2322, sent as 08994, is 123.225). AdfFrequency: kHz in two messages (1232.7 is 0x0107 and 0x0232, sent as 263 and 0562). TransponderCode: four digits from 0 to 7 as binary coded decimal (1200 is 0x1200, sent as 04608).", "enum": [ "NavFrequency", "ComFrequency", "AdfFrequency", "TransponderCode" ] },
+          "Kind": { "description": "What the value is, which decides how the number is read. NavFrequency: MHz, sent as binary coded decimal without the leading 1 (114.20 is 0x1420, sent as 5152). ComFrequency: the same, and the third decimal that the panel leaves out is put back (0x2322, sent as 08994, is 123.225). PlainNumber: the digits after a text command as they are, for a number whose meaning CPFlight does not document; it cannot be Writable. AdfFrequency: kHz in two messages (1232.7 is 0x0107 and 0x0232, sent as 263 and 0562). TransponderCode: four digits from 0 to 7 as binary coded decimal (1200 is 0x1200, sent as 04608).", "enum": [ "NavFrequency", "ComFrequency", "AdfFrequency", "TransponderCode", "PlainNumber" ] },
           "AxisId": { "description": "The axis id in MobiFlight, which accepts 48 to 55 only. Unique among the encoders and values. Saved configs refer to an axis by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 48, "maximum": 55 },
           "Writable": { "description": "The panel also accepts the value, so a config can write it like a display. Needs Min and Max. Default: false.", "type": "boolean" },
           "Min": { "description": "The lowest value sent to the panel, for example 108. A lower one is ignored, not sent as the limit.", "type": "number" },

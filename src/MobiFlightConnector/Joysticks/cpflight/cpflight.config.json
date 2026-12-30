@@ -121,19 +121,29 @@
     },
     {
       "Id": "M_NAV1",
-      "Description": "NAV radio panel 1, upgraded version (replaces NAV1)"
+      "Description": "NAV radio panel 1, upgraded version (replaces NAV1)",
+      "Device": "device.mmnav.json",
+      "Placeholders": { "Name": "NAV1", "Unit": "1" }
     },
     {
       "Id": "M_NAV2",
-      "Description": "NAV radio panel 2, upgraded version (replaces NAV2)"
+      "Description": "NAV radio panel 2, upgraded version (replaces NAV2)",
+      "Device": "device.mmnav.json",
+      "Placeholders": { "Name": "NAV2", "Unit": "2" }
     },
     {
       "Id": "M_VHF1",
-      "Description": "Upgraded module M_VHF1 (green display tile under COM1; no standard version is known)"
+      "Description": "Upgraded module M_VHF1 (green display tile under COM1; no standard version is known)",
+      "Device": "device.multi.json",
+      "MoreDevices": [ "device.multihf.json" ],
+      "Placeholders": { "Name": "MULTI1", "Unit": "1" }
     },
     {
       "Id": "M_VHF2",
-      "Description": "Upgraded module M_VHF2 (green display tile under COM2; no standard version is known)"
+      "Description": "Upgraded module M_VHF2 (green display tile under COM2; no standard version is known)",
+      "Device": "device.multi.json",
+      "MoreDevices": [ "device.multihf.json" ],
+      "Placeholders": { "Name": "MULTI2", "Unit": "2" }
     },
     {
       "Id": "NAV1",
@@ -154,7 +164,8 @@
     },
     {
       "Id": "TRIM",
-      "Description": "Module TRIM (the blue display tile in TestCPflightHardware)"
+      "Description": "Module TRIM (the blue display tile in TestCPflightHardware)",
+      "Device": "device.trim.json"
     },
     {
       "Id": "WXR2",

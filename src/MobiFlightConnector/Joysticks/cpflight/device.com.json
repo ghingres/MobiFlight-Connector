@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "One file for both COM radio panels (COM1 and COM2): {Name}, {Offset}, {TestOn} and {TestOff} are filled in from the Placeholders in cpflight.config.json. The upgraded panels M_VHF1 and M_VHF2 may send the same frequency message, so the module table has DetectByMessage false for COM1 and COM2. From CPFlight's documents, not yet checked on a panel. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
+  "$comment": "One file for both COM radio panels (COM1 and COM2): {Name}, {Offset}, {TestOn} and {TestOff} are filled in from the Placeholders in cpflight.config.json. The multi radio panels M_VHF1 and M_VHF2 send the same frequency message, so the module table has DetectByMessage false for COM1 and COM2. From CPFlight's documents, not yet checked on a panel. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "COM737",
   "Label": "CPFlight 737 COM radio panel {Name}",
   "Joystick": {"InstanceName": "CPFlight COM737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},

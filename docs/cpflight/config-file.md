@@ -55,7 +55,7 @@ every module id in a `MOD485` message counts as unknown, so a damaged file never
 | `Modules[].Description` | A short readable description. Not used by the protocol. |
 | `Modules[].Device` | Optional. The device file of the module, for example `device.efis.json`. Several modules can link the same file, but not the file of a model. Leave it out while no file describes the module; the program then only logs that the module is there. |
 | `Modules[].Placeholders` | Optional, only with `Device`. What the `{Name}` marks of the device file stand for in this module; see [below](#one-file-for-several-modules). |
-| `Modules[].DetectByMessage` | Optional, only with `Device`. A module that `MOD485` does not list is still added when a message arrives that only its device file has. `false` switches that off, for a module that shares its messages with one that has no file: COM1 and the newer VHF1 radio send the same frequency message. Default `true`. |
+| `Modules[].DetectByMessage` | Optional, only with `Device`. A module that `MOD485` does not list is still added when a message arrives that only its device file has. `false` switches that off, for a module that shares a message with another one: COM1 and the multi radio M_VHF1 send the same frequency message. Default `true`. |
 
 Defaults are suggestions only: the user can change the address and the port. Do not enter a value that has not been
 checked against the vendor's manual or a capture; leave the field out instead.
@@ -120,10 +120,13 @@ of a module is generated from its file.
 | ASP1, ASP2 | audio panel, two controllers | `device.asp.json`, `device.aspnav.json` | [asp737.md](asp737.md), [aspnav737.md](aspnav737.md) |
 | CDU1, CDU2 | control display unit: keys and LEDs, not the screen | `device.cdu.json` | [cdu737.md](cdu737.md) |
 | MIP1 | main instrument panel | `device.mip.json` | [mip737.md](mip737.md) |
+| M_VHF1, M_VHF2 | multi radio, two controllers | `device.multi.json`, `device.multihf.json` | [multi737.md](multi737.md), [multihf737.md](multihf737.md) |
+| M_NAV1, M_NAV2 | multi-mode NAV radio | `device.mmnav.json` | [mmnav737.md](mmnav737.md) |
+| TRIM | trim panel, windows only | `device.trim.json` | [trim737.md](trim737.md) |
 | FIRE | fire panel | `device.fire.json` | [fire737.md](fire737.md) |
 | CARGO | cargo fire panel | `device.cargo.json` | [cargo737.md](cargo737.md) |
 
-For other modules there are examples to start from: [example-files.md](example-files.md).
+BRT2 and BRTINT1 have no file, because we have no command list for them.
 
 ## Rules
 

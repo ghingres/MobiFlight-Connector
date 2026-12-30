@@ -1,6 +1,6 @@
 {
   "$schema": "cpflight-device.schema.json",
-  "$comment": "EXAMPLE of a module file; the program does not read it, because its name ends in .example. Written from CPFlight's documents and not checked on a panel. That M_VHF1 and M_VHF2 are the units MULTI1 and MULTI2 follows from a startup example, but it is not confirmed. The VHF frequency messages do not say which unit sent them, so with two units they go to the first one. Not possible yet: the HF SENS knob (MULTI1ENC0_nnn) and the VHF 3 and HF frequencies (E0VHF3, HF1A, HF1S, HF2A, HF2S). How to use it: docs/example-files.md.",
+  "$comment": "The multi radio panels (M_VHF1 and M_VHF2); device.multihf.json has their HF part, because one controller has no room for all values. Written from CPFlight's documents and not checked on a panel. That M_VHF1 and M_VHF2 are the units MULTI1 and MULTI2 follows from a startup example, but it is not confirmed. The frequency messages do not say which panel sent them, so with two panels they go to the first one. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
   "Model": "MULTI737",
   "Label": "CPFlight 737 multi radio panel {Name}",
   "Joystick": {"InstanceName": "CPFlight MULTI737 {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
@@ -22,6 +22,7 @@
     {"Id": "VHF 1 ACTIVE", "Label": "VHF 1 ACTIVE", "Commands": ["E0034E2"], "Kind": "ComFrequency", "AxisId": 48, "Writable": true, "Min": 118, "Max": 136.99},
     {"Id": "VHF 1 STANDBY", "Label": "VHF 1 STANDBY", "Commands": ["E0311A2"], "Kind": "ComFrequency", "AxisId": 49},
     {"Id": "VHF 2 ACTIVE", "Label": "VHF 2 ACTIVE", "Commands": ["E031182"], "Kind": "ComFrequency", "AxisId": 50, "Writable": true, "Min": 118, "Max": 136.99},
-    {"Id": "VHF 2 STANDBY", "Label": "VHF 2 STANDBY", "Commands": ["E0311C2"], "Kind": "ComFrequency", "AxisId": 51}
+    {"Id": "VHF 2 STANDBY", "Label": "VHF 2 STANDBY", "Commands": ["E0311C2"], "Kind": "ComFrequency", "AxisId": 51},
+    {"Id": "VHF 3 ACTIVE", "Label": "VHF 3 ACTIVE", "Commands": ["E0VHF3"], "Kind": "PlainNumber", "AxisId": 52, "Description": "Six digits as the panel sends them; CPFlight does not say how to read them."}
   ]
 }

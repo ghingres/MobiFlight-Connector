@@ -116,6 +116,8 @@ namespace MobiFlightCpFlight.Session
         private readonly Func<string, CpFlightKeyInfo> findModuleKey;
         // Finds the position knob of a module that sent a message; null when the owner drives no modules.
         private readonly Func<string, CpFlightEncoderInfo> findModuleKnob;
+        // Finds the plain number a module sent; null when the owner drives no modules.
+        private readonly Func<string, CpFlightValueInfo> findModuleTextValue;
         // The last position of each knob in the startup dump. A knob can report twice there, and the first number can be
         // wrong: a real audio panel sent 812 and 0.4 s later 607.
         private readonly Dictionary<string, CpFlightValueEventArgs> dumpPositions = [];
@@ -181,15 +183,19 @@ namespace MobiFlightCpFlight.Session
         /// Finds the position knob of a chained module that sent a message (WXR_AN010530), or gives null. Leave it null when no
         /// modules are driven.
         /// </param>
+        /// <param name="findModuleTextValue">
+        /// Finds the plain number a chained module sent (HF1A1234), or gives null. Leave it null when no modules are driven.
+        /// </param>
         public CpFlightSession(ICpFlightTransport transport, Func<DateTime> now = null, bool resendQ001 = true,
             CpFlightDeviceDescription device = null, Func<string, CpFlightKeyInfo> findModuleKey = null,
-            Func<string, CpFlightEncoderInfo> findModuleKnob = null)
+            Func<string, CpFlightEncoderInfo> findModuleKnob = null, Func<string, CpFlightValueInfo> findModuleTextValue = null)
         {
             ArgumentNullException.ThrowIfNull(transport);
             this.transport = transport;
             this.device = device;
             this.findModuleKey = findModuleKey;
             this.findModuleKnob = findModuleKnob;
+            this.findModuleTextValue = findModuleTextValue;
             this.now = now ?? (() => DateTime.UtcNow);
             this.resendQ001 = resendQ001;
         }
@@ -357,6 +363,9 @@ namespace MobiFlightCpFlight.Session
         private CpFlightEncoderInfo FindPositionKnob(string raw)
             => this.device?.FindPositionKnob(raw) ?? findModuleKnob?.Invoke(raw);
 
+        private CpFlightValueInfo FindTextValue(string raw)
+            => this.device?.FindTextValueIn(raw) ?? findModuleTextValue?.Invoke(raw);
+
         private void CheckDump()
         {
             // Normally done when the startup dump is complete; here when the battery command replaced it by a restore dump.
@@ -398,6 +407,12 @@ namespace MobiFlightCpFlight.Session
                 message.Kind = CpFlightMessageKind.DisplayValue;
                 message.Command = knob.Command;
                 message.Payload = message.Raw.Substring(knob.Command.Length);
+            }
+            else if (message.Kind == CpFlightMessageKind.Unknown && FindTextValue(message.Raw) is CpFlightValueInfo textValue)
+            {
+                message.Kind = CpFlightMessageKind.DisplayValue;
+                message.Command = textValue.Command;
+                message.Payload = message.Raw.Substring(textValue.Command.Length);
             }
 
             // The serial number is masked before any subscriber sees the text.

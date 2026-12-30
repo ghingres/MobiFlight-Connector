@@ -212,7 +212,7 @@ namespace MobiFlightCpFlight.Protocol
 
         /// <summary>The value the panel sends at this offset with this size, or null when the file declares none.</summary>
         public CpFlightValueInfo FindValueAt(int offset, int size)
-            => Values.FirstOrDefault(value => value.Parts.Any(part => part.Offset == offset && part.Size == size));
+            => Values.FirstOrDefault(value => value.Parts.Any(part => part.IsOffset && part.Offset == offset && part.Size == size));
 
         /// <summary>The value that has this axis id in the joystick definition, or null when the file gives the id to none.</summary>
         public CpFlightValueInfo FindValueByAxisId(int axisId)
@@ -224,7 +224,11 @@ namespace MobiFlightCpFlight.Protocol
 
         /// <summary>True when the panel or module reports numbers with this command (for example "V03"): it has a knob or a window for it.</summary>
         public bool ReportsValue(string command)
-            => FindDisplay(command) is not null || FindEncoder(command) is not null;
+            => FindDisplay(command) is not null || FindEncoder(command) is not null || FindTextValue(command) is not null;
+
+        /// <summary>The <see cref="CpFlightValueKind.PlainNumber"/> value with this command, for example "HF1A", or null when the file has none.</summary>
+        public CpFlightValueInfo FindTextValue(string command)
+            => Values.FirstOrDefault(value => value.Kind == CpFlightValueKind.PlainNumber && value.Command == command);
 
         /// <summary>The encoder with this command, for example "V10", or null when the device has none.</summary>
         public CpFlightEncoderInfo FindEncoder(string command)
@@ -235,10 +239,19 @@ namespace MobiFlightCpFlight.Protocol
         /// example "WXR_AN010530". Null for any other text.
         /// </summary>
         public CpFlightEncoderInfo FindPositionKnob(string message)
-            => Encoders.FirstOrDefault(encoder => encoder.Kind == CpFlightEncoderKind.Position
-                && message.Length > encoder.Command.Length
-                && message.StartsWith(encoder.Command, StringComparison.Ordinal)
-                && message.Skip(encoder.Command.Length).All(char.IsAsciiDigit));
+            => Encoders.FirstOrDefault(encoder => encoder.Kind == CpFlightEncoderKind.Position && IsCommandWithNumber(message, encoder.Command));
+
+        /// <summary>
+        /// The <see cref="CpFlightValueKind.PlainNumber"/> value this message carries: its command followed by digits only, for
+        /// example "HF1A1234". Null for any other text.
+        /// </summary>
+        public CpFlightValueInfo FindTextValueIn(string message)
+            => Values.FirstOrDefault(value => value.Kind == CpFlightValueKind.PlainNumber && IsCommandWithNumber(message, value.Command));
+
+        private static bool IsCommandWithNumber(string message, string command)
+            => message.Length > command.Length
+                && message.StartsWith(command, StringComparison.Ordinal)
+                && message.Skip(command.Length).All(char.IsAsciiDigit);
 
         /// <summary>The switch one of whose two positions the panel reports with this command, or null for a momentary or unknown key.</summary>
         public CpFlightSwitchGroup FindSwitchGroup(string command)

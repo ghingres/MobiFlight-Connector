@@ -12,7 +12,6 @@ and `Joysticks/cpflight/README.md` says where to start. The pages in the reposit
 | `cpflight.config.json` and `cpflight-config.schema.json` | project | The CPFlight code | [config-file.md](config-file.md) |
 | `device.<name>.json` (for example `device.mcp737el.json`) | model | The CPFlight code | [adding-a-device.md](adding-a-device.md) |
 | `device.<name>.json` of a chained module (`device.efis.json` and so on; all are in [the table](config-file.md#modules-with-a-device-file)) | kind of module | The CPFlight code | the same page, and [config-file.md](config-file.md#one-file-for-several-modules) |
-| `*.json.example` | device without a real file, and one for the configuration file | Nobody: the name does not end in `.json`, so the program skips it | [example-files.md](example-files.md) |
 | `cpflight-device.schema.json` | project | The loader, to check every device file | the same page |
 
 There is no `*.joystick.json` file for a CPFlight panel: MobiFlight's joystick definition is generated from the device
@@ -60,8 +59,12 @@ output of these lists is sent twice, 300 ms apart, and one list entry follows th
 reports an output a list names that the file does not declare, a value the window cannot show, a state other than 0 or 1, and a state the output has no command for.
 Describe the dependency in the entry's `Description` too, because the generated page shows that text.
 
-The device file may also carry a `$comment` line (the shipped files point to the docs there); the loader ignores it, and `//`
-comments too, see [example-files.md](example-files.md#comments-in-the-files).
+The device file may also carry a `$comment` line (the shipped files point to the docs there); the loader ignores it. That
+field is allowed only at the top, not inside an entry; an entry has a `Description` for that.
+
+The program also accepts `// one line` and `/* several lines */` comments in the device files and the configuration file, for example around
+an entry you want to switch off for a while. Standard JSON has no comments, so an editor may underline them and another program may refuse
+the file. The shipped files therefore only use `$comment`.
 
 ### What the joystick definition needs
 

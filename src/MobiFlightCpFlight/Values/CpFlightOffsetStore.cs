@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using MobiFlightCpFlight.Protocol;
 
@@ -142,7 +143,7 @@ namespace MobiFlightCpFlight.Values
 
             foreach (var value in device.Values)
             {
-                foreach (var part in value.Parts)
+                foreach (var part in value.Parts.Where(part => part.IsOffset))
                 {
                     if (Declare(part.Offset, part.Size, part.Encoding, source)) accepted++;
                 }

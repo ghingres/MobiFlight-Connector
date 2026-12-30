@@ -1,0 +1,15 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "The trim panel (TRIM), which only has windows. Written from CPFlight's documents and not checked on a panel. CPFlight calls the first value only 'trim'; next to an aileron trim and an OFF label it is probably the rudder trim. The list also marks both values as sent by the panel, but not when, so the program does not read them. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
+  "Model": "TRIM737",
+  "Label": "CPFlight 737 trim panel",
+  "Joystick": {"InstanceName": "CPFlight TRIM737", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [],
+  "Outputs": [
+    {"Id": "OFF LABEL", "States": {"0": "E02EBY", "1": "E02EBX"}, "Description": "1 shows the text OFF on the trim display."}
+  ],
+  "Displays": [
+    {"Command": "E02EC04", "Id": "LCD TRIM", "Label": "TRIM", "Format": {"Kind": "SignedNumber", "Min": -100, "Max": 100, "Digits": 3}, "Description": "In percent of the full range, with a sign."},
+    {"Command": "E02EB04", "Id": "LCD AILERON TRIM", "Label": "AILERON TRIM", "Format": {"Kind": "SignedNumber", "Min": -100, "Max": 100, "Digits": 3}, "Description": "In percent of the full range, with a sign."}
+  ]
+}

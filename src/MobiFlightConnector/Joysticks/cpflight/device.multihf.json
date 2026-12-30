@@ -1,0 +1,17 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "The HF part of the multi radio panels (M_VHF1 and M_VHF2): the second controller of each, see MoreDevices in cpflight.config.json. The keys are in device.multi.json. Written from CPFlight's documents and not checked on a panel. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
+  "Model": "MULTI737",
+  "Label": "CPFlight 737 multi radio panel {Name}, HF part",
+  "Joystick": {"InstanceName": "CPFlight MULTI737 {Name} HF", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "Keys": [],
+  "Encoders": [
+    {"Command": "MULTI{Unit}ENC0_", "Label": "HF SENS", "Kind": "Position", "AxisId": 48, "Description": "0 to 100 in steps of 5."}
+  ],
+  "Values": [
+    {"Id": "HF 1 ACTIVE", "Label": "HF 1 ACTIVE", "Commands": ["HF1A"], "Kind": "PlainNumber", "AxisId": 49, "Description": "Four digits as the panel sends them; CPFlight does not say how to read them."},
+    {"Id": "HF 1 STANDBY", "Label": "HF 1 STANDBY", "Commands": ["HF1S"], "Kind": "PlainNumber", "AxisId": 50, "Description": "Four digits as the panel sends them; CPFlight does not say how to read them."},
+    {"Id": "HF 2 ACTIVE", "Label": "HF 2 ACTIVE", "Commands": ["HF2A"], "Kind": "PlainNumber", "AxisId": 51, "Description": "Four digits as the panel sends them; CPFlight does not say how to read them."},
+    {"Id": "HF 2 STANDBY", "Label": "HF 2 STANDBY", "Commands": ["HF2S"], "Kind": "PlainNumber", "AxisId": 52, "Description": "Four digits as the panel sends them; CPFlight does not say how to read them."}
+  ]
+}
