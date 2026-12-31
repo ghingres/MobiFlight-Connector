@@ -181,7 +181,7 @@ namespace MobiFlight.UI.Panels.Settings
                         break;
 
                     case "Ignored":
-                    case "CPFlight":
+                    case MobiFlightModule.TYPE_CPFLIGHT:
                         node.SelectedImageKey = node.ImageKey = "module-ignored";
                         break;
                     case MobiFlightModule.TYPE_BUSYPORT:

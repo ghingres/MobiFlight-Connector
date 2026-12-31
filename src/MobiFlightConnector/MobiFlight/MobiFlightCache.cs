@@ -260,7 +260,7 @@ namespace MobiFlight
             var cpFlightPort = new MobiFlightModuleInfo()
             {
                 Port = portDetails.Name,
-                Type = "CPFlight",
+                Type = MobiFlightModule.TYPE_CPFLIGHT,
                 Name = $"CPFlight Device at Port {portDetails.Name}",
                 Board = portDetails.Board,
                 HardwareId = portDetails.HardwareId

@@ -24,6 +24,7 @@ export type CommandMessageKey =
   | "CommandShutdown"
   | "CommandUpdateSettings"
   | "CommandUpdateControllerSettings"
+  | "CommandControllerAction"
   | "CommandUndoConfigList"
   | "CommandStepperCalibration"
   | "CommandLcdDisplayPreview"
@@ -62,6 +63,7 @@ export type CommandMessage =
   | CommandShutdown
   | CommandUpdateSettings
   | CommandUpdateControllerSettings
+  | CommandControllerAction
   | CommandUndoConfigList
   | CommandStepperCalibration
   | CommandLcdDisplayPreview
@@ -411,6 +413,27 @@ export interface CommandUpdateCpFlightSettings extends CommandMessageBase {
     Endpoints: CpFlightEndpoint[]
     AutoDetect: boolean
   }
+}
+
+// an action on a single controller, identified by its serial
+export interface CommandControllerAction extends CommandMessageBase {
+  key: "CommandControllerAction"
+  payload:
+    | {
+        action: "updateFirmware" | "removeFirmware" | "retryFirmwareJob"
+        serial: string
+      }
+    | {
+        action: "installFirmware"
+        serial: string
+        /** The MobiFlight type of the firmware to install, e.g. "MobiFlight Mega" */
+        mobiFlightType: string
+        /**
+         * The device configuration to upload after the firmware, as the board definition lists it;
+         * missing to build your own
+         */
+        deviceConfig?: string
+      }
 }
 
 export interface CommandStepperCalibration extends CommandMessageBase {

@@ -59,6 +59,11 @@ namespace MobiFlight
         public const string TYPE_COMPATIBLE = "Compatible";
         public const string TYPE_BUSYPORT = "Busy";
         public const string TYPE_IGNORED = "Ignored";
+        /// <summary>
+        /// A serial port that a CPFlight panel uses. Its USB chip (FTDI) is also on some Arduino boards, so the port matches
+        /// their board definitions, but it must never be offered or given MobiFlight firmware.
+        /// </summary>
+        public const string TYPE_CPFLIGHT = "CPFlight";
         public const string TYPE_UNKNOWN = "Unknown";
         public static string SerialPrefix = "SN-";
 
@@ -356,13 +361,13 @@ namespace MobiFlight
             return Connect() == ConnectResult.Connected;
         }
 
-        public void ResetBoard()
+        public virtual void ResetBoard()
         {
             var command = new SendCommand((int)MobiFlightModule.Command.ResetBoard);
             var InfoCommand = _cmdMessenger.SendCommand(command);
         }
 
-        public void LoadConfig()
+        public virtual void LoadConfig()
         {
             // Rebuilds all objects from Config.Items.
 
@@ -1082,7 +1087,7 @@ namespace MobiFlight
             return isOk;
         }
 
-        public bool SaveConfig()
+        public virtual bool SaveConfig()
         {
             bool isOk = SaveName();
             var command = new SendCommand((int)MobiFlightModule.Command.ResetConfig, (int)MobiFlightModule.Command.Status, CommandTimeout);
