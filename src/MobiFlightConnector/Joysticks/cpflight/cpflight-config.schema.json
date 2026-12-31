@@ -11,6 +11,25 @@
     "$schema": {
       "type": "string"
     },
+    "Checklist": {
+      "description": "The numbers the instructions of the guided capture checklist use. Optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "KnobClicks": {
+          "description": "How many slow clicks a knob without end stops is turned each way, for example the MINS knob of an EFIS. Default: 3.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "HoldSeconds": {
+          "description": "How long a button that also reports its release is held, for example the TEST button of a radio. Default: 2.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
+    },
     "DefaultModel": {
       "description": "The model the dialog starts with for a new panel, and the model of a stored panel that names none. Must be a Model of one of the families (checked by the loader). Default: the first model in this file.",
       "type": "string",

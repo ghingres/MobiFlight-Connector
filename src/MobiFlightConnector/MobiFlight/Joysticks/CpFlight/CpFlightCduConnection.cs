@@ -45,6 +45,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <summary>The capture file writer of this CDU, or null when it is not being captured.</summary>
         public CpFlightCaptureWriter Capture => (transport as ICpFlightCaptureSource)?.Capture;
 
+        /// <inheritdoc/>
+        public void NoteInCapture(string text) => Capture?.Info(text);
+
         /// <param name="name">The controller name, used to prefix every log line.</param>
         /// <param name="endpoint">Where the CDU is.</param>
         /// <param name="transport">The TCP/IP connection.</param>

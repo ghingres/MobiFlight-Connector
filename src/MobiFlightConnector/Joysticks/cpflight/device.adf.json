@@ -12,7 +12,7 @@
     {"Command": "{Off}", "Label": "{Name} OFF", "Kind": "SwitchOff", "GroupLabel": "{Name} POWER"}
   ],
   "Values": [
-    {"Id": "FREQUENCY", "Label": "{Name} FREQUENCY", "Commands": ["E0{OuterOffset}2", "E0{Offset}2"], "Kind": "AdfFrequency", "AxisId": 48, "Writable": true, "Min": 190, "Max": 1750,
+    {"Id": "FREQUENCY", "Label": "{Name} FREQUENCY", "Commands": ["E0{OuterOffset}2", "E0{Offset}2"], "Kind": "AdfFrequency", "AxisId": 48, "Writable": true, "Min": 190, "Max": 1750, "TestValues": [ "350.0", "1232.5" ],
      "Description": "The panel sends the frequency when it is set, in kHz. It takes two messages, and one event is raised. A config can write it back, so the panel shows what the simulator has. The limits are the usual ADF band, not from CPFlight's documents."}
   ]
 }

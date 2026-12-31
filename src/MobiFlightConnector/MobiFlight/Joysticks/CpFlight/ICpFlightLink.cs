@@ -19,5 +19,8 @@ namespace MobiFlight.Joysticks.CpFlight
 
         /// <summary>Sends one command. Returns false when it could not be sent.</summary>
         bool Send(string command);
+
+        /// <summary>Writes a line of the program itself to the capture file. Does nothing while nothing is captured.</summary>
+        void NoteInCapture(string text);
     }
 }

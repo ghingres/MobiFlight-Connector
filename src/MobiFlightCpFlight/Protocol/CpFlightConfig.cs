@@ -25,12 +25,18 @@ namespace MobiFlightCpFlight.Protocol
         /// </summary>
         public string DefaultModel { get; }
 
+        /// <summary>The numbers the instructions of the guided checklist use; the defaults when the file does not say. Never null.</summary>
+        public CpFlightChecklistOptions Checklist { get; }
+
         /// <param name="defaultModel">The model a new panel starts with; null means the first model of the families.</param>
-        public CpFlightConfig(IEnumerable<CpFlightFamilyInfo> families, IEnumerable<CpFlightModuleInfo> modules, string defaultModel = null)
+        /// <param name="checklist">The numbers of the guided checklist; null means the defaults.</param>
+        public CpFlightConfig(IEnumerable<CpFlightFamilyInfo> families, IEnumerable<CpFlightModuleInfo> modules, string defaultModel = null,
+            CpFlightChecklistOptions checklist = null)
         {
             Families = (families ?? throw new ArgumentNullException(nameof(families))).ToList();
             Modules = (modules ?? throw new ArgumentNullException(nameof(modules))).ToList();
             DefaultModel = defaultModel ?? Families.SelectMany(family => family.Models).FirstOrDefault()?.Model ?? string.Empty;
+            Checklist = checklist ?? new CpFlightChecklistOptions();
         }
     }
 }

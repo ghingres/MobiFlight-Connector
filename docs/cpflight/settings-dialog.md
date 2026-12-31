@@ -105,16 +105,19 @@ under `ControllerManagement.CpFlight.Problems` in the locale files. Adding a cod
 | `CommandAddCpFlightCaptureMark` | frontend to backend | The Mark button: a note (panel model and name, text) for the capture file. Needs no Apply. |
 | `CommandOpenCpFlightCaptureFolder` | frontend to backend | The Open capture folder button: show the folder in the file explorer. |
 | `CommandRequestCpFlightCaptures` | frontend to backend | While the dialog is open, every 3 seconds: which panels are capturing? |
-| `CommandRequestCpFlightChecklist` | frontend to backend | Once per model that has a panel set to capture: send the guided checklist built from the device file. |
-| `CpFlightChecklistUpdate` | backend to frontend | The model, its input steps (each a kind, Button, Switch or Knob, and the name of the control) and its output steps (kind Led, the label is the output id). Both lists are empty when the model has no device file. |
+| `CommandRequestCpFlightChecklist` | frontend to backend | Once per model that has a panel set to capture, and once per connected module (`ModuleId`): send the guided checklist built from the device file. |
+| `CpFlightChecklistUpdate` | backend to frontend | The model and the module id (empty for the panel itself), its input steps (each a kind from the table in [capture.md](capture.md) and the name of the control, with the positions, the value or the number the instruction needs) and its output steps (kind Led, the label is the output id). Both lists are empty when the model has no device file. |
 | `CommandResetCpFlightPanel` | frontend to backend | The Reset button: end the session of one panel (model and name) with K999 and start it again. Allowed while a config runs. |
 | `CommandSetCpFlightTestOutput` | frontend to backend | Output test: switch one LED (model, name, output id, on or off), show a test value in a window (with `Value`), or switch an output a window names in `BeforeTest` or `AfterTest` (with `LeaveAsIs`). Refused while a config runs. |
 | `CommandPrepareCpFlightWindow` | frontend to backend | Checklist knob step: prepare a window (its `BeforeTest` outputs and `StartValue`) or clear it (`AfterTest`). Answered with a `CpFlightOutputTestResult` whose output id is the display id. Refused while a config runs. |
 | `CommandEndCpFlightOutputTest` | frontend to backend | Output test over: the LEDs it switched go back to what the config wanted. |
 | `CommandSetCpFlightTestOutput` (window) | frontend to backend | For a window the same command carries the display id as the output id and a `Value`, one of the test values from `CpFlightChecklistUpdate.DisplaySteps`. |
 | `CpFlightOutputTestResult` | backend to frontend | The answer to a switch request: `Ok`, or the reason it was refused: `ConfigRunning`, `NoPanel`, `NotReady` or `NotAllowed`. |
-| `CpFlightCaptureUpdate` | backend to frontend | The panels that capture right now: model, name, whether the file is still being written and its file name (no folder). Also sent with the settings and after a note. |
+| `CpFlightCaptureUpdate` | backend to frontend | The panels that capture right now: model, name, whether the file is still being written, its file name (no folder) and the connected modules (id and name). Also sent with the settings and after a note. |
 | `CpFlightSettingsUpdate` | backend to frontend | Stored panels, auto-detect switch, models (each with its label, its family, the connections it supports, its sides and its TCP defaults), suggested TCP port, serial ports and (when an update was refused) the problems. |
+
+The output test commands, `CommandPrepareCpFlightWindow` and `CpFlightOutputTestResult` carry a `ModuleId` too when they are for a
+module chained to the panel.
 
 The handler is `CpFlightSettingsHandler`. The request is answered off the UI thread because listing the serial ports
 asks WMI; the update runs on the UI thread because it restarts the HID controller manager, like

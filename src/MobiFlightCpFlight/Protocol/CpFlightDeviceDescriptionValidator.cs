@@ -364,6 +364,11 @@ namespace MobiFlightCpFlight.Protocol
                 {
                     problems.Add($"Value '{value.Id}' is Writable, so it needs a Min below its Max.");
                 }
+
+                foreach (var testValue in value.TestValues.Where(testValue => !CanBeSet(value, testValue)))
+                {
+                    problems.Add($"Value '{value.Id}' has '{testValue}' in TestValues, which cannot be set on the panel.");
+                }
             }
 
             var owners = values.SelectMany(entry => entry.Parts.Where(entryPart => entryPart.IsOffset).Select(entryPart => (Value: entry, Part: entryPart))).ToList();
@@ -381,6 +386,15 @@ namespace MobiFlightCpFlight.Protocol
                     }
                 }
             }
+        }
+
+        // True when the owner can dial the text on the panel: a number that fits the kind of the value, and its limits when it has them.
+        private static bool CanBeSet(CpFlightValueInfo value, string text)
+        {
+            if (value.Writable) return CpFlightValueFormatter.TryEncode(value, text, out _, out _);
+            if (!CpFlightMcp737DisplayFormatter.TryParseNumber(text, out double number) || number < 0) return false;
+
+            return value.Kind == CpFlightValueKind.PlainNumber || CpFlightValueFormatter.TryToRawValues(value.Kind, number, out _);
         }
 
         private static void ReportDuplicates<T>(List<string> problems, IEnumerable<T> values, string what)

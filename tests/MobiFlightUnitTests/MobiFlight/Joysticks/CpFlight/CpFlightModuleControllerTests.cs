@@ -448,6 +448,60 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
         #endregion
 
+        #region Output test
+
+        [TestMethod]
+        public void FindTestTarget_ShouldSwitchTheOutputOfThatModule_WhenItIsTested()
+        {
+            // Arrange
+            StartWithoutEvents("EFI1EFI2");
+            var target = panel.FindTestTarget("EFI2");
+
+            // Act
+            var switchedOn = target.SetTestOutput("LIGHT", on: true);
+            Step(1000);
+            var afterOn = port.Written.ToList();
+            target.EndOutputTest();
+            Step(1000);
+
+            // Assert: the module's own command goes out, and the light is off again when the test ends.
+            Assert.AreEqual(CpFlightTestOutputResult.Ok, switchedOn);
+            Assert.Contains("L0177", afterOn);
+            Assert.DoesNotContain("L0077", afterOn);
+            Assert.Contains("L1177", port.Written.Skip(afterOn.Count).ToList());
+        }
+
+        [TestMethod]
+        public void FindTestTarget_ShouldGiveNothing_WhenTheModuleIsNotConnected()
+        {
+            // Arrange
+            StartWithoutEvents("EFI1");
+
+            // Act
+            // Assert
+            Assert.AreSame(panel, panel.FindTestTarget(null));
+            Assert.AreSame(panel, panel.FindTestTarget(string.Empty));
+            Assert.IsNull(panel.FindTestTarget("EFI2"));
+        }
+
+        [TestMethod]
+        public void ResetPanel_ShouldEndTheOutputTestOfAModule_WhenOneIsRunning()
+        {
+            // Arrange
+            StartWithoutEvents("EFI1");
+            panel.FindTestTarget("EFI1").SetTestOutput("LIGHT", on: true);
+            Step(1000);
+            var before = port.Written.Count;
+
+            // Act
+            panel.ResetPanel();
+
+            // Assert: the light goes off before the session ends, so it does not come back afterwards.
+            Assert.Contains("L1077", port.Written.Skip(before).ToList());
+        }
+
+        #endregion
+
         #region Joining MobiFlight
 
         private static JoystickManager CreateManager(out ControllerSettingsStore store)

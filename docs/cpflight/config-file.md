@@ -20,6 +20,7 @@ every module id in a `MOD485` message counts as unknown, so a damaged file never
 ```json
 {
   "DefaultModel": "MCP737EL",
+  "Checklist": { "KnobClicks": 3, "HoldSeconds": 2 },
   "Families": [
     {
       "Id": "MCP",
@@ -41,6 +42,7 @@ every module id in a `MOD485` message counts as unknown, so a damaged file never
 | Field | Meaning |
 |---|---|
 | `DefaultModel` | Optional. The model the dialog starts with for a new panel, and the model of a stored panel that names none. It must be a `Model` listed below. Default: the first model in the file. |
+| `Checklist` | Optional. The numbers in the instructions of the guided checklist (see [capture.md](capture.md)): `KnobClicks`, the slow clicks each way for a knob without end stops (1 to 20, default 3), and `HoldSeconds`, how long a button that also reports its release is held (1 to 10, default 2). |
 | `Id` | Short unique name of the family: letters, digits, `_` or `-`, up to 16 characters. |
 | `Label` | The name shown in the picker. |
 | `Protocol` | The wire protocol of every model in the family. `mcp-ascii` is the only one the program knows: the text protocol of the MCP737 panels. A new protocol needs code behind it, so the schema lists the keys that exist. |

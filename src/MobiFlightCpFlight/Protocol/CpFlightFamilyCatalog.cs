@@ -30,6 +30,7 @@ namespace MobiFlightCpFlight.Protocol
         private static readonly object Gate = new object();
         private static List<CpFlightFamilyInfo> loadedFamilies;
         private static string loadedDefaultModel = string.Empty;
+        private static CpFlightChecklistOptions loadedChecklist = new();
         private static List<string> loadProblems = [];
 
         // The shapes of the file, read by Newtonsoft. The schema has already checked them.
@@ -38,6 +39,13 @@ namespace MobiFlightCpFlight.Protocol
             public string DefaultModel { get; set; }
             public List<FamilyEntry> Families { get; set; } = [];
             public List<ModuleEntry> Modules { get; set; } = [];
+            public ChecklistEntry Checklist { get; set; } = new();
+        }
+
+        private sealed class ChecklistEntry
+        {
+            public int KnobClicks { get; set; } = CpFlightChecklistOptions.DefaultKnobClicks;
+            public int HoldSeconds { get; set; } = CpFlightChecklistOptions.DefaultHoldSeconds;
         }
 
         private sealed class ModuleEntry
@@ -115,6 +123,19 @@ namespace MobiFlightCpFlight.Protocol
             }
         }
 
+        /// <summary>The numbers the instructions of the guided checklist use (see <see cref="CpFlightConfig.Checklist"/>). Never null.</summary>
+        public static CpFlightChecklistOptions Checklist
+        {
+            get
+            {
+                lock (Gate)
+                {
+                    EnsureLoaded();
+                    return loadedChecklist;
+                }
+            }
+        }
+
         /// <summary>The family a model belongs to, or null when the catalogue does not list the model.</summary>
         public static CpFlightFamilyInfo FindFamilyOf(string model)
         {
@@ -155,6 +176,7 @@ namespace MobiFlightCpFlight.Protocol
                 var config = new CpFlightConfig(families, [], defaultModel);
                 loadedFamilies = config.Families.ToList();
                 loadedDefaultModel = config.DefaultModel;
+                loadedChecklist = config.Checklist;
                 loadProblems = [];
             }
         }
@@ -173,6 +195,7 @@ namespace MobiFlightCpFlight.Protocol
             var config = LoadConfigFolder(folder, problems);
             loadedFamilies = config.Families.ToList();
             loadedDefaultModel = config.DefaultModel;
+            loadedChecklist = config.Checklist;
             loadProblems = problems;
         }
 
@@ -317,7 +340,8 @@ namespace MobiFlightCpFlight.Protocol
                     module.DetectByMessage ?? true, module.MoreDevices))
                 .ToList();
 
-            return new CpFlightConfig(families, modules, file.DefaultModel);
+            return new CpFlightConfig(families, modules, file.DefaultModel,
+                new CpFlightChecklistOptions(file.Checklist.KnobClicks, file.Checklist.HoldSeconds));
         }
 
         // The rules between entries that a schema cannot express: unique ids, a model in one family only, known protocols,

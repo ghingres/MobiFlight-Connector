@@ -5,7 +5,7 @@ namespace MobiFlight.BrowserMessages.Outgoing
     /// <summary>One step of the guided capture checklist.</summary>
     internal class CpFlightChecklistStepInfo
     {
-        /// <summary>"Button", "Switch" or "Knob". The dialog words the instruction from it.</summary>
+        /// <summary>The name of a <c>CpFlightChecklistStepKind</c>, or "Led" for an output step. The dialog words the instruction from it.</summary>
         public string Kind { get; set; } = string.Empty;
 
         /// <summary>The name of the control, for example "HDG SEL".</summary>
@@ -19,6 +19,15 @@ namespace MobiFlight.BrowserMessages.Outgoing
 
         /// <summary>For a knob step: the value MobiFlight writes to the window when the step starts, or empty.</summary>
         public string StartValue { get; set; } = string.Empty;
+
+        /// <summary>For a selector step: the names of its positions, in the order of the device file. Empty otherwise.</summary>
+        public List<string> Positions { get; set; } = [];
+
+        /// <summary>For a value step: the value to set, for example "110.30". Empty when any value will do.</summary>
+        public string Value { get; set; } = string.Empty;
+
+        /// <summary>How many clicks to turn, or how many seconds to hold; 0 when the kind has no number.</summary>
+        public int Count { get; set; }
     }
 
     /// <summary>One value the guided output test shows in one seven-segment window.</summary>
@@ -46,8 +55,11 @@ namespace MobiFlight.BrowserMessages.Outgoing
     /// </summary>
     internal class CpFlightChecklistUpdate
     {
-        /// <summary>The model the steps belong to.</summary>
+        /// <summary>The model the steps belong to. For a module, the model of the panel it was asked for with.</summary>
         public string Model { get; set; } = string.Empty;
+
+        /// <summary>The id of the module the steps belong to; empty for the panel itself.</summary>
+        public string ModuleId { get; set; } = string.Empty;
 
         public List<CpFlightChecklistStepInfo> Steps { get; set; } = [];
 

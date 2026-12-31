@@ -211,6 +211,9 @@ sends the finished frequency in one message. The `Values` section describes such
 - `Writable` means the panel accepts the value as well. It then appears as a display with the `Id` of the value, and a config writes
   the simulator's frequency in MHz to it. A number outside `Min` and `Max` is not sent. A frequency the user just set
   stays on the panel until the config wants a different one.
+- `TestValues`, optional, are the values the guided checklist asks the owner to set, for example `["110.30", "113.65"]`: one
+  step each. Every value must fit the `Kind`, and `Min` and `Max` of a `Writable` value. Without them there is one step
+  that asks for any value.
 - With two `Commands`, one event is raised when both messages are there. If the second one does not come within `ValueJoinMs`,
   the program takes the missing part from the frequency the panel stood on before. When that is not known, right after the
   start, it raises nothing and says so in the log. Writing takes about a second, because the commands go out one at a time,

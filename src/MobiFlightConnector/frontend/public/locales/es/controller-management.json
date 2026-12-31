@@ -145,7 +145,15 @@
           "Instruction": {
             "Button": "Press and release {{label}}, then wait one second.",
             "Switch": "Flip {{label}} to its other position, wait one second, then flip it back.",
-            "Knob": "Turn the knob of the {{label}} window one click to the right, wait one second, then one click to the left."
+            "Knob": "Turn the knob of the {{label}} window one click to the right, wait one second, then one click to the left.",
+            "HoldButton": "Press {{label}} and hold it for {{number}} seconds, then let go and wait one second.",
+            "Selector": "Turn {{label}} to each position, one at a time with a second in between: {{positions}}. Then turn it back to where it was.",
+            "StepKnob": "Turn {{label}} {{number}} slow clicks to the right, wait one second, then {{number}} slow clicks to the left.",
+            "StepKnobFast": "Turn {{label}} once quickly to the right, wait one second, then once quickly to the left.",
+            "NumberKnob": "Turn {{label}} to every position, one at a time with a second in between. Then turn it back to where it was.",
+            "RangeKnob": "Turn {{label}} slowly from one end to the other and back, then leave it in the middle.",
+            "RangeKnobWithOff": "Turn {{label}} slowly from the lowest to the highest position. Then press it to switch it off, wait one second, and press it to switch it on again.",
+            "Value": "Set {{label}} to {{value}}. If the panel has a transfer button, press it. Then wait one second."
           },
           "Done": "Done",
           "Skip": "Skip (not on my panel)",
@@ -153,9 +161,10 @@
           "DoneFor": "Step done for {{name}}",
           "SkipFor": "Skip step for {{name}}",
           "PreviousFor": "Previous step for {{name}}",
-          "Finished": "All steps are done. Open the capture folder and send the file to the developers.",
+          "Finished": "All steps are done for this panel. When every panel is done, open the capture folder and send the file to the developers.",
           "Prepared": "MobiFlight has switched on {{outputs}} for this step.",
-          "PreparedValue": "The window shows {{value}}. Just turn the knob."
+          "PreparedValue": "The window shows {{value}}. Just turn the knob.",
+          "AnyValue": "any new value"
         },
         "OutputTest": {
           "Title": "Output test",
@@ -198,6 +207,20 @@
           "Off": "Off",
           "OnFor": "{{output}} on for {{name}}",
           "OffFor": "{{output}} off for {{name}}"
+        },
+        "SendFile": "When you are finished, press Open capture folder and send this file: {{file}}",
+        "Targets": {
+          "Title": "Panels to test",
+          "Hint": "Work through them in any order. Your place in each one is kept until you close MobiFlight.",
+          "NotStarted": "Not started",
+          "Progress": "Step {{current}} of {{total}}",
+          "Finished": "Finished",
+          "FinishedSkipped": "Finished, {{skipped}} skipped",
+          "NoSteps": "Nothing to press or turn",
+          "OutputsToTest": "output test to do",
+          "OutputsTested": "output test done",
+          "Next": "Next panel: {{name}}",
+          "AllFinished": "Every panel is done. Thank you!"
         }
       },
       "TcpExperimental": "Los paneles TCP/IP son experimentales: CPFlight no ha publicado cómo se comunican y MobiFlight no se ha probado con ninguno. Si un panel no se conecta, el registro indica en qué paso falló.",

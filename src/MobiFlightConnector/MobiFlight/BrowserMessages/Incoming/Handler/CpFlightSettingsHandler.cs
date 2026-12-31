@@ -27,10 +27,11 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         private readonly Action<string> openFolder;
         private readonly Action<CpFlightChecklistUpdate> publishChecklist;
         private readonly Func<string, CpFlightDeviceDescription> findDevice;
+        private readonly Func<string, CpFlightDeviceDescription> findModule;
         private readonly Func<string, string, bool> resetPanel;
-        private readonly Func<string, string, string, bool, string, bool, CpFlightTestOutputResult> setTestOutput;
-        private readonly Func<string, string, string, bool, CpFlightTestOutputResult> prepareWindow;
-        private readonly Action<string, string> endOutputTest;
+        private readonly Func<string, string, string, string, bool, string, bool, CpFlightTestOutputResult> setTestOutput;
+        private readonly Func<string, string, string, string, bool, CpFlightTestOutputResult> prepareWindow;
+        private readonly Action<string, string, string> endOutputTest;
         private readonly Func<bool> isConfigRunning;
         private readonly Action<CpFlightOutputTestResult> publishTestResult;
 
@@ -47,6 +48,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         /// <param name="openFolder">Opens a folder in the file explorer. Defaults to the shell; tests replace it.</param>
         /// <param name="publishChecklist">Sends a capture checklist to the frontend. Defaults to the message exchange; tests replace it.</param>
         /// <param name="findDevice">Finds the device description of a model. Defaults to the device catalogue; tests replace it.</param>
+        /// <param name="findModule">Finds the device description of a chained module by its id. Defaults to the module catalogue; tests replace it.</param>
         /// <param name="resetPanel">Resets the panel (model, name); false when it is not running. Defaults to the joystick manager; tests replace it.</param>
         /// <param name="setTestOutput">Switches an output (model, name, output id, on, value, leave as is) for the output test. Defaults to the joystick manager; tests replace it.</param>
         /// <param name="prepareWindow">Prepares or clears a window (model, name, display id, prepare) for a capture step. Defaults to the joystick manager; tests replace it.</param>
@@ -64,10 +66,11 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             Action<string> openFolder = null,
             Action<CpFlightChecklistUpdate> publishChecklist = null,
             Func<string, CpFlightDeviceDescription> findDevice = null,
+            Func<string, CpFlightDeviceDescription> findModule = null,
             Func<string, string, bool> resetPanel = null,
-            Func<string, string, string, bool, string, bool, CpFlightTestOutputResult> setTestOutput = null,
-            Func<string, string, string, bool, CpFlightTestOutputResult> prepareWindow = null,
-            Action<string, string> endOutputTest = null,
+            Func<string, string, string, string, bool, string, bool, CpFlightTestOutputResult> setTestOutput = null,
+            Func<string, string, string, string, bool, CpFlightTestOutputResult> prepareWindow = null,
+            Action<string, string, string> endOutputTest = null,
             Func<bool> isConfigRunning = null,
             Action<CpFlightOutputTestResult> publishTestResult = null)
         {
@@ -83,12 +86,13 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             this.openFolder = openFolder ?? OpenInFileExplorer;
             this.publishChecklist = publishChecklist ?? (update => MessageExchange.Instance.Publish(update));
             this.findDevice = findDevice ?? CpFlightDeviceCatalog.Find;
+            this.findModule = findModule ?? (moduleId => CpFlightModuleDeviceCatalog.All.FirstOrDefault(module => module.Id == moduleId)?.Device);
             this.resetPanel = resetPanel ?? ((model, name) => getExecutionManager()?.GetJoystickManager()?.ResetCpFlightPanel(model, name) ?? false);
-            this.setTestOutput = setTestOutput ?? ((model, name, outputId, on, value, leaveAsIs) =>
-                getExecutionManager()?.GetJoystickManager()?.SetCpFlightTestOutput(model, name, outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel);
-            this.prepareWindow = prepareWindow ?? ((model, name, displayId, prepare) =>
-                getExecutionManager()?.GetJoystickManager()?.PrepareCpFlightWindow(model, name, displayId, prepare) ?? CpFlightTestOutputResult.NoPanel);
-            this.endOutputTest = endOutputTest ?? ((model, name) => getExecutionManager()?.GetJoystickManager()?.EndCpFlightOutputTest(model, name));
+            this.setTestOutput = setTestOutput ?? ((model, name, moduleId, outputId, on, value, leaveAsIs) =>
+                getExecutionManager()?.GetJoystickManager()?.SetCpFlightTestOutput(model, name, outputId, on, value, leaveAsIs, moduleId) ?? CpFlightTestOutputResult.NoPanel);
+            this.prepareWindow = prepareWindow ?? ((model, name, moduleId, displayId, prepare) =>
+                getExecutionManager()?.GetJoystickManager()?.PrepareCpFlightWindow(model, name, displayId, prepare, moduleId) ?? CpFlightTestOutputResult.NoPanel);
+            this.endOutputTest = endOutputTest ?? ((model, name, moduleId) => getExecutionManager()?.GetJoystickManager()?.EndCpFlightOutputTest(model, name, moduleId));
             this.isConfigRunning = isConfigRunning ?? (() =>
                 getExecutionManager() is { } manager && (manager.IsStarted() || manager.TestModeIsStarted()));
             this.publishTestResult = publishTestResult ?? (result => MessageExchange.Instance.Publish(result));
@@ -130,7 +134,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             {
                 result = isConfigRunning()
                     ? "ConfigRunning"
-                    : setTestOutput(message.Model, message.Name, message.OutputId, message.On, message.Value, message.LeaveAsIs).ToString();
+                    : setTestOutput(message.Model, message.Name, message.ModuleId, message.OutputId, message.On, message.Value, message.LeaveAsIs).ToString();
             }
             catch (Exception ex)
             {
@@ -144,6 +148,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 {
                     Model = message.Model ?? string.Empty,
                     Name = message.Name ?? string.Empty,
+                    ModuleId = message.ModuleId ?? string.Empty,
                     OutputId = message.OutputId ?? string.Empty,
                     Result = result,
                 });
@@ -168,7 +173,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
             {
                 result = isConfigRunning()
                     ? "ConfigRunning"
-                    : prepareWindow(message.Model, message.Name, message.DisplayId, message.Prepare).ToString();
+                    : prepareWindow(message.Model, message.Name, message.ModuleId, message.DisplayId, message.Prepare).ToString();
             }
             catch (Exception ex)
             {
@@ -182,6 +187,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 {
                     Model = message.Model ?? string.Empty,
                     Name = message.Name ?? string.Empty,
+                    ModuleId = message.ModuleId ?? string.Empty,
                     OutputId = message.DisplayId ?? string.Empty,
                     Result = result,
                 });
@@ -199,7 +205,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
 
             try
             {
-                endOutputTest(message.Model, message.Name);
+                endOutputTest(message.Model, message.Name, message.ModuleId);
             }
             catch (Exception ex)
             {
@@ -208,7 +214,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         }
 
         /// <summary>
-        /// Sends the dialog the guided capture checklist of a model, built from its device file. A model without a
+        /// Sends the dialog the guided capture checklist of a model or of a chained module, built from its device file. A model or module without a
         /// device file gets an empty list. A failure is logged and never thrown.
         /// </summary>
         public void Handle(CommandRequestCpFlightChecklist message)
@@ -217,8 +223,9 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
 
             try
             {
-                var device = findDevice(message.Model);
-                var steps = CpFlightCaptureChecklist.Build(device)
+                var isModule = !string.IsNullOrEmpty(message.ModuleId);
+                var device = isModule ? findModule(message.ModuleId) : findDevice(message.Model);
+                var steps = CpFlightCaptureChecklist.Build(device, CpFlightFamilyCatalog.Checklist)
                     .Select(step => new CpFlightChecklistStepInfo
                     {
                         Kind = step.Kind.ToString(),
@@ -226,6 +233,9 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                         DisplayId = step.DisplayId,
                         BeforeTest = step.BeforeTest.ToList(),
                         StartValue = step.StartValue,
+                        Positions = step.Positions.ToList(),
+                        Value = step.Value,
+                        Count = step.Count,
                     })
                     .ToList();
 
@@ -240,6 +250,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 publishChecklist(new CpFlightChecklistUpdate
                 {
                     Model = message.Model,
+                    ModuleId = message.ModuleId ?? string.Empty,
                     Steps = steps,
                     OutputSteps = outputSteps,
                     DisplaySteps = displaySteps,
@@ -313,6 +324,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                         Name = state.Name,
                         IsActive = state.IsActive,
                         FileName = state.FileName,
+                        Modules = state.Modules.Select(module => new CpFlightCaptureModuleInfo { Id = module.Id, Name = module.Name }).ToList(),
                     })
                     .ToList();
 

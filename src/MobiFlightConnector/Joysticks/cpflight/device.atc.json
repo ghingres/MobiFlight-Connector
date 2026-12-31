@@ -24,7 +24,7 @@
     {"Id": "XPNDR FAIL", "States": {"0": "E0ATCB", "1": "E0ATCBP"}}
   ],
   "Values": [
-    {"Id": "CODE", "Label": "TRANSPONDER CODE", "Commands": ["E003542"], "Kind": "TransponderCode", "AxisId": 48, "Writable": true, "Min": 0, "Max": 7777,
+    {"Id": "CODE", "Label": "TRANSPONDER CODE", "Commands": ["E003542"], "Kind": "TransponderCode", "AxisId": 48, "Writable": true, "Min": 0, "Max": 7777, "TestValues": [ "1234", "7000" ],
      "Description": "The panel sends the code when it is set. A config gets it as a number, so 0021 is 21. A config can write it back, so the panel shows what the simulator has; a code with an 8 or a 9 is ignored."}
   ]
 }

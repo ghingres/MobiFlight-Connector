@@ -223,6 +223,7 @@ namespace MobiFlightCpFlight.Protocol
             public bool Writable { get; set; }
             public double Min { get; set; }
             public double Max { get; set; }
+            public List<string> TestValues { get; set; } = [];
             public string Description { get; set; }
         }
 
@@ -392,7 +393,7 @@ namespace MobiFlightCpFlight.Protocol
             if (keys.Count == 0 && !canDoWithoutKeys) problems.Add("Keys is empty; only the file of a module that has Encoders or Displays can do without keys.");
 
             var values = file.Values.Select(entry => new CpFlightValueInfo(entry.Id, entry.Label, entry.Kind, entry.AxisId, entry.Commands,
-                entry.Writable, entry.Min, entry.Max, entry.Description)).ToList();
+                entry.Writable, entry.Min, entry.Max, entry.Description, entry.TestValues)).ToList();
             problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values, encoders));
             var cdu = ToCdu(file, sideIndex);
             if (cdu is not null) problems.AddRange(CpFlightCduValidator.Validate(cdu, keys, outputs));

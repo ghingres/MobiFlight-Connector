@@ -167,6 +167,32 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        [DataRow("", 3, 2)]
+        [DataRow("\"Checklist\": { \"KnobClicks\": 5 }, ", 5, 2)]
+        [DataRow("\"Checklist\": { \"KnobClicks\": 5, \"HoldSeconds\": 4 }, ", 5, 4)]
+        public void ParseConfig_ShouldGiveTheChecklistNumbersOrTheirDefaults_WhenTheTextIsValid(string checklistEntry, int knobClicks, int holdSeconds)
+        {
+            // Arrange
+            var json = ConfigJson(string.Empty).Replace("{ \"Families\"", "{ " + checklistEntry + "\"Families\"");
+
+            // Act
+            var config = CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName);
+
+            // Assert
+            Assert.AreEqual((knobClicks, holdSeconds), (config.Checklist.KnobClicks, config.Checklist.HoldSeconds));
+        }
+
+        [TestMethod]
+        public void ParseConfig_ShouldFail_WhenAChecklistNumberIsOutOfRange()
+        {
+            // Arrange
+            var json = ConfigJson(string.Empty).Replace("{ \"Families\"", "{ \"Checklist\": { \"KnobClicks\": 0 }, \"Families\"");
+
+            // Act and assert
+            Assert.ThrowsExactly<CpFlightDeviceDescriptionException>(() => CpFlightFamilyCatalog.ParseConfig(json, LoadShippedSchema(), SourceName));
+        }
+
+        [TestMethod]
         public void ParseConfig_ShouldFail_WhenNoFamilyListsTheDefaultModel()
         {
             // Arrange

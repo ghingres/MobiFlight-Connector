@@ -24,21 +24,43 @@ checklist are in place.
 Under the note box, a panel whose model has a device file shows a **Guided checklist**: one control at a time, with an
 instruction such as "Press and release N1, then wait one second." Press **Done** after you did it, or **Skip (not on
 my panel)** if the control does not exist on your unit. **Previous** goes back a step. Each Done or Skip writes a note
-to the capture file, for example `STEP 3/28 Button C/O: done`, so the traffic just before the note belongs to that control.
+to the capture file, for example `STEP 3/29 Button C/O: done`, so the traffic just before the note belongs to that control.
 
-The steps are built from the device file (`device.mcp737el.json` and its siblings), in this order:
-1. every **button** (momentary key), by button number: press and release it;
-2. every **switch** (a pair of "on" and "off" keys counts as one), by button number: flip it, wait, flip it back. The name is
-   the `GroupLabel` of the two keys;
-3. every **numeric window** (display), by command: turn its knob one click right, then one click left. When the window's
-   entry lists `BeforeTest` outputs or a `StartValue` (the V/S window does), MobiFlight sets them when the step comes up:
-   the V/S window and LED go on and the window shows 1800, and the step says so. You only turn the knob. **Done**,
-   **Skip** or **Previous** set the entry's `AfterTest` outputs (V/S LED and window off). Closing the dialog clears the
-   window too, and opening it again prepares the current step again. Nothing is sent while a config runs.
+**Modules.** When modules are chained to the panel (EFIS, radios, audio), the list **Panels to test** shows the panel and
+every connected module, with how far each one is ("Step 4 of 21", "Finished, 1 skipped · output test done"). Click one to
+work on it; its checklist and, when it has lights, its output test appear below. When its last step is done, **Next
+panel** goes on with the next one that is not finished. The notes name the module: `STEP EFI1 4/21 Selector ND MODE CAPT: done`
+and `STEP out ASP1 2/8 MIC VHF 2 LED: lit`. All of it is in the one capture file of the panel. The dialog names that file
+at the bottom of the card. The list is there only when a module is connected; a module that is missing from it was
+not found, and the note box is the way to record what it sends.
+
+The place in each checklist is kept while MobiFlight runs, also when the dialog is closed. A new start of MobiFlight starts
+at step 1 and writes a new capture file, so send every file then, and there is no need to repeat a finished panel.
+
+The steps are built from the device file of the panel or the module, in this order:
+
+| Step | From the device file | What the owner does |
+|---|---|---|
+| `Button` | a `Momentary` key | press and release it |
+| `HoldButton` | a `Momentary` key with a `ReleaseCommand` | hold it for `HoldSeconds`, then let go |
+| `Switch` | a `SwitchOn` and `SwitchOff` pair (one step, named by the `GroupLabel`) | flip it, wait, flip it back |
+| `Selector` | the `Position` keys with one `GroupLabel` | turn it to every position, which the step names |
+| `Knob` | a window with an encoder of the same command | turn it one click right, then one click left |
+| `NumberKnob` | an `Absolute` encoder without a window (the bank angle) | turn it to every position |
+| `StepKnob`, `StepKnobFast` | a `Relative` encoder (MINS, BARO) | `KnobClicks` slow clicks each way; then once quickly each way |
+| `RangeKnob` | a `Position` encoder | turn it from end to end |
+| `RangeKnobWithOff` | a `Position` encoder with `OffAbove` | the same, then press it off and on |
+| `Value` | an entry of `Values`, one step per `TestValues` | set the value and send it |
+
+`KnobClicks` and `HoldSeconds` are in the `Checklist` section of the configuration file (see [config-file.md](config-file.md)).
+
+When a window's entry lists `BeforeTest` outputs or a `StartValue` (the V/S window does), MobiFlight sets them when the
+step comes up: the V/S window and LED go on and the window shows 1800, and the step says so. You only turn the knob. **Done**,
+**Skip** or **Previous** set the entry's `AfterTest` outputs (V/S LED and window off). Closing the dialog or choosing another
+panel clears the window too, and coming back prepares the current step again. Nothing is sent while a config runs.
 
 A new device file therefore gets a checklist without any code. A model that has no device file gets only the free note
 box. The checklist text is translated; the notes in the capture file are always English, because the developers read them.
-Where a model's file lists no keys or windows, there is no checklist.
 
 The note box is enabled only while the capture is writing. If the capture stops (size limit, disk error) the section
 says **Recording stopped**. The dialog asks every 3 seconds which panels are capturing, so the display follows a panel that
@@ -118,7 +140,10 @@ before the bytes, so a reader can match what the panel did with what was sent.
 - `CpFlightOutputWriter.SetTestLed` remembers what the config wanted for a LED the first time the test touches it;
   `EndTest` sends those states back (off when the config wanted nothing). Windows are not touched by `EndTest`; the panel
 class sets their `AfterTest` outputs.
-- The test ends when it finishes, when Stop is pressed, when the panel is reset and when the dialog closes.
+- The test ends when it finishes, when Stop is pressed, when the panel is reset, when another
+  panel is chosen and when the dialog closes.
+- A module has an output test of its own. It lives in `CpFlightController`, the base class of the panel and its modules;
+  `CpFlightMcp737.FindTestTarget` finds the one a command is for by its `ModuleId`.
 
 ## What is never written
 

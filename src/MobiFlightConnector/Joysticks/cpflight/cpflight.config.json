@@ -2,6 +2,10 @@
   "$schema": "cpflight-config.schema.json",
   "$comment": "How to maintain this file: see the docs folder next to it (docs/config-file.md and docs/json-files.md).",
   "DefaultModel": "MCP737EL",
+  "Checklist": {
+    "KnobClicks": 3,
+    "HoldSeconds": 2
+  },
   "Families": [
     {
       "Id": "MCP",

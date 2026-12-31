@@ -54,6 +54,39 @@ const captureRefreshMs = 3000
 const panelKey = (panel: { Model: string; Name: string }) =>
   `${panel.Model}-${panel.Name}`
 
+/** What the owner is testing: a capturing panel itself (empty module id), or a module connected to it */
+type CaptureTarget = {
+  endpoint: CpFlightEndpoint
+  moduleId: string
+  name: string
+}
+
+/** The key of a target in the checklist progress and the output tests */
+const targetKey = (target: CaptureTarget) =>
+  target.moduleId === ""
+    ? panelKey(target.endpoint)
+    : `${panelKey(target.endpoint)}|${target.moduleId}`
+
+/** The key of the steps the backend sent: they are the same for every panel of one model */
+const stepsKey = (model: string, moduleId?: string) =>
+  moduleId ? `${model}|${moduleId}` : model
+
+const targetStepsKey = (target: CaptureTarget) =>
+  stepsKey(target.endpoint.Model, target.moduleId)
+
+/** The part of a command that says which panel or module it is for */
+const targetPayload = (target: CaptureTarget) => ({
+  Model: target.endpoint.Model,
+  Name: target.endpoint.Name,
+  ...(target.moduleId === "" ? {} : { ModuleId: target.moduleId }),
+})
+
+/** The start of a note in the capture file, which names the module when there is one */
+const notePrefix = (target: CaptureTarget) =>
+  target.moduleId === "" ? "" : `${target.moduleId} `
+
+type StepOutcome = "done" | "skipped"
+
 /** Where one panel is in the guided output test */
 type OutputTestState = {
   active: boolean
@@ -343,6 +376,95 @@ const CaptureOutputTest = ({
   )
 }
 
+/** How far one target is, for the list of panels to test */
+type TargetProgress = {
+  target: CaptureTarget
+  key: string
+  /** The step the owner is at; the number of steps or more means finished */
+  index: number
+  total: number
+  skipped: number
+  /** Undefined when the target has no outputs to test */
+  outputsTested?: boolean
+}
+
+const isTargetFinished = (progress: TargetProgress) =>
+  progress.index >= progress.total && progress.outputsTested !== false
+
+type CaptureTargetListProps = {
+  progress: TargetProgress[]
+  selectedKey: string
+  onSelect: (target: CaptureTarget) => void
+}
+
+/** The panels that can be tested over one connection, with how far each one is. A click chooses the one to test */
+const CaptureTargetList = ({
+  progress,
+  selectedKey,
+  onSelect,
+}: CaptureTargetListProps) => {
+  const { t } = useTranslation("controller-management")
+  const base = "ControllerManagement.CpFlight.Capture.Targets"
+  const position = progress.findIndex((entry) => entry.key === selectedKey)
+  // The first unfinished one below the chosen one; after the last one it starts again at the top
+  const next = [
+    ...progress.slice(position + 1),
+    ...progress.slice(0, Math.max(position, 0)),
+  ].find((entry) => !isTargetFinished(entry))
+  // The output test is not waited for: it is refused while a config runs
+  const areStepsDone =
+    position >= 0 && progress[position].index >= progress[position].total
+
+  const statusOf = (entry: TargetProgress) => {
+    if (entry.total === 0) return t(`${base}.NoSteps`)
+    if (entry.index >= entry.total)
+      return entry.skipped > 0
+        ? t(`${base}.FinishedSkipped`, { skipped: entry.skipped })
+        : t(`${base}.Finished`)
+    if (entry.index === 0) return t(`${base}.NotStarted`)
+    return t(`${base}.Progress`, {
+      current: entry.index + 1,
+      total: entry.total,
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-1" data-testid="cpflight-capture-targets">
+      <span className="text-sm font-semibold">{t(`${base}.Title`)}</span>
+      <span className="text-muted-foreground text-sm">{t(`${base}.Hint`)}</span>
+      {progress.map((entry) => (
+        <Button
+          key={entry.key}
+          variant={entry.key === selectedKey ? "secondary" : "ghost"}
+          size="sm"
+          className="justify-between"
+          aria-pressed={entry.key === selectedKey}
+          onClick={() => onSelect(entry.target)}
+        >
+          <span>{entry.target.name}</span>
+          <span className="text-muted-foreground font-normal">
+            {statusOf(entry)}
+            {entry.outputsTested !== undefined &&
+              ` · ${t(`${base}.${entry.outputsTested ? "OutputsTested" : "OutputsToTest"}`)}`}
+          </span>
+        </Button>
+      ))}
+      {areStepsDone && next && (
+        <div>
+          <Button size="sm" onClick={() => onSelect(next.target)}>
+            {t(`${base}.Next`, { name: next.target.name })}
+          </Button>
+        </div>
+      )}
+      {progress.every(isTargetFinished) && (
+        <span role="status" className="text-sm font-semibold">
+          {t(`${base}.AllFinished`)}
+        </span>
+      )}
+    </div>
+  )
+}
+
 type CaptureChecklistProps = {
   panelName: string
   steps: CpFlightChecklistStep[]
@@ -395,7 +517,14 @@ const CaptureChecklist = ({
           <span className="text-sm">
             {t(
               `ControllerManagement.CpFlight.Capture.Checklist.Instruction.${step.Kind}`,
-              { label: step.Label },
+              {
+                label: step.Label,
+                positions: (step.Positions ?? []).join(", "),
+                value:
+                  step.Value ||
+                  t("ControllerManagement.CpFlight.Capture.Checklist.AnyValue"),
+                number: step.Count ?? 0,
+              },
             )}
           </span>
           {step.Kind === "Knob" &&
@@ -491,6 +620,14 @@ const CpFlightSettingsDialog = () => {
     Record<string, CpFlightChecklistStep[]>
   >({})
   const [stepIndexes, setStepIndexes] = useState<Record<string, number>>({})
+  // How each step ended, by target and step; going back and doing a step again replaces its outcome
+  const [stepOutcomes, setStepOutcomes] = useState<
+    Record<string, Record<number, StepOutcome>>
+  >({})
+  // The module the owner is testing, by panel; none means the panel itself
+  const [selectedModules, setSelectedModules] = useState<
+    Record<string, string>
+  >({})
   const requestedChecklists = useRef<Set<string>>(new Set())
 
   // The LEDs the output test may switch, per model, and the test of each panel
@@ -585,15 +722,15 @@ const CpFlightSettingsDialog = () => {
     const update = message.payload as CpFlightChecklistUpdate
     setChecklists((current) => ({
       ...current,
-      [update.Model]: update.Steps ?? [],
+      [stepsKey(update.Model, update.ModuleId)]: update.Steps ?? [],
     }))
     setWindowOutputs((current) => ({
       ...current,
-      [update.Model]: update.WindowOutputs ?? [],
+      [stepsKey(update.Model, update.ModuleId)]: update.WindowOutputs ?? [],
     }))
     setOutputSteps((current) => ({
       ...current,
-      [update.Model]: [
+      [stepsKey(update.Model, update.ModuleId)]: [
         ...(update.OutputSteps ?? []).map(
           (step): OutputTestStep => ({
             kind: "Led",
@@ -620,7 +757,9 @@ const CpFlightSettingsDialog = () => {
     if (result.Result === "Ok") return
     setOutputTests((current) => ({
       ...current,
-      [panelKey(result)]: {
+      [result.ModuleId
+        ? `${panelKey(result)}|${result.ModuleId}`
+        : panelKey(result)]: {
         active: false,
         index: 0,
         finished: false,
@@ -629,22 +768,75 @@ const CpFlightSettingsDialog = () => {
     }))
   })
 
-  // Ask for the checklist of a model once, when a panel of that model is stored as capturing
-  const capturingModels = (stored?.Endpoints ?? [])
-    .filter((endpoint) => endpoint.CaptureTraffic)
-    .map((endpoint) => endpoint.Model)
-    .join(",")
+  const capturingEndpoints = (stored?.Endpoints ?? []).filter(
+    (endpoint) => endpoint.CaptureTraffic,
+  )
+
+  /** What can be tested over the connection of a panel: the panel itself, then the modules connected to it */
+  const targetsOf = (endpoint: CpFlightEndpoint): CaptureTarget[] => {
+    const status = captures.find(
+      (capture) => panelKey(capture) === panelKey(endpoint),
+    )
+    return [
+      {
+        endpoint,
+        moduleId: "",
+        name: `${endpoint.Model} ${endpoint.Name}`,
+      },
+      ...(status?.Modules ?? []).map((module) => ({
+        endpoint,
+        moduleId: module.Id,
+        name: module.Name,
+      })),
+    ]
+  }
+
+  /** The target the owner chose; the panel itself when the module is not connected (any more) */
+  const selectedTargetOf = (endpoint: CpFlightEndpoint) => {
+    const targets = targetsOf(endpoint)
+    const moduleId = selectedModules[panelKey(endpoint)] ?? ""
+    return targets.find((target) => target.moduleId === moduleId) ?? targets[0]
+  }
+
+  const progressOf = (target: CaptureTarget): TargetProgress => {
+    const key = targetKey(target)
+    const outputs = outputSteps[targetStepsKey(target)] ?? []
+    return {
+      target,
+      key,
+      index: stepIndexes[key] ?? 0,
+      total: checklists[targetStepsKey(target)]?.length ?? 0,
+      skipped: Object.values(stepOutcomes[key] ?? {}).filter(
+        (outcome) => outcome === "skipped",
+      ).length,
+      outputsTested:
+        outputs.length === 0 ? undefined : outputTests[key]?.finished === true,
+    }
+  }
+
+  // Ask for the checklist of a model once, when a panel of that model is stored as capturing, and of each module once,
+  // when it is connected. The text is what the effect depends on: the list itself is a new one on every render.
+  const neededChecklists = JSON.stringify(
+    capturingEndpoints
+      .flatMap(targetsOf)
+      .map((target) => [target.endpoint.Model, target.moduleId]),
+  )
   useEffect(() => {
-    if (!isOpen || capturingModels === "") return
-    capturingModels.split(",").forEach((model) => {
-      if (requestedChecklists.current.has(model)) return
-      requestedChecklists.current.add(model)
+    if (!isOpen) return
+    const needed = JSON.parse(neededChecklists) as [string, string][]
+    needed.forEach(([model, moduleId]) => {
+      const key = stepsKey(model, moduleId)
+      if (requestedChecklists.current.has(key)) return
+      requestedChecklists.current.add(key)
       messageExchange.publish({
         key: "CommandRequestCpFlightChecklist",
-        payload: { Model: model },
+        payload: {
+          Model: model,
+          ...(moduleId === "" ? {} : { ModuleId: moduleId }),
+        },
       })
     })
-  }, [isOpen, capturingModels])
+  }, [isOpen, neededChecklists])
 
   // While the dialog is open, ask now and then which panels capture
   useEffect(() => {
@@ -666,7 +858,7 @@ const CpFlightSettingsDialog = () => {
 
   /** Asks the backend to prepare or clear the window of a knob step; nothing is sent for a step that prepares nothing */
   const prepareStepWindow = (
-    endpoint: CpFlightEndpoint,
+    target: CaptureTarget,
     step: CpFlightChecklistStep | undefined,
     prepare: boolean,
   ) => {
@@ -674,8 +866,7 @@ const CpFlightSettingsDialog = () => {
     messageExchange.publish({
       key: "CommandPrepareCpFlightWindow",
       payload: {
-        Model: endpoint.Model,
-        Name: endpoint.Name,
+        ...targetPayload(target),
         DisplayId: step.DisplayId ?? "",
         Prepare: prepare,
       },
@@ -683,9 +874,9 @@ const CpFlightSettingsDialog = () => {
   }
 
   /** The step the owner is on now in the checklist of a panel, when it is a knob step that prepares its window */
-  const currentWindowStep = (endpoint: CpFlightEndpoint) => {
+  const currentWindowStep = (target: CaptureTarget) => {
     const step =
-      checklists[endpoint.Model]?.[stepIndexes[panelKey(endpoint)] ?? 0]
+      checklists[targetStepsKey(target)]?.[stepIndexes[targetKey(target)] ?? 0]
     return preparesWindow(step) ? step : undefined
   }
 
@@ -697,24 +888,29 @@ const CpFlightSettingsDialog = () => {
       payload: {},
     })
     // The checklist stays where it was, so a knob step that was cleared when the dialog closed is prepared again
-    ;(stored?.Endpoints ?? [])
-      .filter((endpoint) => endpoint.CaptureTraffic)
-      .forEach((endpoint) =>
-        prepareStepWindow(endpoint, currentWindowStep(endpoint), true),
+    capturingEndpoints
+      .map(selectedTargetOf)
+      .forEach((target) =>
+        prepareStepWindow(target, currentWindowStep(target), true),
       )
   }
 
   /** Tells the backend to put the LEDs of every running output test back, and to clear the window of a knob step */
   const endAllOutputTests = () => {
-    ;(stored?.Endpoints ?? []).forEach((endpoint) => {
-      const isTesting = outputTests[panelKey(endpoint)]?.active === true
-      if (!isTesting && !currentWindowStep(endpoint)) return
+    ;(stored?.Endpoints ?? []).map(selectedTargetOf).forEach((target) => {
+      const isTesting = outputTests[targetKey(target)]?.active === true
+      if (!isTesting && !currentWindowStep(target)) return
       messageExchange.publish({
         key: "CommandEndCpFlightOutputTest",
-        payload: { Model: endpoint.Model, Name: endpoint.Name },
+        payload: targetPayload(target),
       })
     })
-    setOutputTests({})
+    // A finished test stays finished, so the list of panels still says so when the dialog opens again
+    setOutputTests((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([, test]) => test.finished),
+      ),
+    )
   }
 
   const closeDialog = () => {
@@ -753,33 +949,50 @@ const CpFlightSettingsDialog = () => {
 
   /** Writes the checklist step as a note (in English: the file is read by the developers) and moves on */
   const finishStep = (
-    endpoint: CpFlightEndpoint,
+    target: CaptureTarget,
     steps: CpFlightChecklistStep[],
     index: number,
-    outcome: "done" | "skipped",
+    outcome: StepOutcome,
   ) => {
     const step = steps[index]
     messageExchange.publish({
       key: "CommandAddCpFlightCaptureMark",
       payload: {
-        Model: endpoint.Model,
-        Name: endpoint.Name,
-        Text: `STEP ${index + 1}/${steps.length} ${step.Kind} ${step.Label}: ${outcome}`,
+        ...targetPayload(target),
+        Text: `STEP ${notePrefix(target)}${index + 1}/${steps.length} ${step.Kind} ${step.Label}${step.Value ? ` ${step.Value}` : ""}: ${outcome}`,
       },
     })
-    goToStep(endpoint, steps, index, index + 1)
+    const key = targetKey(target)
+    setStepOutcomes((current) => ({
+      ...current,
+      [key]: { ...current[key], [index]: outcome },
+    }))
+    goToStep(target, steps, index, index + 1)
   }
 
   /** Moves the checklist of a panel to another step: the window of the step left is cleared, the next one is prepared */
   const goToStep = (
-    endpoint: CpFlightEndpoint,
+    target: CaptureTarget,
     steps: CpFlightChecklistStep[],
     from: number,
     to: number,
   ) => {
-    prepareStepWindow(endpoint, steps[from], false)
-    prepareStepWindow(endpoint, steps[to], true)
-    setStepIndexes({ ...stepIndexes, [panelKey(endpoint)]: to })
+    prepareStepWindow(target, steps[from], false)
+    prepareStepWindow(target, steps[to], true)
+    setStepIndexes({ ...stepIndexes, [targetKey(target)]: to })
+  }
+
+  /** Goes on with another panel or module: what was switched on for the one before is switched off first */
+  const selectTarget = (target: CaptureTarget) => {
+    const previous = selectedTargetOf(target.endpoint)
+    if (targetKey(previous) === targetKey(target)) return
+    if (outputTests[targetKey(previous)]?.active) stopOutputTest(previous)
+    prepareStepWindow(previous, currentWindowStep(previous), false)
+    prepareStepWindow(target, currentWindowStep(target), true)
+    setSelectedModules({
+      ...selectedModules,
+      [panelKey(target.endpoint)]: target.moduleId,
+    })
   }
 
   const resetPanel = (endpoint: CpFlightEndpoint) => {
@@ -787,14 +1000,20 @@ const CpFlightSettingsDialog = () => {
       key: "CommandResetCpFlightPanel",
       payload: { Model: endpoint.Model, Name: endpoint.Name },
     })
-    // A reset ends the output test in the backend too
-    setOutputTests({ ...outputTests, [panelKey(endpoint)]: idleOutputTest })
+    // A reset ends the output test in the backend too, also the one of a module
+    const running = targetsOf(endpoint)
+      .map(targetKey)
+      .filter((key) => outputTests[key] && !outputTests[key].finished)
+    setOutputTests({
+      ...outputTests,
+      ...Object.fromEntries(running.map((key) => [key, idleOutputTest])),
+    })
     setLastResetPanel(panelKey(endpoint))
   }
 
   /** Switches a LED, or shows the test value in a window. A window is put back when the test ends, not here */
   const showTestStep = (
-    endpoint: CpFlightEndpoint,
+    target: CaptureTarget,
     step: OutputTestStep,
     on: boolean,
   ) => {
@@ -802,8 +1021,7 @@ const CpFlightSettingsDialog = () => {
     messageExchange.publish({
       key: "CommandSetCpFlightTestOutput",
       payload: {
-        Model: endpoint.Model,
-        Name: endpoint.Name,
+        ...targetPayload(target),
         OutputId: step.id,
         On: on,
         ...(step.kind === "Display" ? { Value: step.value } : {}),
@@ -813,11 +1031,11 @@ const CpFlightSettingsDialog = () => {
 
   /** Switches a window output on or off for an input test. It stays as it is until the owner changes it again */
   const switchWindowOutput = (
-    endpoint: CpFlightEndpoint,
+    target: CaptureTarget,
     outputId: string,
     on: boolean,
   ) => {
-    const key = panelKey(endpoint)
+    const key = targetKey(target)
     // A refusal shown for an earlier press is out of date now
     if (outputTests[key]?.refusal) {
       setOutputTests({ ...outputTests, [key]: idleOutputTest })
@@ -825,8 +1043,7 @@ const CpFlightSettingsDialog = () => {
     messageExchange.publish({
       key: "CommandSetCpFlightTestOutput",
       payload: {
-        Model: endpoint.Model,
-        Name: endpoint.Name,
+        ...targetPayload(target),
         OutputId: outputId,
         On: on,
         LeaveAsIs: true,
@@ -834,55 +1051,51 @@ const CpFlightSettingsDialog = () => {
     })
   }
 
-  const startOutputTest = (
-    endpoint: CpFlightEndpoint,
-    steps: OutputTestStep[],
-  ) => {
+  const startOutputTest = (target: CaptureTarget, steps: OutputTestStep[]) => {
     setOutputTests({
       ...outputTests,
-      [panelKey(endpoint)]: { ...idleOutputTest, active: true },
+      [targetKey(target)]: { ...idleOutputTest, active: true },
     })
-    showTestStep(endpoint, steps[0], true)
+    showTestStep(target, steps[0], true)
   }
 
   /** Writes the owner's answer as a note, switches the LED off and moves to the next one (or ends the test) */
   const answerOutput = (
-    endpoint: CpFlightEndpoint,
+    target: CaptureTarget,
     steps: OutputTestStep[],
     index: number,
     outcome: "lit" | "not lit" | "other" | "yes" | "no",
     note?: string,
   ) => {
-    const key = panelKey(endpoint)
+    const key = targetKey(target)
     messageExchange.publish({
       key: "CommandAddCpFlightCaptureMark",
       payload: {
-        Model: endpoint.Model,
-        Name: endpoint.Name,
-        Text: `STEP out ${index + 1}/${steps.length} ${outputStepText(steps[index])}: ${outcome}${note ? ` - ${note}` : ""}`,
+        ...targetPayload(target),
+        Text: `STEP out ${notePrefix(target)}${index + 1}/${steps.length} ${outputStepText(steps[index])}: ${outcome}${note ? ` - ${note}` : ""}`,
       },
     })
-    showTestStep(endpoint, steps[index], false)
+    showTestStep(target, steps[index], false)
 
     if (index + 1 < steps.length) {
-      showTestStep(endpoint, steps[index + 1], true)
+      showTestStep(target, steps[index + 1], true)
       setOutputTests({
         ...outputTests,
         [key]: { ...idleOutputTest, active: true, index: index + 1 },
       })
     } else {
-      stopOutputTest(endpoint, true)
+      stopOutputTest(target, true)
     }
   }
 
-  const stopOutputTest = (endpoint: CpFlightEndpoint, finished = false) => {
+  const stopOutputTest = (target: CaptureTarget, finished = false) => {
     messageExchange.publish({
       key: "CommandEndCpFlightOutputTest",
-      payload: { Model: endpoint.Model, Name: endpoint.Name },
+      payload: targetPayload(target),
     })
     setOutputTests((current) => ({
       ...current,
-      [panelKey(endpoint)]: { ...idleOutputTest, finished },
+      [targetKey(target)]: { ...idleOutputTest, finished },
     }))
   }
 
@@ -1394,6 +1607,10 @@ const CpFlightSettingsDialog = () => {
                         (capture) => panelKey(capture) === key,
                       )
                       const canMark = status?.IsActive === true
+                      const progress = targetsOf(endpoint).map(progressOf)
+                      const selected = selectedTargetOf(endpoint)
+                      const selectedKey = targetKey(selected)
+                      const selectedSteps = targetStepsKey(selected)
                       return (
                         <div
                           key={key}
@@ -1470,72 +1687,90 @@ const CpFlightSettingsDialog = () => {
                               )}
                             </span>
                           )}
-                          {(checklists[endpoint.Model]?.length ?? 0) > 0 && (
+                          {progress.length > 1 && (
+                            <CaptureTargetList
+                              progress={progress}
+                              selectedKey={selectedKey}
+                              onSelect={selectTarget}
+                            />
+                          )}
+                          {(checklists[selectedSteps]?.length ?? 0) > 0 && (
                             <CaptureChecklist
-                              panelName={panelName}
-                              steps={checklists[endpoint.Model]}
-                              index={stepIndexes[key] ?? 0}
+                              panelName={selected.name}
+                              steps={checklists[selectedSteps]}
+                              index={stepIndexes[selectedKey] ?? 0}
                               enabled={canMark}
                               onDone={(index) =>
                                 finishStep(
-                                  endpoint,
-                                  checklists[endpoint.Model],
+                                  selected,
+                                  checklists[selectedSteps],
                                   index,
                                   "done",
                                 )
                               }
                               onSkip={(index) =>
                                 finishStep(
-                                  endpoint,
-                                  checklists[endpoint.Model],
+                                  selected,
+                                  checklists[selectedSteps],
                                   index,
                                   "skipped",
                                 )
                               }
                               onGoTo={(index) =>
                                 goToStep(
-                                  endpoint,
-                                  checklists[endpoint.Model],
-                                  stepIndexes[key] ?? 0,
+                                  selected,
+                                  checklists[selectedSteps],
+                                  stepIndexes[selectedKey] ?? 0,
                                   index,
                                 )
                               }
                             />
                           )}
-                          {(outputSteps[endpoint.Model]?.length ?? 0) > 0 && (
+                          {(outputSteps[selectedSteps]?.length ?? 0) > 0 && (
                             <CaptureOutputTest
-                              panelName={panelName}
-                              steps={outputSteps[endpoint.Model]}
-                              test={outputTests[key] ?? idleOutputTest}
+                              panelName={selected.name}
+                              steps={outputSteps[selectedSteps]}
+                              test={outputTests[selectedKey] ?? idleOutputTest}
                               enabled={canMark}
                               onStart={() =>
                                 startOutputTest(
-                                  endpoint,
-                                  outputSteps[endpoint.Model],
+                                  selected,
+                                  outputSteps[selectedSteps],
                                 )
                               }
                               onAnswer={(index, outcome, note) =>
                                 answerOutput(
-                                  endpoint,
-                                  outputSteps[endpoint.Model],
+                                  selected,
+                                  outputSteps[selectedSteps],
                                   index,
                                   outcome,
                                   note,
                                 )
                               }
-                              onStop={() => stopOutputTest(endpoint)}
+                              onStop={() => stopOutputTest(selected)}
                             />
                           )}
-                          {(windowOutputs[endpoint.Model]?.length ?? 0) > 0 && (
+                          {(windowOutputs[selectedSteps]?.length ?? 0) > 0 && (
                             <CaptureWindowSwitches
-                              panelName={panelName}
-                              outputs={windowOutputs[endpoint.Model]}
+                              panelName={selected.name}
+                              outputs={windowOutputs[selectedSteps]}
                               enabled={canMark}
-                              refusal={outputTests[key]?.refusal}
+                              refusal={outputTests[selectedKey]?.refusal}
                               onSwitch={(outputId, on) =>
-                                switchWindowOutput(endpoint, outputId, on)
+                                switchWindowOutput(selected, outputId, on)
                               }
                             />
+                          )}
+                          {!!status?.FileName && (
+                            <span
+                              className="text-sm"
+                              data-testid="cpflight-capture-file"
+                            >
+                              {t(
+                                "ControllerManagement.CpFlight.Capture.SendFile",
+                                { file: status.FileName },
+                              )}
+                            </span>
                           )}
                         </div>
                       )

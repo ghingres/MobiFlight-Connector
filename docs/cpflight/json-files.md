@@ -165,4 +165,6 @@ connection defaults of each model and the table of module ids. See [config-file.
 | Change the baud rate of a model | the configuration file |
 | Add a module id that a panel chain reports | `Modules` in the configuration file |
 | Change a value the output test shows, or what a window needs switched on or off | `TestValues`, `StartValue`, `BeforeTest` and `AfterTest` of its display in the device file (no code) |
+| Change the frequency or code the guided checklist asks for | `TestValues` of the entry in `Values` of the device file (no code) |
+| Change how many clicks or seconds the guided checklist asks for | `Checklist` in the configuration file (no code) |
 | Make a value from a radio panel available | the `Values` section of the device file |

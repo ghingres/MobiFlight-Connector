@@ -8,7 +8,7 @@
     {"Command": "{TestOn}", "ReleaseCommand": "{TestOff}", "Button": 1, "Label": "{Name} TEST", "Kind": "Momentary"}
   ],
   "Values": [
-    {"Id": "FREQUENCY", "Label": "{Name} FREQUENCY", "Commands": ["E0{Offset}2"], "Kind": "ComFrequency", "AxisId": 48, "Writable": true, "Min": 118, "Max": 136.99,
+    {"Id": "FREQUENCY", "Label": "{Name} FREQUENCY", "Commands": ["E0{Offset}2"], "Kind": "ComFrequency", "AxisId": 48, "Writable": true, "Min": 118, "Max": 136.99, "TestValues": [ "121.500", "123.225" ],
      "Description": "The panel sends the frequency when it is set, in MHz with three decimals. The message has room for the 25 kHz channels only, not for all 8.33 kHz channels. A config can write the frequency back, so the panel shows what the simulator has."}
   ]
 }

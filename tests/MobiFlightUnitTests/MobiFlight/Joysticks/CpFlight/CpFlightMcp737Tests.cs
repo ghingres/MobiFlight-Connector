@@ -1300,11 +1300,12 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
             // Act
             var steps = CpFlightCaptureChecklist.Build(deviceDescription);
 
-            // Assert: 18 momentary keys, 4 switches (two keys each) and 6 windows, in that order.
-            Assert.HasCount(28, steps);
+            // Assert: 18 momentary keys, 4 switches (two keys each), 6 windows and the bank angle selector, in that order.
+            Assert.HasCount(29, steps);
             Assert.AreEqual(18, steps.Count(step => step.Kind == CpFlightChecklistStepKind.Button));
             Assert.AreEqual(4, steps.Count(step => step.Kind == CpFlightChecklistStepKind.Switch));
             Assert.AreEqual(6, steps.Count(step => step.Kind == CpFlightChecklistStepKind.Knob));
+            Assert.AreEqual(CpFlightChecklistStepKind.NumberKnob, steps[^1].Kind);
             Assert.AreEqual("SPD INTV", steps[0].Label);
             CollectionAssert.AreEqual(
                 new[] { "FD F/O", "A/T ARM", "FD CAPT", "A/P DISENGAGE" },

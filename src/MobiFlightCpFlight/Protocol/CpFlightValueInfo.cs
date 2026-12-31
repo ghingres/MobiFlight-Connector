@@ -111,6 +111,12 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>Optional longer explanation, shown in the generated documentation.</summary>
         public string Description { get; }
 
+        /// <summary>
+        /// The values the guided checklist asks the owner to set on the panel, in this order, for example "110.30". Empty when
+        /// any value will do.
+        /// </summary>
+        public IReadOnlyList<string> TestValues { get; }
+
         /// <summary>The commands that make up the value. Never empty.</summary>
         public IReadOnlyList<CpFlightValuePart> Parts { get; }
 
@@ -118,7 +124,8 @@ namespace MobiFlightCpFlight.Protocol
         public string Command => Parts[0].Command;
 
         public CpFlightValueInfo(string id, string label, CpFlightValueKind kind, int axisId, IEnumerable<string> commands,
-            bool writable = false, double min = 0, double max = 0, string description = "")
+            bool writable = false, double min = 0, double max = 0, string description = "",
+            IEnumerable<string> testValues = null)
         {
             ArgumentNullException.ThrowIfNull(id);
             ArgumentNullException.ThrowIfNull(commands);
@@ -131,6 +138,7 @@ namespace MobiFlightCpFlight.Protocol
             Min = min;
             Max = max;
             Description = description ?? string.Empty;
+            TestValues = (testValues ?? []).ToList();
             Parts = commands.Select(command => new CpFlightValuePart(command, CpFlightValueFormatter.EncodingOf(kind))).ToList();
 
             if (Parts.Count == 0)

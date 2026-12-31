@@ -1201,4 +1201,173 @@ test.describe("CPFlight panels dialog", () => {
       ])
     })
   })
+
+  test("CPFlight panels - Gives every connected module a guided checklist and an output test", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandRequestCpFlightChecklist")
+    await mobiFlightPage.trackCommand("CommandAddCpFlightCaptureMark")
+    await mobiFlightPage.trackCommand("CommandSetCpFlightTestOutput")
+    await mobiFlightPage.trackCommand("CommandEndCpFlightOutputTest")
+    await mobiFlightPage.initWithConnectedControllers()
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Endpoints: [{ ...elPanel, CaptureTraffic: true }],
+      },
+    })
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightCaptureUpdate",
+      payload: {
+        Captures: [
+          {
+            Model: "MCP737EL",
+            Name: "1",
+            IsActive: true,
+            FileName: "cpflight-capture_test.log",
+            Modules: [
+              { Id: "ATC1", Name: "CPFlight ATC737" },
+              { Id: "EFI1", Name: "CPFlight EFIS737 CAPT" },
+            ],
+          },
+        ],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+    const targets = dialog.getByTestId("cpflight-capture-targets")
+    const checklist = dialog.getByTestId("cpflight-capture-checklist")
+    const payloadsOf = async (key: string) =>
+      ((await mobiFlightPage.getTrackedCommands()) ?? [])
+        .filter((c) => c.key === key)
+        .map((c) => (c as { payload: Record<string, unknown> }).payload)
+
+    await test.step("Ask for the checklist of the panel and of each module", async () => {
+      await expect(targets.getByRole("button")).toHaveCount(3)
+      expect(await payloadsOf("CommandRequestCpFlightChecklist")).toEqual([
+        { Model: "MCP737EL" },
+        { Model: "MCP737EL", ModuleId: "ATC1" },
+        { Model: "MCP737EL", ModuleId: "EFI1" },
+      ])
+    })
+
+    await test.step("Finish the panel itself and go on with the next one", async () => {
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightChecklistUpdate",
+        payload: {
+          Model: "MCP737EL",
+          ModuleId: "",
+          Steps: [{ Kind: "Button", Label: "N1" }],
+          OutputSteps: [],
+        },
+      })
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightChecklistUpdate",
+        payload: {
+          Model: "MCP737EL",
+          ModuleId: "ATC1",
+          Steps: [
+            { Kind: "HoldButton", Label: "TEST", Count: 2 },
+            { Kind: "Value", Label: "TRANSPONDER CODE", Value: "1234" },
+          ],
+          OutputSteps: [{ Kind: "Led", Label: "XPNDR FAIL" }],
+        },
+      })
+      await mobiFlightPage.publishMessage({
+        key: "CpFlightChecklistUpdate",
+        payload: {
+          Model: "MCP737EL",
+          ModuleId: "EFI1",
+          Steps: [
+            {
+              Kind: "Selector",
+              Label: "ND MODE CAPT",
+              Positions: ["APP", "VOR", "MAP"],
+            },
+            { Kind: "StepKnob", Label: "BARO CAPT", Count: 3 },
+          ],
+          OutputSteps: [],
+        },
+      })
+      await dialog
+        .getByRole("button", { name: "Step done for MCP737EL 1" })
+        .click()
+      await targets
+        .getByRole("button", { name: "Next panel: CPFlight ATC737" })
+        .click()
+      await expect(
+        checklist.getByText(/Press TEST and hold it for 2 seconds/),
+      ).toBeVisible()
+    })
+
+    await test.step("The notes and the output test name the module", async () => {
+      await dialog
+        .getByRole("button", { name: "Skip step for CPFlight ATC737" })
+        .click()
+      await expect(
+        checklist.getByText(/Set TRANSPONDER CODE to 1234/),
+      ).toBeVisible()
+      await dialog
+        .getByRole("button", { name: "Step done for CPFlight ATC737" })
+        .click()
+      await dialog
+        .getByRole("button", { name: "Start output test for CPFlight ATC737" })
+        .click()
+      await dialog
+        .getByRole("button", { name: "CPFlight ATC737: LED is lit" })
+        .click()
+      await expect(
+        targets.getByRole("button", {
+          name: /ATC737.*Finished, 1 skipped.*output test done/,
+        }),
+      ).toBeVisible()
+    })
+
+    await test.step("Finish the last module", async () => {
+      await targets.getByRole("button", { name: /EFIS737 CAPT.*Not/ }).click()
+      await expect(
+        checklist.getByText(/one at a time.*APP, VOR, MAP/),
+      ).toBeVisible()
+      const done = dialog.getByRole("button", {
+        name: "Step done for CPFlight EFIS737 CAPT",
+      })
+      await done.click()
+      await expect(
+        checklist.getByText(/Turn BARO CAPT 3 slow clicks/),
+      ).toBeVisible()
+      await done.click()
+      await expect(targets.getByText(/Every panel is done/)).toBeVisible()
+      await expect(dialog.getByTestId("cpflight-capture-file")).toContainText(
+        "cpflight-capture_test.log",
+      )
+    })
+
+    await test.step("The commands were sent for the right panel or module", async () => {
+      const notes = await payloadsOf("CommandAddCpFlightCaptureMark")
+      expect(notes.map((note) => note.Text)).toEqual([
+        "STEP 1/1 Button N1: done",
+        "STEP ATC1 1/2 HoldButton TEST: skipped",
+        "STEP ATC1 2/2 Value TRANSPONDER CODE 1234: done",
+        "STEP out ATC1 1/1 XPNDR FAIL: lit",
+        "STEP EFI1 1/2 Selector ND MODE CAPT: done",
+        "STEP EFI1 2/2 StepKnob BARO CAPT: done",
+      ])
+      const switched = await payloadsOf("CommandSetCpFlightTestOutput")
+      expect(switched).toHaveLength(2)
+      expect(switched[0]).toMatchObject({
+        ModuleId: "ATC1",
+        OutputId: "XPNDR FAIL",
+        On: true,
+      })
+      expect(await payloadsOf("CommandEndCpFlightOutputTest")).toContainEqual({
+        Model: "MCP737EL",
+        Name: "1",
+        ModuleId: "ATC1",
+      })
+    })
+  })
 })

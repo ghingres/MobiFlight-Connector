@@ -270,6 +270,14 @@
           "AxisId": { "description": "The axis id in MobiFlight, which accepts 48 to 55 only. Unique among the encoders and values. Saved configs refer to an axis by this number, so do not change it on a panel in use.", "type": "integer", "minimum": 48, "maximum": 55 },
           "Writable": { "description": "The panel also accepts the value, so a config can write it like a display. Needs Min and Max. Default: false.", "type": "boolean" },
           "Min": { "description": "The lowest value sent to the panel, for example 108. A lower one is ignored, not sent as the limit.", "type": "number" },
+          "TestValues": {
+            "description": "The values the guided capture checklist asks the owner to set on the panel, in this order, for example 110.30 for a NAV radio. Each one must fit the Kind, and Min and Max of a Writable value; the loader checks that. Leave it out and the checklist asks for any value.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "Max": { "description": "The highest value sent to the panel.", "type": "number" },
           "Description": { "type": "string" }
         }

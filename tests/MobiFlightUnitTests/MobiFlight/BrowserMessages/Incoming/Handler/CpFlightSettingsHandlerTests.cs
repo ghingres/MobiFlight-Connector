@@ -677,7 +677,8 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                     new CpFlightKeyInfo("K018", "FD F/O OFF", CpFlightKeyKind.SwitchOff, groupLabel: "FD F/O"),
                 ],
                 [],
-                [new CpFlightDisplayInfo("V03", "LCD HEADING", "HEADING")]);
+                [new CpFlightDisplayInfo("V03", "LCD HEADING", "HEADING")],
+                encoders: [new CpFlightEncoderInfo("V03", "HEADING", 50)]);
             var checklistHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object, publishChecklist: published.Add,
                 findDevice: model => model == "MCP737EL" ? device : null);
@@ -828,7 +829,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var requests = new List<string>();
             var testHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                setTestOutput: (model, name, outputId, on, value, leaveAsIs) =>
+                setTestOutput: (model, name, moduleId, outputId, on, value, leaveAsIs) =>
                 {
                     requests.Add($"{outputId}|{value}");
                     return CpFlightTestOutputResult.Ok;
@@ -902,7 +903,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var answers = new List<CpFlightOutputTestResult>();
             var testHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                setTestOutput: (model, name, outputId, on, value, leaveAsIs) =>
+                setTestOutput: (model, name, moduleId, outputId, on, value, leaveAsIs) =>
                 {
                     switched.Add($"{model}|{name}|{outputId}|{on}");
                     return CpFlightTestOutputResult.Ok;
@@ -928,7 +929,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var answers = new List<CpFlightOutputTestResult>();
             var testHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                setTestOutput: (model, name, outputId, on, value, leaveAsIs) => { switched.Add(outputId); return CpFlightTestOutputResult.Ok; },
+                setTestOutput: (model, name, moduleId, outputId, on, value, leaveAsIs) => { switched.Add(outputId); return CpFlightTestOutputResult.Ok; },
                 isConfigRunning: () => true,
                 publishTestResult: answers.Add);
 
@@ -951,7 +952,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var answers = new List<CpFlightOutputTestResult>();
             var testHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                setTestOutput: (model, name, outputId, on, value, leaveAsIs) => panelAnswer,
+                setTestOutput: (model, name, moduleId, outputId, on, value, leaveAsIs) => panelAnswer,
                 isConfigRunning: () => false,
                 publishTestResult: answers.Add);
 
@@ -970,7 +971,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var answers = new List<CpFlightOutputTestResult>();
             var testHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                setTestOutput: (model, name, outputId, on, value, leaveAsIs) => throw new InvalidOperationException("port gone"),
+                setTestOutput: (model, name, moduleId, outputId, on, value, leaveAsIs) => throw new InvalidOperationException("port gone"),
                 isConfigRunning: () => false,
                 publishTestResult: answers.Add);
 
@@ -989,7 +990,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var requests = new List<string>();
             var testHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                setTestOutput: (model, name, outputId, on, value, leaveAsIs) =>
+                setTestOutput: (model, name, moduleId, outputId, on, value, leaveAsIs) =>
                 {
                     requests.Add($"{outputId}|{on}|{leaveAsIs}");
                     return CpFlightTestOutputResult.Ok;
@@ -1015,7 +1016,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var answers = new List<CpFlightOutputTestResult>();
             var windowHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                prepareWindow: (model, name, displayId, prepare) =>
+                prepareWindow: (model, name, moduleId, displayId, prepare) =>
                 {
                     requests.Add($"{model}|{name}|{displayId}|{prepare}");
                     return CpFlightTestOutputResult.Ok;
@@ -1044,7 +1045,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var answers = new List<CpFlightOutputTestResult>();
             var windowHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                prepareWindow: (model, name, displayId, prepare) =>
+                prepareWindow: (model, name, moduleId, displayId, prepare) =>
                 {
                     requests.Add(displayId);
                     return CpFlightTestOutputResult.Ok;
@@ -1067,7 +1068,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var answers = new List<CpFlightOutputTestResult>();
             var windowHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                prepareWindow: (model, name, displayId, prepare) => throw new InvalidOperationException("port gone"),
+                prepareWindow: (model, name, moduleId, displayId, prepare) => throw new InvalidOperationException("port gone"),
                 isConfigRunning: () => false,
                 publishTestResult: answers.Add);
 
@@ -1097,7 +1098,8 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
                         afterTest: [new CpFlightOutputRequirement("V/S", 0), new CpFlightOutputRequirement("V/S WINDOW", 0)],
                         startValue: "1800",
                         format: new CpFlightDisplayFormat(CpFlightDisplayFormatKind.SignedNumber, min: -6000, max: 6000, digits: 4)),
-                ]);
+                ],
+                encoders: [new CpFlightEncoderInfo("V03", "HEADING", 50), new CpFlightEncoderInfo("V05", "VERTICAL SPEED", 52)]);
             var checklistHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => device);
 
@@ -1120,7 +1122,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             // Arrange
             var ended = new List<string>();
             var endHandler = new CpFlightSettingsHandler(
-                () => mockExecutionManager.Object, endOutputTest: (model, name) => ended.Add($"{model}|{name}"));
+                () => mockExecutionManager.Object, endOutputTest: (model, name, moduleId) => ended.Add($"{model}|{name}"));
 
             // Act
             endHandler.Handle(new CommandEndCpFlightOutputTest { Model = "MCP737EL", Name = "1" });
@@ -1135,7 +1137,7 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             // Arrange
             var failingHandler = new CpFlightSettingsHandler(
                 () => mockExecutionManager.Object,
-                endOutputTest: (model, name) => throw new InvalidOperationException("port gone"));
+                endOutputTest: (model, name, moduleId) => throw new InvalidOperationException("port gone"));
 
             // Act
             failingHandler.Handle(new CommandEndCpFlightOutputTest { Model = "MCP737EL", Name = "1" });
@@ -1161,6 +1163,75 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             var stored = CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints);
             Assert.HasCount(1, stored);
             Assert.IsTrue(stored[0].CaptureTraffic);
+        }
+
+        #endregion
+
+        #region Checklists and output tests of chained modules
+
+        [TestMethod]
+        public void Handle_ShouldPublishTheChecklistOfTheModule_WhenTheRequestNamesOne()
+        {
+            // Arrange
+            var published = new List<CpFlightChecklistUpdate>();
+            var module = new CpFlightDeviceDescription("NAV737", "NAV radio",
+                [new CpFlightKeyInfo("Z00022", "NAV1 TEST", CpFlightKeyKind.Momentary, 1, releaseCommand: "Z00023")],
+                [], [],
+                values: [new CpFlightValueInfo("FREQUENCY", "NAV1 FREQUENCY", CpFlightValueKind.NavFrequency, 48, ["E003502"], testValues: ["110.30"])]);
+            var checklistHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishChecklist: published.Add, findDevice: model => null,
+                findModule: moduleId => moduleId == "NAV1" ? module : null);
+
+            // Act
+            checklistHandler.Handle(new CommandRequestCpFlightChecklist { Model = "MCP737PRO", ModuleId = "NAV1" });
+
+            // Assert
+            Assert.HasCount(1, published);
+            Assert.AreEqual("MCP737PRO", published[0].Model);
+            Assert.AreEqual("NAV1", published[0].ModuleId);
+            CollectionAssert.AreEqual(new[] { "HoldButton NAV1 TEST", "Value NAV1 FREQUENCY" },
+                published[0].Steps.Select(step => $"{step.Kind} {step.Label}").ToArray());
+            Assert.IsGreaterThan(0, published[0].Steps[0].Count);
+            Assert.AreEqual("110.30", published[0].Steps[1].Value);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldPassTheModuleOn_WhenAModuleOutputIsTested()
+        {
+            // Arrange
+            var calls = new List<string>();
+            var answers = new List<CpFlightOutputTestResult>();
+            var testHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object,
+                setTestOutput: (model, name, moduleId, outputId, on, value, leaveAsIs) => { calls.Add($"{moduleId} {outputId}"); return CpFlightTestOutputResult.Ok; },
+                endOutputTest: (model, name, moduleId) => calls.Add($"{moduleId} end"),
+                isConfigRunning: () => false, publishTestResult: answers.Add);
+
+            // Act
+            testHandler.Handle(new CommandSetCpFlightTestOutput { Model = "MCP737PRO", Name = "1", ModuleId = "ASP1", OutputId = "MIC PA LED", On = true });
+            testHandler.Handle(new CommandEndCpFlightOutputTest { Model = "MCP737PRO", Name = "1", ModuleId = "ASP1" });
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "ASP1 MIC PA LED", "ASP1 end" }, calls);
+            Assert.AreEqual("ASP1", answers.Single().ModuleId);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldListTheModulesOfACapturingPanel_WhenTheCapturesAreRequested()
+        {
+            // Arrange
+            var published = new List<CpFlightCaptureUpdate>();
+            var captureHandler = new CpFlightSettingsHandler(
+                () => mockExecutionManager.Object, publishCaptures: published.Add,
+                getCaptures: () => [new CpFlightCaptureState("MCP737PRO", "1", true, "a.log", [new CpFlightCaptureModule("EFI1", "CPFlight EFIS737 CAPT")])]);
+
+            // Act
+            captureHandler.Handle(new CommandRequestCpFlightCaptures());
+
+            // Assert
+            var module = published.Single().Captures.Single().Modules.Single();
+            Assert.AreEqual("EFI1", module.Id);
+            Assert.AreEqual("CPFlight EFIS737 CAPT", module.Name);
         }
 
         #endregion

@@ -121,12 +121,34 @@ export interface CpFlightCaptureStatus {
   IsActive: boolean
   /** The file name without its folder */
   FileName: string
+  /** The modules connected to the panel; each has a guided checklist of its own */
+  Modules?: CpFlightCaptureModule[]
+}
+
+/** A module chained to a capturing panel, e.g. an EFIS or a radio */
+export interface CpFlightCaptureModule {
+  /** e.g. "EFI1"; sent back with the commands for the module */
+  Id: string
+  /** The name in MobiFlight, e.g. "CPFlight EFIS737 CAPT" */
+  Name: string
 }
 
 /** One step of the guided capture checklist */
 export interface CpFlightChecklistStep {
   /** What the control is; the dialog words the instruction from it */
-  Kind: "Button" | "Switch" | "Knob" | "Led"
+  Kind:
+    | "Button"
+    | "Switch"
+    | "Knob"
+    | "HoldButton"
+    | "Selector"
+    | "StepKnob"
+    | "StepKnobFast"
+    | "NumberKnob"
+    | "RangeKnob"
+    | "RangeKnobWithOff"
+    | "Value"
+    | "Led"
   /** The name of the control, e.g. "HDG SEL" */
   Label: string
   /** Knob steps: the id of the window in the device file, sent back to prepare it */
@@ -135,11 +157,19 @@ export interface CpFlightChecklistStep {
   BeforeTest?: string[]
   /** Knob steps: the value MobiFlight writes to the window when the step starts */
   StartValue?: string
+  /** Selector steps: the names of the positions */
+  Positions?: string[]
+  /** Value steps: the value to set, e.g. "110.30"; empty when any value will do */
+  Value?: string
+  /** How many clicks to turn, or how many seconds to hold */
+  Count?: number
 }
 
 /** The guided capture checklist of one model; empty when the model has no device file */
 export interface CpFlightChecklistUpdate {
   Model: string
+  /** The module the steps belong to; empty for the panel itself */
+  ModuleId?: string
   Steps: CpFlightChecklistStep[]
   /** The plain LEDs the guided output test may switch, in file order (Kind "Led", Label is the output id) */
   OutputSteps: CpFlightChecklistStep[]
@@ -165,6 +195,8 @@ export interface CpFlightDisplayTestStep {
 export interface CpFlightOutputTestResult {
   Model: string
   Name: string
+  /** The module the request was for; empty for the panel itself */
+  ModuleId?: string
   OutputId: string
   /** "Ok", or why it was refused: "ConfigRunning", "NoPanel", "NotReady" or "NotAllowed" */
   Result: string

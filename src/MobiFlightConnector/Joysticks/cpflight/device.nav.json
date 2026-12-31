@@ -8,7 +8,7 @@
     {"Command": "{TestOn}", "ReleaseCommand": "{TestOff}", "Button": 1, "Label": "{Name} TEST", "Kind": "Momentary"}
   ],
   "Values": [
-    {"Id": "FREQUENCY", "Label": "{Name} FREQUENCY", "Commands": ["E0{Offset}2"], "Kind": "NavFrequency", "AxisId": 48, "Writable": true, "Min": 108, "Max": 117.97,
+    {"Id": "FREQUENCY", "Label": "{Name} FREQUENCY", "Commands": ["E0{Offset}2"], "Kind": "NavFrequency", "AxisId": 48, "Writable": true, "Min": 108, "Max": 117.97, "TestValues": [ "110.30", "113.65" ],
      "Description": "The panel sends the frequency when it is set, in MHz. A config can write it back, so the panel shows what the simulator has."}
   ]
 }

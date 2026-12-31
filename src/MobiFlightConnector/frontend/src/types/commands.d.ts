@@ -355,6 +355,8 @@ export interface CommandSetCpFlightTestOutput extends CommandMessageBase {
   payload: {
     Model: string
     Name: string
+    /** The module chained to the panel, e.g. "EFI1"; left out for the panel itself */
+    ModuleId?: string
     /** The id of the LED output, or of the display for a window */
     OutputId: string
     On: boolean
@@ -373,6 +375,8 @@ export interface CommandPrepareCpFlightWindow extends CommandMessageBase {
   payload: {
     Model: string
     Name: string
+    /** The module chained to the panel, e.g. "EFI1"; left out for the panel itself */
+    ModuleId?: string
     /** The id of the display in the device file, e.g. "LCD VERTICAL SPEED" */
     DisplayId: string
     Prepare: boolean
@@ -386,6 +390,8 @@ export interface CommandEndCpFlightOutputTest extends CommandMessageBase {
   payload: {
     Model: string
     Name: string
+    /** The module chained to the panel, e.g. "EFI1"; left out for the panel itself */
+    ModuleId?: string
   }
 }
 
@@ -395,6 +401,8 @@ export interface CommandRequestCpFlightChecklist extends CommandMessageBase {
   key: "CommandRequestCpFlightChecklist"
   payload: {
     Model: string
+    /** The module chained to the panel, e.g. "EFI1"; left out for the panel itself */
+    ModuleId?: string
   }
 }
 

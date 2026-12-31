@@ -11,6 +11,9 @@ namespace MobiFlight.BrowserMessages.Outgoing
 
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The id of the module the request was for; empty for the panel itself.</summary>
+        public string ModuleId { get; set; } = string.Empty;
+
         public string OutputId { get; set; } = string.Empty;
 
         public string Result { get; set; } = string.Empty;

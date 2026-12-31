@@ -66,6 +66,29 @@ namespace MobiFlightCpFlight.Protocol.Tests
         }
 
         [TestMethod]
+        public void Parse_ShouldReadTheTestValues_WhenTheyCanBeSet()
+        {
+            // Act
+            var device = Parse(CodeValue.Replace("\"Max\": 7777", "\"Max\": 7777, \"TestValues\": [ \"1234\", \"7000\" ]"));
+
+            // Assert
+            CollectionAssert.AreEqual(new[] { "1234", "7000" }, device.Values.Single().TestValues.ToArray());
+        }
+
+        [TestMethod]
+        [DataRow("1238")]
+        [DataRow("12000")]
+        [DataRow("abc")]
+        public void Parse_ShouldFail_WhenATestValueCannotBeSet(string testValue)
+        {
+            // Act
+            var exception = ParseExpectingFailure(CodeValue.Replace("\"Max\": 7777", "\"Max\": 7777, \"TestValues\": [ \"" + testValue + "\" ]"));
+
+            // Assert
+            StringAssert.Contains(exception.Message, $"has '{testValue}' in TestValues");
+        }
+
+        [TestMethod]
         public void Parse_ShouldGiveNoValues_WhenTheFileHasNoValuesSection()
         {
             // Arrange

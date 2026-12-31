@@ -74,7 +74,9 @@ namespace MobiFlight
                 .FirstOrDefault(candidate => candidate.Endpoint.Model == model && candidate.Endpoint.Name == name);
 
         // The guided output test drives the LEDs and windows of a mode control panel; a CDU has none of these.
-        private CpFlightMcp737 FindCpFlightTestPanel(string model, string name) => FindCpFlightPanel(model, name) as CpFlightMcp737;
+        // A module chained to the panel is tested through the panel it is connected to.
+        private CpFlightController FindCpFlightTestTarget(string model, string name, string moduleId)
+            => (FindCpFlightPanel(model, name) as CpFlightMcp737)?.FindTestTarget(moduleId);
 
         /// <summary>
         /// Resets the CPFlight panel with this model and name: its session is ended (K999) and started again.
@@ -101,16 +103,17 @@ namespace MobiFlight
             }
         }
 
-        /// <summary>Switches one LED of a CPFlight panel for the guided output test.</summary>
-        public CpFlightTestOutputResult SetCpFlightTestOutput(string model, string name, string outputId, bool on, string value = null, bool leaveAsIs = false)
-            => FindCpFlightTestPanel(model, name)?.SetTestOutput(outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel;
+        /// <summary>Switches one LED of a CPFlight panel, or of a module chained to it, for the guided output test.</summary>
+        /// <param name="moduleId">The id of the module, for example "ASP1"; null or empty for the panel itself. The same goes for the methods below.</param>
+        public CpFlightTestOutputResult SetCpFlightTestOutput(string model, string name, string outputId, bool on, string value = null, bool leaveAsIs = false, string moduleId = null)
+            => FindCpFlightTestTarget(model, name, moduleId)?.SetTestOutput(outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel;
 
         /// <summary>Prepares (BeforeTest and StartValue) or clears (AfterTest) one display window of a CPFlight panel for a capture step.</summary>
-        public CpFlightTestOutputResult PrepareCpFlightWindow(string model, string name, string displayId, bool prepare)
-            => FindCpFlightTestPanel(model, name)?.SetTestWindow(displayId, prepare) ?? CpFlightTestOutputResult.NoPanel;
+        public CpFlightTestOutputResult PrepareCpFlightWindow(string model, string name, string displayId, bool prepare, string moduleId = null)
+            => FindCpFlightTestTarget(model, name, moduleId)?.SetTestWindow(displayId, prepare) ?? CpFlightTestOutputResult.NoPanel;
 
         /// <summary>Ends the guided output test of a CPFlight panel; the LEDs it switched go back to what the config wanted.</summary>
-        public void EndCpFlightOutputTest(string model, string name) => FindCpFlightTestPanel(model, name)?.EndOutputTest();
+        public void EndCpFlightOutputTest(string model, string name, string moduleId = null) => FindCpFlightTestTarget(model, name, moduleId)?.EndOutputTest();
 
         /// <summary>
         /// Adds a note to the capture file of the CPFlight panel with this model and name.

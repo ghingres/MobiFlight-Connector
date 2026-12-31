@@ -11,5 +11,8 @@ namespace MobiFlight.BrowserMessages.Incoming
 
         /// <summary>The name of the panel, as stored in its endpoint.</summary>
         public string Name { get; set; }
+
+        /// <summary>The id of the module chained to the panel, for example "EFI1"; null or empty for the panel itself.</summary>
+        public string ModuleId { get; set; }
     }
 }
