@@ -78,6 +78,8 @@
         "Tcp": "TCP/IP {{host}}:{{port}}, tiempo límite {{seconds}} s",
         "Enable": "Activar {{name}}",
         "Remove": "Quitar {{name}}",
+        "Side": "Lado",
+        "SideOf": "Lado de {{name}}",
         "Reset": "Reset panel {{name}}",
         "ResetButton": "Reset",
         "ResetSent": "Reset sent. The panel ends its session and reconnects, which takes about 10 seconds."
@@ -98,6 +100,9 @@
         "TcpPort": "Puerto TCP",
         "ConnectTimeout": "Tiempo límite de conexión (segundos)",
         "UsbOnly": "Este modelo solo se conecta por USB.",
+        "TcpOnly": "Este modelo solo se conecta por TCP/IP.",
+        "Side": "Lado",
+        "SideHint": "Configura el mismo lado en el menú de la CDU.",
         "Button": "Añadir panel"
       },
       "AutoDetect": {
@@ -186,13 +191,18 @@
           "OffFor": "{{output}} off for {{name}}"
         }
       },
-      "TcpExperimental": "Los paneles TCP/IP son experimentales. CPFlight no ha publicado el protocolo TCP/IP, así que MobiFlight supone que coincide con el USB. Si un panel no se conecta, el registro indica en qué paso falló.",
+      "TcpExperimental": "Los paneles TCP/IP son experimentales: CPFlight no ha publicado cómo se comunican y MobiFlight no se ha probado con ninguno. Si un panel no se conecta, el registro indica en qué paso falló.",
+      "Sides": {
+        "CAPT": "Capitán",
+        "FO": "Primer oficial"
+      },
       "Problems": {
         "BackendRefused": "MobiFlight no aceptó el cambio:",
         "Panel": "{{name}}:",
         "NameInvalid": "El nombre debe tener de 1 a 16 letras, dígitos, - o _.",
         "ModelUnknown": "El modelo no es conocido.",
         "ConnectionNotSupported": "Este modelo no se puede conectar así. Elimina el panel y vuelve a añadirlo con una conexión que el modelo admita.",
+        "SideInvalid": "Este modelo no tiene este lado. Elige otro.",
         "NameInUse": "Otro panel de este modelo ya usa este nombre.",
         "PortInvalid": "El puerto serie debe tener el formato COM5.",
         "HostMissing": "Introduce el nombre de host o la dirección IP.",

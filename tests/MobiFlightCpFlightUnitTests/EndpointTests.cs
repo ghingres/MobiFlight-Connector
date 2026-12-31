@@ -75,6 +75,40 @@ namespace MobiFlightCpFlight.Session.Tests
 
         #endregion
 
+        #region Sides
+
+        [TestMethod]
+        public void Serialize_ShouldLeaveOutTheSide_WhenItIsEmpty()
+        {
+            // Act
+            var json = CpFlightEndpointList.Serialize([new CpFlightEndpoint { Name = "1", Port = "COM5" }]);
+
+            // Assert
+            Assert.DoesNotContain("Side", json);
+            Assert.AreEqual(string.Empty, CpFlightEndpointList.Parse(json)[0].Side);
+        }
+
+        [TestMethod]
+        [DataRow("", true)]
+        [DataRow("CAPT", true)]
+        [DataRow("FO", true)]
+        [DataRow("OBS", false)]
+        public void Validate_ShouldAcceptOnlyTheSidesOfTheModel_WhenASideIsGiven(string side, bool expectedValid)
+        {
+            // Arrange
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = "CDU737PRO", Type = CpFlightEndpointType.Tcp, Host = "192.168.1.50", TcpPort = 6000, Side = side };
+            var connections = new Dictionary<string, IReadOnlyList<CpFlightEndpointType>> { ["CDU737PRO"] = [CpFlightEndpointType.Tcp] };
+            var sides = new Dictionary<string, IReadOnlyList<string>> { ["CDU737PRO"] = ["CAPT", "FO"] };
+
+            // Act
+            var problems = CpFlightEndpointList.Validate(CpFlightEndpointList.Parse(CpFlightEndpointList.Serialize([endpoint])), connections, sides);
+
+            // Assert
+            CollectionAssert.AreEqual(expectedValid ? [] : new[] { CpFlightProblemCode.SideInvalid }, problems.Select(problem => problem.Code).ToArray());
+        }
+
+        #endregion
+
         #region Naming and claiming
 
         [TestMethod]

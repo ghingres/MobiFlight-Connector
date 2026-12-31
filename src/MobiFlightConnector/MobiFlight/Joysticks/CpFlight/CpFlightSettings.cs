@@ -81,6 +81,9 @@ namespace MobiFlight.Joysticks.CpFlight
             if (!description.SupportsConnection(endpoint.Type))
                 return $"the {endpoint.Model} cannot be connected by {(endpoint.Type == CpFlightEndpointType.Tcp ? "TCP/IP" : "USB")}.";
 
+            if (MobiFlightCpFlight.Protocol.CpFlightDeviceCatalog.Find(endpoint.Model, endpoint.Side) is null)
+                return $"the {endpoint.Model} has no side '{endpoint.Side}'.";
+
             return null;
         }
     }

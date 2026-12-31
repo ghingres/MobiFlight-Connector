@@ -40,9 +40,10 @@
             "minLength": 1
           },
           "Protocol": {
-            "description": "The wire protocol of every model of the family. mcp-ascii is the text protocol of the MCP737 panels (Q001, KCPF, K, V, L and E0 messages).",
+            "description": "The wire protocol of every model of the family. mcp-ascii is the text protocol of the MCP737 panels (Q001, KCPF, K, V, L and E0 messages). cdu-ascii is that of the Ethernet CDU: framed messages for the screen and the lamps, described in the device file, and no Q001.",
             "enum": [
-              "mcp-ascii"
+              "mcp-ascii",
+              "cdu-ascii"
             ]
           },
           "Models": {

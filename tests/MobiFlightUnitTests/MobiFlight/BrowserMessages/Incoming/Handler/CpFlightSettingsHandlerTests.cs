@@ -333,6 +333,32 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
             Assert.AreEqual(type, stored[0].Type);
         }
 
+        /// <summary>The description of a CDU for one side; only the side matters here.</summary>
+        private static CpFlightDeviceDescription CduSide(string id, string label)
+            => new("CDU737PRO", "CDU737PRO " + id, [], [], [], connections: [CpFlightEndpointType.Tcp],
+                cdu: new CpFlightCduInfo(new CpFlightCduSide(id, label, "/feed/" + id), new CpFlightCduMessages("!", "^", [], ""), new CpFlightCduScreenInfo(), new CpFlightCduLampsInfo("[Lamps]", "1", "0", [])));
+
+        [TestMethod]
+        [DataRow("FO", true)]
+        [DataRow("OBS", false)]
+        public void Handle_ShouldOfferAndCheckTheSides_WhenTheModelHasThem(string side, bool expectedAccepted)
+        {
+            // Arrange
+            CpFlightDeviceCatalog.Use([ModelOnly("MCP737EL", CpFlightEndpointType.Serial), CduSide("CAPT", "Captain"), CduSide("FO", "First officer")]);
+            var endpoint = new CpFlightEndpoint { Name = "1", Model = "CDU737PRO", Type = CpFlightEndpointType.Tcp, Host = "192.168.1.50", TcpPort = 6000, Side = side };
+
+            // Act
+            handler.Handle(new CommandUpdateCpFlightSettings { Endpoints = [endpoint], AutoDetect = false });
+
+            // Assert: the CDU is one model with two sides, and the panel has none.
+            var update = publishedUpdates[0];
+            CollectionAssert.AreEqual(new[] { "CAPT", "FO" }, update.Models.Single(model => model.Model == "CDU737PRO").Sides.Select(option => option.Id).ToArray());
+            Assert.IsEmpty(update.Models.Single(model => model.Model == "MCP737EL").Sides);
+            CollectionAssert.AreEqual(expectedAccepted ? [] : new[] { CpFlightProblemCode.SideInvalid }, update.Problems.Select(problem => problem.Code).ToArray());
+            var stored = CpFlightEndpointList.Parse(MobiFlightProperties.Settings.Default.CpFlightEndpoints);
+            CollectionAssert.AreEqual(expectedAccepted ? new[] { side } : [], stored.Select(item => item.Side).ToArray());
+        }
+
         [TestMethod]
         public void Handle_ShouldStoreEmptyList_WhenAllPanelsAreRemoved()
         {

@@ -82,6 +82,13 @@ These fields hold what the MobiFlight joystick definition says and the rest of t
 
 The fields are described in [adding-a-device.md](adding-a-device.md#how-the-panels-messages-map-to-the-file).
 
+### The Ethernet CDU
+
+`device.cdu737pro.json` has sections of its own for the screen, the lamps, the sides and the text around each message, and takes its
+keys from `device.cdu.json`. [adding-a-device.md](adding-a-device.md#a-cdu-with-a-screen) lists them. A change to a key in
+`device.cdu.json` therefore changes both CDUs, and both pages have to be generated again. Its joystick definition exists once per side
+(`CPFlight CDU737PRO CAPT` and `CPFlight CDU737PRO F/O`), with the lamps as outputs.
+
 ## The MobiFlight joystick definition
 
 MobiFlight needs a joystick definition to show a controller in its lists: which inputs and outputs exist, with their

@@ -205,6 +205,78 @@ test.describe("CPFlight panels dialog", () => {
     })
   })
 
+  test("CPFlight panels - Adds a CDU for the first officer and changes its side", async ({
+    controllerManagementPage,
+    page,
+  }) => {
+    const { mobiFlightPage } = controllerManagementPage
+    await controllerManagementPage.gotoPage()
+    await mobiFlightPage.trackCommand("CommandUpdateCpFlightSettings")
+    await mobiFlightPage.initWithConnectedControllers()
+
+    await page.getByRole("button", { name: "CPFlight panels" }).click()
+    await mobiFlightPage.publishMessage({
+      key: "CpFlightSettingsUpdate",
+      payload: {
+        ...emptySettings,
+        Models: [
+          ...emptySettings.Models,
+          {
+            Model: "CDU737PRO",
+            Label: "CPFlight CDU737PRO",
+            Connections: ["Tcp"],
+            Family: "CDU",
+            FamilyLabel: "Control display unit (CDU)",
+            DefaultHost: "",
+            DefaultTcpPort: 6000,
+            Sides: [
+              { Id: "CAPT", Label: "Captain" },
+              { Id: "FO", Label: "First officer" },
+            ],
+          },
+        ],
+      },
+    })
+    const dialog = page.getByTestId("cpflight-settings-dialog")
+
+    await test.step("Offer TCP/IP only, with the port of the CDU", async () => {
+      await dialog
+        .getByRole("combobox", { name: "Device family" })
+        .selectOption("CDU")
+      await expect(dialog.getByRole("radio", { name: "TCP/IP" })).toBeChecked()
+      await expect(dialog.getByRole("radio", { name: "USB" })).toBeDisabled()
+      await expect(
+        dialog.getByRole("textbox", { name: "TCP port" }),
+      ).toHaveValue("6000")
+    })
+
+    await test.step("Add it for the first officer", async () => {
+      await dialog.getByRole("combobox", { name: /^Side/ }).selectOption("FO")
+      await dialog.getByRole("textbox", { name: "Host" }).fill("192.168.1.50")
+      await dialog.getByRole("button", { name: "Add panel" }).click()
+      await expect(
+        dialog.getByRole("combobox", { name: "Side of CDU737PRO 1" }),
+      ).toHaveValue("FO")
+    })
+
+    await test.step("Change the side and apply", async () => {
+      await dialog
+        .getByRole("combobox", { name: "Side of CDU737PRO 1" })
+        .selectOption("CAPT")
+      await dialog.getByRole("button", { name: "Apply changes" }).click()
+
+      const commands = await mobiFlightPage.getTrackedCommands()
+      const update = commands?.pop() as CommandUpdateCpFlightSettings
+      expect(update.payload.Endpoints).toHaveLength(1)
+      expect(update.payload.Endpoints[0]).toMatchObject({
+        Model: "CDU737PRO",
+        Type: "Tcp",
+        TcpPort: 6000,
+        Side: "CAPT",
+      })
+    })
+  })
+
   test("CPFlight panels - Flags a stored panel whose model cannot use its connection", async ({
     controllerManagementPage,
     page,

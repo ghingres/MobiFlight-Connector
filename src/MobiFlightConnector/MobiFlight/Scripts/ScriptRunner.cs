@@ -1,4 +1,5 @@
-﻿using MobiFlight.SimConnectMSFS;
+﻿using MobiFlight.Joysticks.CpFlight;
+using MobiFlight.SimConnectMSFS;
 using MobiFlightMoza.Protocol;
 using MobiFlightWwFcu;
 using Newtonsoft.Json;
@@ -30,6 +31,8 @@ namespace MobiFlight.Scripts
         private string AircraftPath = string.Empty;
 
         private Dictionary<string, List<ScriptMapping>> MappingDictionary = new Dictionary<string, List<ScriptMapping>>();
+        // Every mapping of the file once, for the CDUs that no USB hardware id identifies.
+        private readonly List<ScriptMapping> AllMappings = [];
         private Dictionary<string, string> ScriptDictionary = new Dictionary<string, string>();
 
         private ConcurrentBag<Process> ActiveProcesses = new ConcurrentBag<Process>();
@@ -120,6 +123,7 @@ namespace MobiFlight.Scripts
             foreach (var mapping in definitions.Mappings)
             {
                 Log.Instance.log($"ScriptRunner - Add mapping {mapping.ScriptName}.", LogSeverity.Debug);
+                AllMappings.Add(mapping);
 
                 foreach (var (vendorId, productId) in hardwareIds)
                 {
@@ -338,6 +342,17 @@ namespace MobiFlight.Scripts
             return false;
         }
 
+        // The scripts of a controller. The Ethernet CDU of CPFlight shows the same pages as the USB CDUs but has no hardware id of
+        // its own (the ids of its definition are those of a serial chip), so it is recognised by its class.
+        internal static List<ScriptMapping> FindMappings(Joystick gameController, JoystickDefinition definition,
+            Dictionary<string, List<ScriptMapping>> mappingsByHardwareId, List<ScriptMapping> allMappings)
+        {
+            if (gameController is CpFlightCdu737Pro) return allMappings;
+
+            var hardwareId = definition.VendorId.ToString() + definition.ProductId.ToString();
+            return mappingsByHardwareId.TryGetValue(hardwareId, out var mappings) ? mappings : null;
+        }
+
         private void CheckAndExecuteScripts(string aircraftDescription)
         {
             var executionList = new List<string>();
@@ -354,11 +369,11 @@ namespace MobiFlight.Scripts
                 var jsDef = gameController.GetJoystickDefinition();
                 if (jsDef != null)
                 {
-                    string hardwareId = jsDef.VendorId.ToString() + jsDef.ProductId.ToString();
-                    if (MappingDictionary.ContainsKey(hardwareId))
+                    var mappings = FindMappings(gameController, jsDef, MappingDictionary, AllMappings);
+                    if (mappings != null)
                     {
                         // Hardware found, now compare aircraft 
-                        foreach (var config in MappingDictionary[hardwareId])
+                        foreach (var config in mappings)
                         {
                             if (AircraftMatchesScriptMapping(aircraftDescription, config))
                             {

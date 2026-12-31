@@ -23,6 +23,8 @@ export interface CpFlightEndpoint {
    * Absent counts as false (the backend does not store it while off).
    */
   CaptureTraffic?: boolean
+  /** The side a CDU is used on; absent means the first side of the model (or a model without sides) */
+  Side?: string
 }
 
 /** A serial port of this PC that can be picked for a panel */
@@ -48,6 +50,16 @@ export interface CpFlightModelOption {
   DefaultHost: string
   /** The TCP port a new TCP/IP panel of this model starts with */
   DefaultTcpPort: number
+  /** The sides the model can be used on, the default one first; absent or empty for a model without sides */
+  Sides?: CpFlightSideOption[]
+}
+
+/** A side a CDU can be used on */
+export interface CpFlightSideOption {
+  /** Stored in the endpoint, e.g. "FO" */
+  Id: string
+  /** The English name from the device file; the dialog translates the known ids */
+  Label: string
 }
 
 /** A group of models in the "add a panel" form; Id is empty for the models the family catalogue does not list */
@@ -65,6 +77,7 @@ export type CpFlightBackendProblemCode =
   | "NameInvalid"
   | "ModelUnknown"
   | "ConnectionNotSupported"
+  | "SideInvalid"
   | "NameInUse"
   | "PortInvalid"
   | "HostMissing"

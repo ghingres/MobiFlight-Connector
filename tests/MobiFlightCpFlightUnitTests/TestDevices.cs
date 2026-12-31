@@ -39,7 +39,8 @@ namespace MobiFlightCpFlight.Tests
         public static CpFlightDeviceDescription Mcp737el() => Load(CpFlightMcp737Models.El);
 
         /// <summary>The shipped description of a model (MCP737EL, MCP737NG or MCP737PRO). Fails the test when the files are broken or the model is missing.</summary>
-        public static CpFlightDeviceDescription Load(string model)
+        /// <param name="side">The side of a model that has sides, for example "FO"; null for the first one.</param>
+        public static CpFlightDeviceDescription Load(string model, string side = null)
         {
             lock (Gate)
             {
@@ -51,7 +52,7 @@ namespace MobiFlightCpFlight.Tests
                     cachedDevices = devices;
                 }
 
-                return cachedDevices.Single(device => device.Model == model);
+                return cachedDevices.First(device => device.Model == model && (side is null || device.SideId == side));
             }
         }
     }

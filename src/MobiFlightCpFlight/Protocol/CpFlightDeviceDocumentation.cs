@@ -35,6 +35,8 @@ namespace MobiFlightCpFlight.Protocol
 
             AppendValues(text, device);
 
+            AppendCdu(text, device.Cdu);
+
             return text.ToString();
         }
 
@@ -184,6 +186,52 @@ namespace MobiFlightCpFlight.Protocol
                     .Append(Cell(encoder.Description)).Append(" |\n");
             }
         }
+
+        // The screen and the lamps of an Ethernet CDU.
+        private static void AppendCdu(StringBuilder text, CpFlightCduInfo cdu)
+        {
+            if (cdu is null) return;
+
+            text.Append("\n## Side\n\n");
+            text.Append("The keys above are those of the side `").Append(cdu.Side.Id).Append("` (").Append(cdu.Side.Label).Append("). ");
+            text.Append("The CDU shows the pages MobiFlight receives on `").Append(cdu.Side.PageFeed).Append("`.\n");
+
+            var messages = cdu.Messages;
+            text.Append("\n## Messages to the CDU\n\n");
+            text.Append("Every message starts with `").Append(messages.Start).Append("` and ends with `").Append(messages.End).Append("`. ");
+            text.Append("Sent once after connecting: ").Append(messages.OnConnect.Count == 0 ? "nothing" : string.Join(", ", messages.OnConnect.Select(message => $"`{message}`"))).Append(".\n");
+
+            var screen = cdu.Screen;
+            text.Append("\n## Screen\n\n");
+            text.Append("An area is sent as a whole when something in it changed: the command, then its rows. ");
+            text.Append("Every row starts with `").Append(screen.RowStart).Append("`; a size or colour code is sent only where it changes.\n\n");
+            text.Append("| Area | Rows | Command |\n|---|---|---|\n");
+            foreach (var area in screen.Areas)
+            {
+                text.Append("| ").Append(Cell(area.Name)).Append(" | ").Append(area.FirstRow).Append(" to ").Append(area.LastRow).Append(" | ").Append(Cell(area.Command)).Append(" |\n");
+            }
+
+            text.Append("\n| MobiFlight | Meaning | Sent |\n|---|---|---|\n");
+            foreach (var code in screen.Sizes.Concat(screen.Colours).Concat(screen.CharacterNames))
+            {
+                text.Append("| ").Append(Cell(code.MobiFlight)).Append(" | ").Append(Cell(code.Name)).Append(" | ").Append(Cell(DescribeBytes(code.Send))).Append(" |\n");
+            }
+
+            text.Append("\n## Lamps\n\n");
+            text.Append("All lamps are sent together, as `").Append(cdu.Lamps.Command).Append("` with `").Append(cdu.Lamps.On).Append("` for a lamp that is on and `")
+                .Append(cdu.Lamps.Off).Append("` for one that is off, in this order. Each lamp is an output of its own in MobiFlight.\n\n");
+            text.Append("| Position | Output | Notes |\n|---|---|---|\n");
+            foreach (var lamp in cdu.Lamps.Positions)
+            {
+                text.Append("| ").Append(lamp.Position).Append(" | ").Append(Cell(lamp.Id)).Append(" | ").Append(Cell(lamp.Description)).Append(" |\n");
+            }
+        }
+
+        // A character that cannot be printed is shown by its byte, for example "byte B0".
+        private static string DescribeBytes(string sent)
+            => sent.All(character => character is > ' ' and <= '~')
+                ? sent
+                : "byte " + string.Join(" ", sent.Select(character => ((int)character).ToString("X2", CultureInfo.InvariantCulture)));
 
         // Lists the command of each state, for example "0 = L1127, 1 = L0127". Off is always shown, because an output
         // without an off command sends nothing for it.

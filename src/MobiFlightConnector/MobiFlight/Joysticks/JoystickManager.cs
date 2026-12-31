@@ -63,15 +63,18 @@ namespace MobiFlight
         /// </summary>
         public List<CpFlightCaptureState> GetCpFlightCaptures()
             => Joysticks.Values
-                .OfType<CpFlightMcp737>()
+                .OfType<ICpFlightPanel>()
                 .Select(panel => panel.GetCaptureState())
                 .Where(state => state is not null)
                 .ToList();
 
-        private CpFlightMcp737 FindCpFlightPanel(string model, string name)
+        private ICpFlightPanel FindCpFlightPanel(string model, string name)
             => Joysticks.Values
-                .OfType<CpFlightMcp737>()
+                .OfType<ICpFlightPanel>()
                 .FirstOrDefault(candidate => candidate.Endpoint.Model == model && candidate.Endpoint.Name == name);
+
+        // The guided output test drives the LEDs and windows of a mode control panel; a CDU has none of these.
+        private CpFlightMcp737 FindCpFlightTestPanel(string model, string name) => FindCpFlightPanel(model, name) as CpFlightMcp737;
 
         /// <summary>
         /// Resets the CPFlight panel with this model and name: its session is ended (K999) and started again.
@@ -100,14 +103,14 @@ namespace MobiFlight
 
         /// <summary>Switches one LED of a CPFlight panel for the guided output test.</summary>
         public CpFlightTestOutputResult SetCpFlightTestOutput(string model, string name, string outputId, bool on, string value = null, bool leaveAsIs = false)
-            => FindCpFlightPanel(model, name)?.SetTestOutput(outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel;
+            => FindCpFlightTestPanel(model, name)?.SetTestOutput(outputId, on, value, leaveAsIs) ?? CpFlightTestOutputResult.NoPanel;
 
         /// <summary>Prepares (BeforeTest and StartValue) or clears (AfterTest) one display window of a CPFlight panel for a capture step.</summary>
         public CpFlightTestOutputResult PrepareCpFlightWindow(string model, string name, string displayId, bool prepare)
-            => FindCpFlightPanel(model, name)?.SetTestWindow(displayId, prepare) ?? CpFlightTestOutputResult.NoPanel;
+            => FindCpFlightTestPanel(model, name)?.SetTestWindow(displayId, prepare) ?? CpFlightTestOutputResult.NoPanel;
 
         /// <summary>Ends the guided output test of a CPFlight panel; the LEDs it switched go back to what the config wanted.</summary>
-        public void EndCpFlightOutputTest(string model, string name) => FindCpFlightPanel(model, name)?.EndOutputTest();
+        public void EndCpFlightOutputTest(string model, string name) => FindCpFlightTestPanel(model, name)?.EndOutputTest();
 
         /// <summary>
         /// Adds a note to the capture file of the CPFlight panel with this model and name.
@@ -115,9 +118,7 @@ namespace MobiFlight
         /// <returns>False when no such panel is running with a capture that is still writing.</returns>
         public bool AddCpFlightCaptureMark(string model, string name, string text)
         {
-            var panel = Joysticks.Values
-                .OfType<CpFlightMcp737>()
-                .FirstOrDefault(candidate => candidate.Endpoint.Model == model && candidate.Endpoint.Name == name);
+            var panel = FindCpFlightPanel(model, name);
 
             return panel is not null && panel.AddCaptureMark(text);
         }
@@ -579,12 +580,14 @@ namespace MobiFlight
         /// </summary>
         private bool AddCpFlightController(CpFlightEndpoint endpoint, List<string> excludedJoysticks)
         {
-            CpFlightMcp737 joystick = null;
+            CpFlightController joystick = null;
             var isRegistered = false;
 
             try
             {
-                var definitionName = CpFlightMcp737.DefinitionNameFor(endpoint.Model);
+                // A model with sides has a definition for each; a model without a device file fails below, with the reason.
+                var device = CpFlightDeviceCatalog.Find(endpoint.Model, endpoint.Side);
+                var definitionName = device?.Joystick?.InstanceName ?? CpFlightMcp737.DefinitionNameFor(endpoint.Model);
                 var definition = GetDefinitionByInstanceName(definitionName);
                 if (definition == null)
                 {
@@ -593,7 +596,9 @@ namespace MobiFlight
                 }
 
                 // The constructor throws when the model has no device file or the connection settings are unusable.
-                joystick = new CpFlightMcp737(definition, endpoint, cpFlightOffsetStore, GetDefinitionByInstanceName);
+                joystick = device?.Cdu is null
+                    ? new CpFlightMcp737(definition, endpoint, cpFlightOffsetStore, GetDefinitionByInstanceName)
+                    : new CpFlightCdu737Pro(definition, endpoint, device, CduHub);
                 if (TryExcludeJoystick(joystick, excludedJoysticks))
                 {
                     return false;
@@ -613,7 +618,7 @@ namespace MobiFlight
                 Log.Instance.log($"Adding CPFlight controller: {definition.InstanceName} on {endpoint.ConnectionText}", LogSeverity.Info);
                 joystick.OnButtonPressed += Js_OnButtonPressed;
                 joystick.OnDisconnected += Js_OnDisconnected;
-                joystick.ModulesConnected += CpFlightPanel_ModulesConnected;
+                if (joystick is CpFlightMcp737 panel) panel.ModulesConnected += CpFlightPanel_ModulesConnected;
                 joystick.Connect(Handle);
                 return true;
             }
@@ -681,7 +686,7 @@ namespace MobiFlight
         }
 
         /// <summary>Takes back a controller whose set-up failed half way, so it does not stay in the list without working.</summary>
-        private void RemoveFailedCpFlightController(CpFlightMcp737 joystick, bool isRegistered)
+        private void RemoveFailedCpFlightController(CpFlightController joystick, bool isRegistered)
         {
             if (joystick is null) return;
 
@@ -690,7 +695,7 @@ namespace MobiFlight
                 if (isRegistered) Joysticks.TryRemove(joystick.Serial, out _);
                 joystick.OnButtonPressed -= Js_OnButtonPressed;
                 joystick.OnDisconnected -= Js_OnDisconnected;
-                joystick.ModulesConnected -= CpFlightPanel_ModulesConnected;
+                if (joystick is CpFlightMcp737 panel) panel.ModulesConnected -= CpFlightPanel_ModulesConnected;
                 joystick.Shutdown();
             }
             catch (Exception ex)

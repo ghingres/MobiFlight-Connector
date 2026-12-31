@@ -399,6 +399,8 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
                 // The test's own module file takes the place of the shipped ones, or there is none.
                 foreach (var moduleFile in shippedModules.Value.SelectMany(module => module.Module.MoreDevices.Append(module.Module.Device)).Distinct()) File.Delete(Path.Combine(folder, moduleFile));
+                // A model that takes its keys from one of those files cannot be read without it.
+                foreach (var modelFile in Directory.GetFiles(folder, CpFlightDeviceDescriptionLoader.FilePattern).Where(file => JObject.Parse(File.ReadAllText(file))["KeysFrom"] is not null)) File.Delete(modelFile);
                 if (efisJson is not null) File.WriteAllText(Path.Combine(folder, "device.efis.json"), efisJson);
 
                 test(folder);

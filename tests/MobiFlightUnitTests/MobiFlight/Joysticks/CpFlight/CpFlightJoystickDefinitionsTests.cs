@@ -122,7 +122,7 @@ namespace MobiFlightUnitTests.MobiFlight.Joysticks.CpFlight
 
             // Assert
             var names = manager.Definitions.Select(definition => definition.InstanceName).Where(CpFlightMcp737.IsCpFlightDefinition).ToArray();
-            CollectionAssert.AreEquivalent(new[] { "CPFlight MCP737EL", "CPFlight MCP737NG", "CPFlight MCP737PRO", "CPFlight EFIS737 CAPT", "CPFlight EFIS737 F/O", "CPFlight NAV737 NAV1", "CPFlight NAV737 NAV2", "CPFlight COM737 COM1", "CPFlight COM737 COM2", "CPFlight ADF737 ADF1", "CPFlight ADF737 ADF2", "CPFlight ATC737", "CPFlight WXR737", "CPFlight ASP737 ASP1", "CPFlight ASP737 ASP1 NAV", "CPFlight ASP737 ASP2", "CPFlight ASP737 ASP2 NAV", "CPFlight RADAR737", "CPFlight CDU737 CAPT", "CPFlight CDU737 F/O", "CPFlight MIP737", "CPFlight FIRE737", "CPFlight CARGO737",
+            CollectionAssert.AreEquivalent(new[] { "CPFlight MCP737EL", "CPFlight MCP737NG", "CPFlight MCP737PRO", "CPFlight CDU737PRO CAPT", "CPFlight CDU737PRO F/O", "CPFlight EFIS737 CAPT", "CPFlight EFIS737 F/O", "CPFlight NAV737 NAV1", "CPFlight NAV737 NAV2", "CPFlight COM737 COM1", "CPFlight COM737 COM2", "CPFlight ADF737 ADF1", "CPFlight ADF737 ADF2", "CPFlight ATC737", "CPFlight WXR737", "CPFlight ASP737 ASP1", "CPFlight ASP737 ASP1 NAV", "CPFlight ASP737 ASP2", "CPFlight ASP737 ASP2 NAV", "CPFlight RADAR737", "CPFlight CDU737 CAPT", "CPFlight CDU737 F/O", "CPFlight MIP737", "CPFlight FIRE737", "CPFlight CARGO737",
                 "CPFlight MULTI737 MULTI1", "CPFlight MULTI737 MULTI1 HF", "CPFlight MULTI737 MULTI2", "CPFlight MULTI737 MULTI2 HF", "CPFlight MMNAV737 NAV1", "CPFlight MMNAV737 NAV2", "CPFlight TRIM737" }, names);
         }
 

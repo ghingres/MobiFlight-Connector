@@ -5,7 +5,9 @@ import {
   getFamilies,
   getModelsOfFamily,
   getNextEndpointName,
+  getSides,
   getSuggestedConnection,
+  getUsableConnectionType,
   isSameSettings,
   supportsConnection,
 } from "@/lib/cpflight"
@@ -418,6 +420,53 @@ const otherModels: CpFlightModelOption[] = [
     DefaultTcpPort: 4500,
   },
 ]
+
+const cduSides = [
+  { Id: "CAPT", Label: "Captain" },
+  { Id: "FO", Label: "First officer" },
+]
+const cduModels: CpFlightModelOption[] = otherModels.map((model) =>
+  model.Model === "CDU1" ? { ...model, Sides: cduSides } : model,
+)
+const cduConnection = {
+  host: "192.168.1.50",
+  tcpPort: 6000,
+  connectTimeoutSeconds: 5,
+}
+
+describe("sides", () => {
+  it("lists the sides of a model, and none for a model without them", () => {
+    expect(getSides(cduModels, "CDU1")).toEqual(cduSides)
+    expect(getSides(cduModels, "MCP737EL")).toEqual([])
+    expect(getSides(cduModels, "UNKNOWN")).toEqual([])
+  })
+
+  it("stores the side only when there is one", () => {
+    const cdu = createEndpoint([], "CDU1", "Tcp", cduConnection, "FO")
+    const mcp = createEndpoint([], "MCP737PRO", "Tcp", cduConnection)
+
+    expect(cdu.Side).toBe("FO")
+    expect(mcp).not.toHaveProperty("Side")
+  })
+
+  it.each([
+    ["FO", []],
+    ["", []],
+    ["OBS", [{ index: 0, code: "SideInvalid" }]],
+  ])("checks the side '%s' of a panel", (side, expected) => {
+    const cdu = createEndpoint([], "CDU1", "Tcp", cduConnection, side)
+
+    expect(getEndpointProblems([cdu], cduModels)).toEqual(expected)
+  })
+})
+
+describe("getUsableConnectionType", () => {
+  it("keeps the wanted type when the model has it and takes its own otherwise", () => {
+    expect(getUsableConnectionType(cduModels, "MCP737PRO", "Tcp")).toBe("Tcp")
+    expect(getUsableConnectionType(cduModels, "MCP737EL", "Tcp")).toBe("Serial")
+    expect(getUsableConnectionType(cduModels, "CDU1", "Serial")).toBe("Tcp")
+  })
+})
 
 describe("getFamilies", () => {
   it("lists each family once, in the order of its first model", () => {

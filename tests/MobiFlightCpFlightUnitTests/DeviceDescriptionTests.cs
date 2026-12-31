@@ -553,7 +553,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Assert
             Assert.IsEmpty(problems, string.Join(" ", problems));
-            CollectionAssert.AreEquivalent(new[] { "MCP737EL", "MCP737NG", "MCP737PRO" }, devices.Select(device => device.Model).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "CDU737PRO CAPT", "CDU737PRO FO", "MCP737EL", "MCP737NG", "MCP737PRO" }, devices.Select(device => $"{device.Model} {device.SideId}".Trim()).ToArray());
         }
 
         [TestMethod]
@@ -998,6 +998,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
         [DataRow("MCP737EL", "mcp737el")]
         [DataRow("MCP737NG", "mcp737ng")]
         [DataRow("MCP737PRO", "mcp737pro")]
+        [DataRow("CDU737PRO", "cdu737pro")]
         public void ToMarkdown_ShouldMatchTheCheckedInPage_WhenDeviceFileIsUnchanged(string model, string pageName)
         {
             // Arrange

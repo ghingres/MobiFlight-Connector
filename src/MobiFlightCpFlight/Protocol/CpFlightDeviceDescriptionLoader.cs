@@ -53,6 +53,69 @@ namespace MobiFlightCpFlight.Protocol
             public List<EncoderEntry> Encoders { get; set; } = [];
             public List<DisplayEntry> Displays { get; set; } = [];
             public List<ValueEntry> Values { get; set; } = [];
+            public List<SideEntry> Sides { get; set; } = [];
+            public MessagesEntry Messages { get; set; }
+            public ScreenEntry Screen { get; set; }
+            public LampsEntry Lamps { get; set; }
+        }
+
+        private sealed class SideEntry
+        {
+            public string Id { get; set; }
+            public string Label { get; set; }
+            public string PageFeed { get; set; }
+            public Dictionary<string, string> Placeholders { get; set; } = [];
+        }
+
+        private sealed class MessagesEntry
+        {
+            public string Start { get; set; }
+            public string End { get; set; }
+            public List<string> OnConnect { get; set; } = [];
+            public string IgnoreReceived { get; set; } = string.Empty;
+        }
+
+        private sealed class AreaEntry
+        {
+            public string Name { get; set; }
+            public int FirstRow { get; set; }
+            public int LastRow { get; set; }
+            public string Command { get; set; }
+        }
+
+        // One size, colour or character: how MobiFlight's page writes it and what the CDU is sent for it.
+        private sealed class CodeEntry
+        {
+            public string MobiFlight { get; set; }
+            public string Name { get; set; }
+            public string Send { get; set; }
+        }
+
+        private sealed class ScreenEntry
+        {
+            public List<AreaEntry> Areas { get; set; } = [];
+            public string RowStart { get; set; } = string.Empty;
+            public string RowEnd { get; set; } = string.Empty;
+            public List<CodeEntry> Sizes { get; set; } = [];
+            public List<CodeEntry> Colours { get; set; } = [];
+            public string UnknownColour { get; set; }
+            public List<CodeEntry> Characters { get; set; } = [];
+            public string UnknownCharacter { get; set; }
+        }
+
+        private sealed class LampEntry
+        {
+            public int Position { get; set; }
+            public string Id { get; set; }
+            public string Description { get; set; }
+        }
+
+        private sealed class LampsEntry
+        {
+            public string Command { get; set; }
+            public string On { get; set; }
+            public string Off { get; set; }
+            public List<LampEntry> Positions { get; set; } = [];
         }
 
         private sealed class JoystickEntry
@@ -193,18 +256,106 @@ namespace MobiFlightCpFlight.Protocol
         {
             ArgumentNullException.ThrowIfNull(schema);
 
-            JObject document;
+            return Build(ReadDocument(json, sourceName), schema, sourceName, module?.Placeholders, isModule: module is not null);
+        }
+
+        /// <summary>
+        /// Parses and validates the description file of a model. A model that is used on one of several sides (the Sides of an
+        /// Ethernet CDU) gives one description for each side, in the order of the file; any other model gives one.
+        /// Throws <see cref="CpFlightDeviceDescriptionException"/> listing every problem found.
+        /// </summary>
+        /// <param name="json">The text of the description file.</param>
+        /// <param name="schema">The schema from <see cref="LoadSchema"/>.</param>
+        /// <param name="sourceName">Shown in error messages, normally the file path.</param>
+        /// <param name="readFile">
+        /// Returns the text of another file in the same folder, for <c>KeysFrom</c>. An IOException means that there is no such file.
+        /// </param>
+        public static List<CpFlightDeviceDescription> ParseModel(string json, JSchema schema, string sourceName, Func<string, string> readFile)
+        {
+            ArgumentNullException.ThrowIfNull(schema);
+            ArgumentNullException.ThrowIfNull(readFile);
+
+            var document = ReadDocument(json, sourceName);
+            InsertSharedKeys(document, sourceName, readFile);
+
+            // Read without a check: each side is checked as a whole below, and a broken list then fails the schema.
+            var sides = (document[SidesProperty] as JArray)?.OfType<JObject>().ToList() ?? [];
+            if (sides.Count == 0) return [Build(document, schema, sourceName, placeholders: null, isModule: false)];
+
+            var ids = sides.Select(side => side.Value<string>(nameof(SideEntry.Id))).ToList();
+            if (ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() < ids.Count)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, ["Two Sides have the same Id."]);
+            }
+
+            return sides.Select((side, index) =>
+            {
+                var placeholders = (side[nameof(SideEntry.Placeholders)] as JObject)?.Properties()
+                    .ToDictionary(property => property.Name, property => property.Value.ToString());
+                return Build((JObject)document.DeepClone(), schema, sourceName, placeholders, isModule: false, sideIndex: index);
+            }).ToList();
+        }
+
+        private const string KeysProperty = nameof(DeviceFile.Keys);
+        private const string KeysFromProperty = "KeysFrom";
+        private const string SidesProperty = nameof(DeviceFile.Sides);
+
+        private static JObject ReadDocument(string json, string sourceName)
+        {
             try
             {
-                document = JObject.Parse(json);
+                return JObject.Parse(json);
             }
             catch (JsonReaderException ex)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, new[] { $"The file is not valid JSON: {ex.Message}" });
             }
+        }
 
+        // Puts the Keys of the file that KeysFrom names into the document. Two devices with the same keys then have one list.
+        private static void InsertSharedKeys(JObject document, string sourceName, Func<string, string> readFile)
+        {
+            if (document[KeysFromProperty] is not JToken reference) return;
+
+            var fileName = reference.Type == JTokenType.String ? (string)reference : string.Empty;
+            // A plain file name only, so a device file cannot make the program read a file elsewhere.
+            if (string.IsNullOrEmpty(fileName) || fileName != Path.GetFileName(fileName))
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, ["KeysFrom must be the name of a device file in the same folder."]);
+            }
+
+            if (document[KeysProperty] is not null)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, ["The file has both Keys and KeysFrom; use one of them."]);
+            }
+
+            string sharedJson;
+            try
+            {
+                sharedJson = readFile(fileName);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, [$"KeysFrom names {fileName}, which cannot be read: {ex.Message}"]);
+            }
+
+            if (ReadDocument(sharedJson, $"{sourceName}, KeysFrom {fileName}")[KeysProperty] is not JArray { Count: > 0 } sharedKeys)
+            {
+                throw new CpFlightDeviceDescriptionException(sourceName, [$"KeysFrom names {fileName}, which has no Keys of its own."]);
+            }
+
+            document[KeysProperty] = sharedKeys.DeepClone();
+        }
+
+        /// <summary>Fills in, checks and converts a parsed file.</summary>
+        /// <param name="placeholders">What the marks of the file stand for; null for none.</param>
+        /// <param name="isModule">True for the file of a chained module.</param>
+        /// <param name="sideIndex">Which of the Sides of the file the description is for; ignored for a file without Sides.</param>
+        private static CpFlightDeviceDescription Build(JObject document, JSchema schema, string sourceName,
+            IReadOnlyDictionary<string, string> placeholders, bool isModule, int sideIndex = 0)
+        {
             // Filled in before any check, so the schema and the validator see the commands the panel really sends.
-            var placeholderProblems = CpFlightPlaceholders.Fill(document, module?.Placeholders);
+            var placeholderProblems = CpFlightPlaceholders.Fill(document, placeholders);
             if (placeholderProblems.Count > 0)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, placeholderProblems);
@@ -237,21 +388,53 @@ namespace MobiFlightCpFlight.Protocol
 
             List<string> problems = [];
             // The second file of a module can have knobs only, and the trim panel only has windows.
-            var canDoWithoutKeys = module is not null && (encoders.Count > 0 || displays.Count > 0);
+            var canDoWithoutKeys = isModule && (encoders.Count > 0 || displays.Count > 0);
             if (keys.Count == 0 && !canDoWithoutKeys) problems.Add("Keys is empty; only the file of a module that has Encoders or Displays can do without keys.");
 
             var values = file.Values.Select(entry => new CpFlightValueInfo(entry.Id, entry.Label, entry.Kind, entry.AxisId, entry.Commands,
                 entry.Writable, entry.Min, entry.Max, entry.Description)).ToList();
             problems.AddRange(CpFlightDeviceDescriptionValidator.Validate(keys, outputs, displays, values, encoders));
-            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, outputs, displays, isModule: module is not null, values));
+            var cdu = ToCdu(file, sideIndex);
+            if (cdu is not null) problems.AddRange(CpFlightCduValidator.Validate(cdu, keys, outputs));
+            problems.AddRange(CpFlightDeviceDescriptionValidator.ValidateJoystick(file.Model, joystick, outputs, displays, isModule || cdu is not null, values));
             if (problems.Count > 0)
             {
                 throw new CpFlightDeviceDescriptionException(sourceName, problems);
             }
 
-            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values, encoders, joystick, timing);
+            return new CpFlightDeviceDescription(file.Model, file.Label, keys, outputs, displays, sourceName, file.Connections, values, encoders, joystick, timing, cdu);
         }
 
+        // The schema guarantees that a file has all four blocks or none, and that a text for one character has one.
+        private static CpFlightCduInfo ToCdu(DeviceFile file, int sideIndex)
+        {
+            if (file.Screen is null) return null;
+
+            var side = file.Sides[sideIndex];
+            var screen = new CpFlightCduScreenInfo
+            {
+                Areas = file.Screen.Areas.Select(area => new CpFlightCduArea(area.Name, area.FirstRow, area.LastRow, area.Command)).ToList(),
+                RowStart = file.Screen.RowStart,
+                RowEnd = file.Screen.RowEnd,
+                Sizes = ToCodes(file.Screen.Sizes),
+                Colours = ToCodes(file.Screen.Colours),
+                UnknownColour = file.Screen.UnknownColour,
+                // A duplicate must not throw here: the validator reports it, from CharacterNames.
+                Characters = file.Screen.Characters.GroupBy(entry => entry.MobiFlight[0]).ToDictionary(group => group.Key, group => group.Last().Send[0]),
+                CharacterNames = ToCodes(file.Screen.Characters),
+                UnknownCharacter = file.Screen.UnknownCharacter[0]
+            };
+
+            return new CpFlightCduInfo(
+                new CpFlightCduSide(side.Id, side.Label, side.PageFeed, side.Placeholders),
+                new CpFlightCduMessages(file.Messages.Start, file.Messages.End, file.Messages.OnConnect, file.Messages.IgnoreReceived),
+                screen,
+                new CpFlightCduLampsInfo(file.Lamps.Command, file.Lamps.On, file.Lamps.Off,
+                    file.Lamps.Positions.Select(lamp => new CpFlightCduLamp(lamp.Position, lamp.Id, lamp.Description ?? string.Empty))));
+        }
+
+        private static List<CpFlightCduCode> ToCodes(IEnumerable<CodeEntry> entries)
+            => entries.Select(entry => new CpFlightCduCode(entry.MobiFlight, entry.Name, entry.Send)).ToList();
 
         // USB ids are written as in MobiFlight's own definitions ("0x0403"). The schema guarantees the form.
         private static int ParseUsbId(string idText)
@@ -261,7 +444,7 @@ namespace MobiFlightCpFlight.Protocol
         /// Loads the description file of every model below <paramref name="folder"/>. The files of chained modules are left
         /// to <see cref="CpFlightModuleDeviceCatalog"/>, because one of them can describe several modules. A file that fails is skipped and its problems are
         /// added to <paramref name="problems"/>, so one broken file never hides the others. When two files describe the
-        /// same model the first one found wins and the second is reported.
+        /// same model the first one found wins and the second is reported. A model with Sides gives one description for each.
         /// </summary>
         /// <param name="folder">The folder to search, including its sub-folders (MobiFlight uses "Joysticks").</param>
         /// <param name="problems">Receives one sentence per problem, each starting with the file path.</param>
@@ -301,15 +484,17 @@ namespace MobiFlightCpFlight.Protocol
 
                 try
                 {
-                    var device = Parse(File.ReadAllText(descriptionFile), schema, descriptionFile);
-                    var alreadyLoaded = devices.FirstOrDefault(known => known.Model == device.Model);
+                    var folderOfFile = Path.GetDirectoryName(descriptionFile);
+                    var sides = ParseModel(File.ReadAllText(descriptionFile), schema, descriptionFile, fileName => File.ReadAllText(Path.Combine(folderOfFile, fileName)));
+                    var model = sides[0].Model;
+                    var alreadyLoaded = devices.FirstOrDefault(known => known.Model == model);
                     if (alreadyLoaded is not null)
                     {
-                        problems.Add($"{descriptionFile}: model {device.Model} is already described by {alreadyLoaded.SourceName}; this file is ignored.");
+                        problems.Add($"{descriptionFile}: model {model} is already described by {alreadyLoaded.SourceName}; this file is ignored.");
                         continue;
                     }
 
-                    devices.Add(device);
+                    devices.AddRange(sides);
                 }
                 catch (CpFlightDeviceDescriptionException ex)
                 {

@@ -48,7 +48,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
 
             // Act
             List<string> problems = [];
-            var deviceModels = CpFlightDeviceDescriptionLoader.LoadFolder(TestDevices.DeviceFolder, problems).Select(device => device.Model).ToList();
+            var deviceModels = CpFlightDeviceDescriptionLoader.LoadFolder(TestDevices.DeviceFolder, problems).Select(device => device.Model).Distinct().ToList();
 
             // Assert: a device file that the catalogue forgets would show up in the dialog without a family.
             CollectionAssert.AreEquivalent(deviceModels, listedModels);
@@ -87,7 +87,7 @@ namespace MobiFlightCpFlight.Protocol.Tests
             var protocols = LoadShippedCatalog().Select(family => family.Protocol).Distinct().ToList();
 
             // Assert
-            CollectionAssert.AreEqual(new[] { CpFlightFamilyInfo.McpAsciiProtocol }, protocols);
+            CollectionAssert.AreEquivalent(new[] { CpFlightFamilyInfo.McpAsciiProtocol, CpFlightFamilyInfo.CduAsciiProtocol }, protocols);
         }
 
         #endregion

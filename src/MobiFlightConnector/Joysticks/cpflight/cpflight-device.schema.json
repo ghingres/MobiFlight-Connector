@@ -4,8 +4,17 @@
   "description": "Describes the keys, LED outputs and displays of one CPFlight serial panel, or of a module chained to it. The file of a module may contain {Name} marks, which the Placeholders of the module in cpflight.config.json fill in. Rules that span several entries (unique ids, switch pairs) are checked by the C# validator, not by this schema.",
   "type": "object",
   "additionalProperties": false,
-  "required": [ "Model", "Label", "Keys" ],
+  "required": [ "Model", "Label" ],
+  "if": { "not": { "required": [ "KeysFrom" ] } },
+  "then": { "required": [ "Keys" ] },
+  "dependencies": {
+    "Sides": [ "Messages", "Screen", "Lamps" ],
+    "Messages": [ "Sides" ],
+    "Screen": [ "Sides" ],
+    "Lamps": [ "Sides" ]
+  },
   "definitions": {
+    "CduNote": { "description": "Free text for the people who maintain the file; the loader ignores it. Start it with GUESS or NOT KNOWN when the entry was not read from a recording.", "type": "string" },
     "Command": {
       "description": "A complete panel command: printable ASCII, without a space at the start or the end.",
       "type": "string",
@@ -63,6 +72,18 @@
           }
         }
       ]
+    },
+    "CduText": {
+      "description": "A text sent to the CDU. Every character is one byte; write one that is not on the keyboard as its code, for example \\u00B0 for the byte B0.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "CduCharacter": {
+      "description": "One character, sent as one byte.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1
     },
     "OutputState": {
       "type": "object",
@@ -251,6 +272,143 @@
           "Min": { "description": "The lowest value sent to the panel, for example 108. A lower one is ignored, not sent as the limit.", "type": "number" },
           "Max": { "description": "The highest value sent to the panel.", "type": "number" },
           "Description": { "type": "string" }
+        }
+      }
+    },
+    "KeysFrom": {
+      "description": "The name of a device file in the same folder whose Keys this device has too, for example device.cdu.json. Use it instead of Keys.",
+      "type": "string",
+      "pattern": "^device\\.[A-Za-z0-9]+\\.json$"
+    },
+    "Sides": {
+      "description": "Ethernet CDU only: the sides the CDU can be used on. The user picks one for each CDU in the dialog, and sets the same side in the menu of the CDU. The first one is the default.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "Id", "Label", "PageFeed" ],
+        "properties": {
+          "Id": { "description": "Short unique name. The settings of the user refer to it, so do not change it.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,16}$" },
+          "Label": { "description": "Name shown in the dialog.", "type": "string", "minLength": 1 },
+          "PageFeed": { "description": "The path on which MobiFlight's aircraft scripts send the pages for this side. It is given by the scripts: /winwing/cdu-captain or /winwing/cdu-co-pilot.", "type": "string", "pattern": "^/[a-z0-9/-]+$" },
+          "Placeholders": { "description": "What the {Name} marks in this file (and in the Keys of the KeysFrom file) stand for on this side.", "type": "object", "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9]*$" }, "additionalProperties": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "Messages": {
+      "description": "Ethernet CDU only: how the messages on the connection are wrapped.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "Start", "End" ],
+      "properties": {
+        "$comment": { "$ref": "#/definitions/CduNote" },
+        "Start": { "description": "The text in front of every message to the CDU.", "$ref": "#/definitions/CduText" },
+        "End": { "description": "The text behind every message to the CDU.", "$ref": "#/definitions/CduText" },
+        "OnConnect": { "description": "The messages sent once after connecting, in this order, without Start and End.", "type": "array", "items": { "$ref": "#/definitions/CduText" } },
+        "IgnoreReceived": { "description": "The characters around the key messages of the CDU that mean nothing by themselves. Anything else that is not a key message is written to the log once.", "type": "string" }
+      }
+    },
+    "Screen": {
+      "description": "Ethernet CDU only: how a page of MobiFlight (14 rows of 24 characters, each with a colour and a size) is written to the screen.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "Areas", "Sizes", "Colours", "UnknownColour", "UnknownCharacter" ],
+      "properties": {
+        "$comment": { "$ref": "#/definitions/CduNote" },
+        "Areas": {
+          "description": "The parts of the screen that are written with one message each. Together they cover the rows 1 to 14 once (checked by the loader).",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "Name", "FirstRow", "LastRow", "Command" ],
+            "properties": {
+              "$comment": { "$ref": "#/definitions/CduNote" },
+              "Name": { "type": "string", "minLength": 1 },
+              "FirstRow": { "type": "integer", "minimum": 1, "maximum": 14 },
+              "LastRow": { "type": "integer", "minimum": 1, "maximum": 14 },
+              "Command": { "description": "The start of the message, before the text of the rows, for example Wr01.", "$ref": "#/definitions/CduText" }
+            }
+          }
+        },
+        "RowStart": { "description": "The text in front of the characters of every row, for example the codes for large and white. A code in it is not repeated for the first character.", "type": "string", "maxLength": 32 },
+        "RowEnd": { "description": "The text behind the characters of every row.", "type": "string", "maxLength": 32 },
+        "Sizes": {
+          "description": "The code for each size of MobiFlight: 0 is large, 1 is small. The loader checks that both are there.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "MobiFlight", "Name", "Send" ],
+            "properties": {
+              "$comment": { "$ref": "#/definitions/CduNote" },
+              "MobiFlight": { "type": "integer", "minimum": 0, "maximum": 1 },
+              "Name": { "type": "string", "minLength": 1 },
+              "Send": { "$ref": "#/definitions/CduText" }
+            }
+          }
+        },
+        "Colours": {
+          "description": "The code for each colour of MobiFlight. The loader checks that all ten are there; a colour the CDU does not have gets the code of another one.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "MobiFlight", "Name", "Send" ],
+            "properties": {
+              "$comment": { "$ref": "#/definitions/CduNote" },
+              "MobiFlight": { "description": "The letter in MobiFlight's page: w white, g green, m magenta, e grey, a amber, c cyan, r red, y yellow, o blue, k khaki.", "enum": [ "w", "g", "m", "e", "a", "c", "r", "y", "o", "k" ] },
+              "Name": { "type": "string", "minLength": 1 },
+              "Send": { "$ref": "#/definitions/CduText" }
+            }
+          }
+        },
+        "UnknownColour": { "description": "The code for a colour that is not in the list; it must be the Send of one of the Colours.", "$ref": "#/definitions/CduText" },
+        "Characters": {
+          "description": "The characters outside plain ASCII that the CDU can show, and what is sent for each.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "MobiFlight", "Name", "Send" ],
+            "properties": {
+              "$comment": { "$ref": "#/definitions/CduNote" },
+              "MobiFlight": { "$ref": "#/definitions/CduCharacter" },
+              "Name": { "type": "string", "minLength": 1 },
+              "Send": { "$ref": "#/definitions/CduCharacter" }
+            }
+          }
+        },
+        "UnknownCharacter": { "description": "What is sent for a character the CDU cannot show, and for one that has a meaning in a message, such as the start of a code.", "$ref": "#/definitions/CduCharacter" }
+      }
+    },
+    "Lamps": {
+      "description": "Ethernet CDU only: the lamps. They are written all together; in MobiFlight each one is an output of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "Command", "On", "Off", "Positions" ],
+      "properties": {
+        "$comment": { "$ref": "#/definitions/CduNote" },
+        "Command": { "description": "The message. [Lamps] in it is replaced by On or Off for each lamp, for example StLD[Lamps].", "$ref": "#/definitions/CduText" },
+        "On": { "$ref": "#/definitions/CduText" },
+        "Off": { "$ref": "#/definitions/CduText" },
+        "Positions": {
+          "description": "The lamps in the order of the message. Every position needs an entry, also one whose lamp is not known.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "Position", "Id" ],
+            "properties": {
+              "$comment": { "$ref": "#/definitions/CduNote" },
+              "Position": { "type": "integer", "minimum": 1, "maximum": 99 },
+              "Id": { "description": "The name of the output in MobiFlight. Saved configs refer to it, so do not change it on a CDU in use.", "type": "string", "minLength": 1 },
+              "Description": { "type": "string" }
+            }
+          }
         }
       }
     }

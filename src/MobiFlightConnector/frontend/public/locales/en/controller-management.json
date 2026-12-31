@@ -78,6 +78,8 @@
         "Tcp": "TCP/IP {{host}}:{{port}}, timeout {{seconds}} s",
         "Enable": "Enable {{name}}",
         "Remove": "Remove {{name}}",
+        "Side": "Side",
+        "SideOf": "Side of {{name}}",
         "Reset": "Reset panel {{name}}",
         "ResetButton": "Reset",
         "ResetSent": "Reset sent. The panel ends its session and reconnects, which takes about 10 seconds."
@@ -98,6 +100,9 @@
         "TcpPort": "TCP port",
         "ConnectTimeout": "Connect timeout (seconds)",
         "UsbOnly": "This model connects by USB only.",
+        "TcpOnly": "This model connects by TCP/IP only.",
+        "Side": "Side",
+        "SideHint": "Set the same side in the menu of the CDU.",
         "Button": "Add panel"
       },
       "AutoDetect": {
@@ -186,13 +191,18 @@
           "OffFor": "{{output}} off for {{name}}"
         }
       },
-      "TcpExperimental": "TCP/IP panels are experimental. CPFlight has not published the TCP/IP protocol, so MobiFlight assumes it matches USB. If a panel does not connect, the log says at which step it failed.",
+      "TcpExperimental": "TCP/IP panels are experimental: CPFlight has not published how they communicate, and MobiFlight has not been tested with one. If a panel does not connect, the log says at which step it failed.",
+      "Sides": {
+        "CAPT": "Captain",
+        "FO": "First officer"
+      },
       "Problems": {
         "BackendRefused": "MobiFlight did not accept the change:",
         "Panel": "{{name}}:",
         "NameInvalid": "The name must be 1 to 16 letters, digits, - or _.",
         "ModelUnknown": "The model is not known.",
         "ConnectionNotSupported": "This model cannot be connected this way. Remove the panel and add it again with a connection the model supports.",
+        "SideInvalid": "This model does not have this side. Pick another one.",
         "NameInUse": "Another panel of this model already uses this name.",
         "PortInvalid": "The serial port must look like COM5.",
         "HostMissing": "Enter the host name or IP address.",

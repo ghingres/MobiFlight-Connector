@@ -3,6 +3,7 @@ import {
   CpFlightEndpoint,
   CpFlightFamilyOption,
   CpFlightModelOption,
+  CpFlightSideOption,
 } from "@/types/cpflight"
 
 /** The highest TCP port number */
@@ -23,6 +24,7 @@ export type CpFlightProblemCode =
   | "NameInvalid"
   | "ModelUnknown"
   | "ConnectionNotSupported"
+  | "SideInvalid"
   | "NameInUse"
   | "PortInvalid"
   | "HostMissing"
@@ -44,6 +46,24 @@ export const supportsConnection = (
 ): boolean =>
   models.find((option) => option.Model === model)?.Connections.includes(type) ??
   false
+
+/** The sides a model can be used on; empty for a model without sides */
+export const getSides = (
+  models: CpFlightModelOption[],
+  model: string,
+): CpFlightSideOption[] =>
+  models.find((option) => option.Model === model)?.Sides ?? []
+
+/** The connection type to use for a model: the wanted one, or the first one the model has when it does not have that */
+export const getUsableConnectionType = (
+  models: CpFlightModelOption[],
+  model: string,
+  wanted: CpFlightConnectionType,
+): CpFlightConnectionType => {
+  const connections =
+    models.find((option) => option.Model === model)?.Connections ?? []
+  return connections.includes(wanted) ? wanted : (connections[0] ?? wanted)
+}
 
 /** The families of the models, in the order they first appear; the models without a family come together as one group with an empty id */
 export const getFamilies = (
@@ -118,6 +138,7 @@ export const createEndpoint = (
     tcpPort: number
     connectTimeoutSeconds: number
   },
+  side = "",
 ): CpFlightEndpoint => ({
   Name: getNextEndpointName(endpoints, model),
   Model: model,
@@ -127,6 +148,7 @@ export const createEndpoint = (
   TcpPort: connection.tcpPort,
   ConnectTimeoutSeconds: connection.connectTimeoutSeconds,
   Enabled: true,
+  ...(side !== "" && { Side: side }),
 })
 
 /** The key that tells whether two panels would use the same port or address; null when the connection is not usable */
@@ -165,6 +187,13 @@ export const getEndpointProblems = (
     if (!isKnownModel) problems.push({ index, code: "ModelUnknown" })
     else if (!supportsConnection(models, endpoint.Model, endpoint.Type))
       problems.push({ index, code: "ConnectionNotSupported" })
+
+    // No side is fine: it means the first one
+    const hasKnownSide = getSides(models, endpoint.Model).some(
+      (side) => side.Id === endpoint.Side,
+    )
+    if (endpoint.Side && !hasKnownSide)
+      problems.push({ index, code: "SideInvalid" })
 
     const controllerName = `${endpoint.Model}|${endpoint.Name}`.toLowerCase()
     if (seenControllerNames.has(controllerName))

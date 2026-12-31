@@ -1,5 +1,6 @@
 import IconArcaze from "@/components/icons/IconArcaze"
 import IconBrandMobiFlightLogo from "@/components/icons/IconBrandMobiFlightLogo"
+import IconCpFlightCdu from "@/components/icons/IconCpFlightCdu"
 import IconCpFlightMcp from "@/components/icons/IconCpFlightMcp"
 import { getControllerType } from "@/lib/controller"
 import { cn } from "@/lib/utils"
@@ -32,11 +33,13 @@ const ControllerIcons = {
   },
   joystick: {
     generic: IconDeviceGamepad2,
-    // The CPFlight mode control panels; the names are the joystick definitions' InstanceName
+    // The CPFlight mode control panels and the Ethernet CDU of each side; the names are the joystick definitions' InstanceName
     cpflight: {
       "CPFlight MCP737EL": IconCpFlightMcp,
       "CPFlight MCP737NG": IconCpFlightMcp,
       "CPFlight MCP737PRO": IconCpFlightMcp,
+      "CPFlight CDU737PRO CAPT": IconCpFlightCdu,
+      "CPFlight CDU737PRO F/O": IconCpFlightCdu,
     },
     authentikit: {
       AuthentiKit: "/controller/authentikit/atk-orange-button-logo.png",

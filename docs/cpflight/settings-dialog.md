@@ -12,17 +12,19 @@ and the backend stores it and confirms with a state update.
 ## What the user can do
 
 - **Add a panel.** Pick the device family (from the configuration file, see [config-file.md](config-file.md);
-  today only the mode control panels), then the model (the models come from the device description files in the
-  `Joysticks` folder: MCP737EL, MCP737NG and MCP737PRO), then the connection. A model that the catalogue does not
+  mode control panels and control display units), then the model (the models come from the device description files in the
+  `Joysticks` folder: MCP737EL, MCP737NG, MCP737PRO and CDU737PRO), then the connection. A model that the catalogue does not
   list, such as one from a user's own device file, sits in an **Other models** group. The connection: a USB serial port or a TCP/IP address. The EL and NG
   connect by USB only; the PRO can use either (see [mcp737-models.md](mcp737-models.md)). The TCP/IP choice is
-  disabled for a USB-only model. Serial ports that look like a CPFlight panel
+  disabled for a USB-only model, and the USB choice for the CDU737PRO, which has TCP/IP only. Serial ports that look like a CPFlight panel
   (an FTDI USB serial chip) are listed first. A TCP/IP panel needs a host name or IP address and a TCP port; the
   address and port start with the catalogue's defaults for the model (the MCP737PRO: 192.168.1.40 and 4500, from the
   PRO2 and PRO3 quick start; other CPFlight devices differ). Changing the model replaces a suggestion with the new
   model's, but never an address or port the user typed.
   A TCP/IP panel also has a **connect timeout** in seconds (1 to 60, default 5): how long MobiFlight waits for the
   name lookup and the connection before it reports a failure and tries again.
+- **Choose the side of a CDU.** A model with sides (the CDU737PRO: captain or first officer) has a **Side** list in the form and in its
+  row. It decides which pages the CDU shows and which keys it expects, and must match the side set in the menu of the CDU.
 - **Enable or disable** a panel with its switch, or **remove** it.
 - **Detect CPFlight panels automatically.** Probes unknown serial ports at start-up for a CPFlight panel. Off by default.
 - **Clear stored values.** Some panels (radio panels) report values such as frequencies. MobiFlight keeps the last
@@ -83,6 +85,7 @@ under `ControllerManagement.CpFlight.Problems` in the locale files. Adding a cod
 | `NameInvalid` | The name is not 1 to 16 letters, digits, `-` or `_`. |
 | `ModelUnknown` | No device file describes the model. |
 | `ConnectionNotSupported` | The model cannot be connected that way (for example a USB-only model by TCP/IP). |
+| `SideInvalid` | The model does not have the side. No side at all is fine: it means the first one. |
 | `NameInUse` | Another panel of the same model has the name. |
 | `PortInvalid` | The serial port is not a COM port name such as `COM5`. |
 | `HostMissing` | A TCP/IP panel has no host name or address, or it contains spaces. |
@@ -111,7 +114,7 @@ under `ControllerManagement.CpFlight.Problems` in the locale files. Adding a cod
 | `CommandSetCpFlightTestOutput` (window) | frontend to backend | For a window the same command carries the display id as the output id and a `Value`, one of the test values from `CpFlightChecklistUpdate.DisplaySteps`. |
 | `CpFlightOutputTestResult` | backend to frontend | The answer to a switch request: `Ok`, or the reason it was refused: `ConfigRunning`, `NoPanel`, `NotReady` or `NotAllowed`. |
 | `CpFlightCaptureUpdate` | backend to frontend | The panels that capture right now: model, name, whether the file is still being written and its file name (no folder). Also sent with the settings and after a note. |
-| `CpFlightSettingsUpdate` | backend to frontend | Stored panels, auto-detect switch, models (each with its label, its family, the connections it supports and its TCP defaults), suggested TCP port, serial ports and (when an update was refused) the problems. |
+| `CpFlightSettingsUpdate` | backend to frontend | Stored panels, auto-detect switch, models (each with its label, its family, the connections it supports, its sides and its TCP defaults), suggested TCP port, serial ports and (when an update was refused) the problems. |
 
 The handler is `CpFlightSettingsHandler`. The request is answered off the UI thread because listing the serial ports
 asks WMI; the update runs on the UI thread because it restarts the HID controller manager, like
@@ -122,8 +125,8 @@ file explorer.
 
 ## Limits
 
-- **TCP/IP panels are experimental.** CPFlight has not published the TCP/IP protocol. MobiFlight assumes it matches
-  the USB one. The dialog says so when a TCP/IP panel is in the list. See [tcp-connection.md](tcp-connection.md).
+- **TCP/IP panels are experimental.** CPFlight has not published how they communicate. For the PRO MobiFlight assumes it matches
+  USB; for the CDU it follows recordings of CPFlight's software. Neither has been tested on a real unit. The dialog says so when a TCP/IP panel is in the list. See [tcp-connection.md](tcp-connection.md).
 - **The timeout of a stored panel cannot be edited.** Remove the panel and add it again with the new timeout.
 - MobiFlight logs one line per enabled panel it did not connect, with the reason (for example a model that cannot
   use that connection).

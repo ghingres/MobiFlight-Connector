@@ -26,7 +26,10 @@ namespace MobiFlightCpFlight.Protocol
             }
         }
 
-        /// <summary>The description for a model name reported by a panel, or null when no file describes it.</summary>
+        /// <summary>
+        /// The description for a model name reported by a panel, or null when no file describes it. For a model with sides it is
+        /// the one of its first side.
+        /// </summary>
         public static CpFlightDeviceDescription Find(string model)
         {
             lock (Gate)
@@ -36,7 +39,20 @@ namespace MobiFlightCpFlight.Protocol
             }
         }
 
-        /// <summary>All loaded descriptions.</summary>
+        /// <summary>
+        /// The description for one side of a model. Without a side it is the one of the first side, or of the model itself when it
+        /// has no sides. Null when no file describes the model, or when the model has no such side.
+        /// </summary>
+        public static CpFlightDeviceDescription Find(string model, string side)
+            => string.IsNullOrEmpty(side)
+                ? Find(model)
+                : FindSides(model).FirstOrDefault(device => string.Equals(device.SideId, side, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>The descriptions of all sides of a model, in the order of its file; one for a model without sides, none for an unknown model.</summary>
+        public static IReadOnlyList<CpFlightDeviceDescription> FindSides(string model)
+            => All.Where(device => device.Model == model).ToList();
+
+        /// <summary>All loaded descriptions. A model with sides is in it once for each side.</summary>
         public static IReadOnlyList<CpFlightDeviceDescription> All
         {
             get

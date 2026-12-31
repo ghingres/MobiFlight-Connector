@@ -89,6 +89,13 @@ namespace MobiFlight.Joysticks.CpFlight
                     Byte = checked((byte)(device.Displays.Count + device.Outputs.Count + index + 1)),
                     Cols = checked((byte)CpFlightValueFormatter.ColumnsOf(value.Kind)),
                     Lines = 1
+                }),
+                // The lamps of an Ethernet CDU, which has no windows and no writable values.
+                .. (device.Cdu?.Lamps.Positions ?? []).Select(lamp => new JoystickOutput
+                {
+                    Id = lamp.Id,
+                    Label = lamp.Id,
+                    Byte = checked((byte)(device.Displays.Count + device.Outputs.Count + device.Values.Count + lamp.Position))
                 })
             ];
     }

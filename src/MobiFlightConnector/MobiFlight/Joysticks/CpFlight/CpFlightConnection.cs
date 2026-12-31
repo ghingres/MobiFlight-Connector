@@ -3,7 +3,6 @@ using MobiFlightCpFlight.Session;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace MobiFlight.Joysticks.CpFlight
 {
@@ -18,7 +17,7 @@ namespace MobiFlight.Joysticks.CpFlight
     /// inside <see cref="Poll"/>, so they arrive under that lock too).
     /// </para>
     /// </summary>
-    internal sealed class CpFlightConnection
+    internal sealed class CpFlightConnection : ICpFlightLink
     {
         /// <summary>How long to wait before a failed connection is tried again.</summary>
         private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
@@ -37,8 +36,8 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly HashSet<string> warned = [];
 
         // A TCP/IP connection is made in the background, so a slow or unreachable panel never blocks the polling thread.
-        // Null while no connection attempt is running.
-        private Task pendingOpen;
+        // Null for a serial port, which opens at once.
+        private readonly CpFlightBackgroundOpen backgroundOpen;
 
         private DateTime nextAttempt = DateTime.MinValue;
         private string lastFailure = string.Empty;
@@ -84,6 +83,7 @@ namespace MobiFlight.Joysticks.CpFlight
             this.device = device;
             this.transport = transport;
             this.now = now;
+            backgroundOpen = transport is ICpFlightAsyncOpen asyncOpen ? new CpFlightBackgroundOpen(asyncOpen) : null;
 
             session = new CpFlightSession(transport, now, device: device, findModuleKey: findModuleKey, findModuleKnob: findModuleKnob,
                 findModuleTextValue: findModuleTextValue);
@@ -143,7 +143,7 @@ namespace MobiFlight.Joysticks.CpFlight
 
             // A TCP/IP connection takes seconds when the panel is off or the address is wrong. Open it in the background and
             // start the session on a later poll, when the connection is ready.
-            if (transport is ICpFlightAsyncOpen asyncOpen && !TryFinishBackgroundOpen(asyncOpen)) return;
+            if (backgroundOpen is not null && !TryFinishBackgroundOpen()) return;
 
             try
             {
@@ -174,12 +174,8 @@ namespace MobiFlight.Joysticks.CpFlight
             Log.Instance.log($"{name}: the panel is reset on the user's request.", LogSeverity.Info);
             CaptureInfo("Reset requested by the user.");
 
-            // A TCP/IP connect that is still running is abandoned: pick up its error so it stays out of the unobserved
-            // task exceptions, and start a new one after the pause.
-            pendingOpen?.ContinueWith(
-                finished => { _ = finished.Exception; },
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
-            pendingOpen = null;
+            // A TCP/IP connect that is still running is given up; a new one starts after the pause.
+            backgroundOpen?.Abandon();
 
             try
             {
@@ -203,12 +199,7 @@ namespace MobiFlight.Joysticks.CpFlight
         /// </summary>
         public void Shutdown()
         {
-            // A TCP/IP connect that is still running ends in an error once the transport is disposed. Nobody reads
-            // that task any more, so its error is picked up here to keep it out of the unobserved task exceptions.
-            pendingOpen?.ContinueWith(
-                finished => { _ = finished.Exception; },
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
-            pendingOpen = null;
+            backgroundOpen?.Abandon();
 
             try
             {
@@ -225,30 +216,21 @@ namespace MobiFlight.Joysticks.CpFlight
         /// Drives the background connection of a TCP/IP transport. Returns true when the connection is ready and the
         /// session can start; false while it is still connecting or after it failed (the retry is then scheduled).
         /// </summary>
-        private bool TryFinishBackgroundOpen(ICpFlightAsyncOpen asyncOpen)
+        private bool TryFinishBackgroundOpen()
         {
-            if (pendingOpen is null)
+            if (!backgroundOpen.IsStarted)
             {
                 Log.Instance.log($"{name}: connecting to {endpoint.ConnectionText} (timeout {endpoint.ConnectTimeoutSeconds} s).", LogSeverity.Debug);
-                pendingOpen = asyncOpen.OpenAsync();
+                backgroundOpen.Start();
                 return false;
             }
 
-            if (!pendingOpen.IsCompleted) return false;
+            if (!backgroundOpen.TryFinish(out var failure)) return false;
+            if (failure is null) return true;
 
-            var finished = pendingOpen;
-            pendingOpen = null;
-
-            if (finished.IsFaulted)
-            {
-                var error = finished.Exception?.GetBaseException();
-                var stage = error is CpFlightConnectException connectError ? $"{connectError.Stage} stage: " : string.Empty;
-                LogFailure($"Cannot connect to {endpoint.ConnectionText} ({stage}{error?.Message}).");
-                nextAttempt = now() + RetryDelay;
-                return false;
-            }
-
-            return true;
+            LogFailure($"Cannot connect to {endpoint.ConnectionText} ({failure}).");
+            nextAttempt = now() + RetryDelay;
+            return false;
         }
 
         private void OnSessionReady(object sender, EventArgs e)

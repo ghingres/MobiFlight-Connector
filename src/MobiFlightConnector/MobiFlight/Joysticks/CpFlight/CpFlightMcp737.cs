@@ -27,7 +27,7 @@ namespace MobiFlight.Joysticks.CpFlight
     /// controller it belongs to.
     /// </para>
     /// </summary>
-    internal class CpFlightMcp737 : CpFlightController
+    internal class CpFlightMcp737 : CpFlightController, ICpFlightPanel
     {
         /// <summary>Every MobiFlight joystick definition made for a CPFlight panel starts with this ("CPFlight MCP737PRO").</summary>
         public const string DefinitionPrefix = CpFlightJoystickInfo.InstanceNamePrefix;
@@ -60,13 +60,13 @@ namespace MobiFlight.Joysticks.CpFlight
         public event EventHandler<IReadOnlyList<CpFlightModuleController>> ModulesConnected;
 
         /// <summary>The panel entry this controller was made from (model, name, connection).</summary>
-        internal CpFlightEndpoint Endpoint => endpoint;
+        public CpFlightEndpoint Endpoint => endpoint;
 
         /// <summary>
         /// What the capture of this panel is doing, or null when the panel is not being captured. Safe to call from any
         /// thread: the capture writer has its own lock.
         /// </summary>
-        internal CpFlightCaptureState GetCaptureState()
+        public CpFlightCaptureState GetCaptureState()
         {
             var capture = connection.Capture;
             if (capture is null) return null;
@@ -83,7 +83,7 @@ namespace MobiFlight.Joysticks.CpFlight
         /// ended with K999 and started again. The panel returns to its firmware defaults by itself, so the AfterTest
         /// outputs of a prepared window are not sent. Safe to call from any thread.
         /// </summary>
-        internal void ResetPanel()
+        public void ResetPanel()
         {
             lock (gate)
             {
@@ -269,7 +269,7 @@ namespace MobiFlight.Joysticks.CpFlight
         /// Writes a note to the capture file of this panel. Returns false when the panel is not being captured or the
         /// capture has stopped, so the caller can tell the owner.
         /// </summary>
-        internal bool AddCaptureMark(string text)
+        public bool AddCaptureMark(string text)
         {
             var capture = connection.Capture;
             if (capture is null || !capture.IsActive) return false;
@@ -285,62 +285,9 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <param name="findDefinition">Finds the joystick definition of a module by its name; null means it is generated from the module's device file.</param>
         public CpFlightMcp737(JoystickDefinition definition, CpFlightEndpoint endpoint, CpFlightOffsetStore offsetStore = null,
             Func<string, JoystickDefinition> findDefinition = null)
-            : this(definition, endpoint, CreateTransport(definition, endpoint), () => DateTime.UtcNow, offsetStore: offsetStore,
+            : this(definition, endpoint, CpFlightTransportFactory.Create(definition, endpoint), () => DateTime.UtcNow, offsetStore: offsetStore,
                   knownModules: CpFlightModuleDeviceCatalog.All, findDefinition: findDefinition)
         {
-        }
-
-        /// <summary>
-        /// The serial port or the TCP/IP connection the endpoint describes. When the endpoint asks for a capture, the
-        /// connection is wrapped so its traffic is also written to a capture file.
-        /// </summary>
-        private static ICpFlightTransport CreateTransport(JoystickDefinition definition, CpFlightEndpoint endpoint)
-        {
-            ArgumentNullException.ThrowIfNull(endpoint);
-
-            var baudRate = CpFlightFamilyCatalog.FindModel(endpoint.Model)?.BaudRate ?? CpFlightFamilyModel.DefaultBaudRate;
-            ICpFlightTransport transport = endpoint.Type == CpFlightEndpointType.Serial
-                ? new CpFlightSerialTransport(
-                    endpoint.Port,
-                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)} ({endpoint.ConnectionText}): {text}", LogSeverity.Debug),
-                    baudRate,
-                    CpFlightDeviceCatalog.Find(endpoint.Model)?.Timing)
-                : new CpFlightTcpTransport(
-                    endpoint.Host,
-                    endpoint.TcpPort,
-                    TimeSpan.FromSeconds(endpoint.ConnectTimeoutSeconds),
-                    text => Log.Instance.log($"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)} ({endpoint.ConnectionText}): {text}", LogSeverity.Info));
-
-            return endpoint.CaptureTraffic ? WrapForCapture(definition, endpoint, transport, baudRate) : transport;
-        }
-
-        /// <summary>
-        /// Starts a capture file for the panel and wraps the transport so everything it sends and receives is copied to
-        /// it. A capture that cannot be started is logged and the panel runs without it.
-        /// </summary>
-        private static ICpFlightTransport WrapForCapture(JoystickDefinition definition, CpFlightEndpoint endpoint, ICpFlightTransport transport, int baudRate)
-        {
-            try
-            {
-                var logName = $"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)} ({endpoint.ConnectionText})";
-                var capture = new CpFlightCaptureWriter(
-                    CpFlightCaptureWriter.DefaultFolder,
-                    () => DateTime.UtcNow,
-                    text => Log.Instance.log($"{logName}: {text}", LogSeverity.Info));
-
-                // The header names the way the panel is connected, never the COM port, host or address.
-                var connection = endpoint.Type == CpFlightEndpointType.Serial ? $"serial, {baudRate} baud" : "TCP/IP";
-                var version = typeof(CpFlightMcp737).Assembly.GetName().Version?.ToString() ?? "unknown version";
-
-                if (!capture.Open(endpoint.Model, connection, version, endpoint.Name)) return transport;
-
-                return CpFlightCapturingTransport.Wrap(transport, capture);
-            }
-            catch (Exception ex)
-            {
-                Log.Instance.log($"{definition?.InstanceName ?? DefinitionNameFor(endpoint.Model)}: the capture of {endpoint.ConnectionText} could not be set up and is off ({ex.GetType().Name}: {ex.Message}).", LogSeverity.Warn);
-                return transport;
-            }
         }
 
         // Testing seam: tests supply a fake port and clock, and may supply the device description.

@@ -119,6 +119,7 @@ of a module is generated from its file.
 | RADAR | weather radar, older version | `device.radar.json` | [radar737.md](radar737.md) |
 | ASP1, ASP2 | audio panel, two controllers | `device.asp.json`, `device.aspnav.json` | [asp737.md](asp737.md), [aspnav737.md](aspnav737.md) |
 | CDU1, CDU2 | control display unit: keys and LEDs, not the screen | `device.cdu.json` | [cdu737.md](cdu737.md) |
+| (no module) | CDU737PRO, the Ethernet CDU: a model of its own with keys, lamps and screen | `device.cdu737pro.json` | [cdu737pro.md](cdu737pro.md) |
 | MIP1 | main instrument panel | `device.mip.json` | [mip737.md](mip737.md) |
 | M_VHF1, M_VHF2 | multi radio, two controllers | `device.multi.json`, `device.multihf.json` | [multi737.md](multi737.md), [multihf737.md](multihf737.md) |
 | M_NAV1, M_NAV2 | multi-mode NAV radio | `device.mmnav.json` | [mmnav737.md](mmnav737.md) |
@@ -135,6 +136,8 @@ BRT2 and BRTINT1 have no file, because we have no command list for them.
   file that the configuration does not list still works: it is offered without a family, and one Info line says so in
   the log.
 - Module ids are unique.
+- The `Protocol` of a family is `mcp-ascii` (the panels, `Q001` and so on) or `cdu-ascii` (the Ethernet CDU). It has to fit the
+  device file: a file with a `Screen` is a CDU. A unit test checks that.
 - `TcpDefaults` belongs to models whose device file allows the `Tcp` connection. A unit test checks that the shipped files
   agree.
 

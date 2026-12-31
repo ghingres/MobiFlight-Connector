@@ -29,6 +29,21 @@
           "Description": "The default address and port are those of the PRO2 and PRO3 quick start. Not yet verified on the wire."
         }
       ]
+    },
+    {
+      "Id": "CDU",
+      "Label": "Control display unit (CDU)",
+      "Protocol": "cdu-ascii",
+      "Models": [
+        {
+          "Model": "CDU737PRO",
+          "Device": "device.cdu737pro.json",
+          "TcpDefaults": {
+            "Port": 6000
+          },
+          "Description": "The CDU gets its address by DHCP, so there is no address to suggest; the menu of the CDU shows it."
+        }
+      ]
     }
   ],
   "Modules": [

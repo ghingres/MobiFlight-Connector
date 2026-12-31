@@ -8,6 +8,7 @@ panel can be changed or added without changing the program.
 | `cpflight.config.json` and `cpflight-config.schema.json` | The **configuration file**: the families and models, the device file of each model, the connection defaults the dialog suggests, and the table of module ids a panel chain reports. Start here. |
 | `device.mcp737el.json`, `device.mcp737ng.json`, `device.mcp737pro.json` | The **device files**: the keys, LEDs and display windows of one model, plus what the guided test needs (test values, what to switch on before a window is tested and off after it). |
 | `device.efis.json`, `device.nav.json` and so on | The device files of the modules that are chained to a panel, such as EFIS, radios and CDU. One file can serve two modules. `docs/config-file.md` lists them all. |
+| `device.cdu737pro.json` | The device file of the Ethernet CDU: also its screen, colours, special characters, lamps and sides. Its keys come from `device.cdu.json`. |
 | `cpflight-device.schema.json` | The rules a device file must follow. An editor such as Visual Studio uses it (through the `$schema` line) to check the file and to show what each field means. |
 
 MobiFlight's joystick definition of a panel (its inputs and outputs in a config) is generated from the device file at every

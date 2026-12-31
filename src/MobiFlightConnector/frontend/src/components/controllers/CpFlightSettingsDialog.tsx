@@ -18,7 +18,9 @@ import {
   getEndpointProblems,
   getFamilies,
   getModelsOfFamily,
+  getSides,
   getSuggestedConnection,
+  getUsableConnectionType,
   isSameSettings,
   supportsConnection,
 } from "@/lib/cpflight"
@@ -33,6 +35,7 @@ import {
   CpFlightEndpoint,
   CpFlightOutputTestResult,
   CpFlightSettingsUpdate,
+  CpFlightSideOption,
 } from "@/types/cpflight"
 import { IconTrash } from "@tabler/icons-react"
 import { useEffect, useRef, useState } from "react"
@@ -507,6 +510,7 @@ const CpFlightSettingsDialog = () => {
   // Inputs of the "add a panel" form
   const [newType, setNewType] = useState<CpFlightConnectionType>("Serial")
   const [newModel, setNewModel] = useState("")
+  const [newSide, setNewSide] = useState("")
   const [newPort, setNewPort] = useState("")
   const [newHost, setNewHost] = useState("")
   const [newTcpPort, setNewTcpPort] = useState("")
@@ -558,6 +562,10 @@ const CpFlightSettingsDialog = () => {
       update.Models.find((option) => option.Model === update.DefaultModel) ??
       update.Models[0]
     setNewModel((current) => current || startModel?.Model || "")
+    if (startModel)
+      setNewType((current) =>
+        getUsableConnectionType(update.Models, startModel.Model, current),
+      )
     setNewHost((current) => current || startModel?.DefaultHost || "")
     setNewTcpPort(
       (current) =>
@@ -910,6 +918,12 @@ const CpFlightSettingsDialog = () => {
   )
   // The EL and NG connect by USB only; the TCP/IP choice is offered for the models that support it
   const canUseTcp = supportsConnection(models, newModel, "Tcp")
+  // The Ethernet CDU has no USB
+  const canUseSerial = supportsConnection(models, newModel, "Serial")
+  const newSides = getSides(models, newModel)
+  const selectedNewSide = newSides.some((side) => side.Id === newSide)
+    ? newSide
+    : (newSides[0]?.Id ?? "")
 
   const families = getFamilies(models)
   const newFamily = models.find((option) => option.Model === newModel)?.Family
@@ -932,9 +946,8 @@ const CpFlightSettingsDialog = () => {
     setNewHost(suggestion.host)
     setNewTcpPort(suggestion.tcpPort)
     setNewModel(model)
-    // A form set to TCP/IP goes back to USB when the new model cannot use TCP/IP
-    if (newType === "Tcp" && !supportsConnection(models, model, "Tcp"))
-      setNewType("Serial")
+    // A connection the new model does not have is replaced by one it has
+    setNewType(getUsableConnectionType(models, model, newType))
   }
 
   const parsedNewTcpPort = Number(newTcpPort)
@@ -949,12 +962,18 @@ const CpFlightSettingsDialog = () => {
 
   const addPanel = () => {
     if (!draft || !canAdd) return
-    const endpoint = createEndpoint(draft.Endpoints, newModel, newType, {
-      port: newPort,
-      host: newHost,
-      tcpPort: parsedNewTcpPort,
-      connectTimeoutSeconds: parsedNewConnectTimeout,
-    })
+    const endpoint = createEndpoint(
+      draft.Endpoints,
+      newModel,
+      newType,
+      {
+        port: newPort,
+        host: newHost,
+        tcpPort: parsedNewTcpPort,
+        connectTimeoutSeconds: parsedNewConnectTimeout,
+      },
+      selectedNewSide,
+    )
     setDraft({ ...draft, Endpoints: [...draft.Endpoints, endpoint] })
     setNewPort("")
     setNewHost(
@@ -982,6 +1001,12 @@ const CpFlightSettingsDialog = () => {
       Endpoints: draft.Endpoints.filter((_, position) => position !== index),
     })
   }
+
+  // The backend sends the names of the device file; the ones we know are translated
+  const sideLabel = (side: CpFlightSideOption) =>
+    t(`ControllerManagement.CpFlight.Sides.${side.Id}`, {
+      defaultValue: side.Label,
+    })
 
   const describeConnection = (endpoint: CpFlightEndpoint) =>
     endpoint.Type === "Serial"
@@ -1031,6 +1056,7 @@ const CpFlightSettingsDialog = () => {
                     const panelProblems = problems.filter(
                       (problem) => problem.index === index,
                     )
+                    const sides = getSides(models, endpoint.Model)
                     return (
                       <li
                         key={`${endpoint.Model}-${endpoint.Name}`}
@@ -1079,6 +1105,30 @@ const CpFlightSettingsDialog = () => {
                             <IconTrash />
                           </Button>
                         </div>
+                        {sides.length > 0 && (
+                          <Label className="flex flex-row items-center gap-2 text-sm">
+                            {t("ControllerManagement.CpFlight.Row.Side")}
+                            <select
+                              className={selectClassName}
+                              aria-label={t(
+                                "ControllerManagement.CpFlight.Row.SideOf",
+                                { name: panelName },
+                              )}
+                              value={endpoint.Side ?? sides[0].Id}
+                              onChange={(event) =>
+                                updateEndpoint(index, {
+                                  Side: event.target.value,
+                                })
+                              }
+                            >
+                              {sides.map((side) => (
+                                <option key={side.Id} value={side.Id}>
+                                  {sideLabel(side)}
+                                </option>
+                              ))}
+                            </select>
+                          </Label>
+                        )}
                         <div className="flex flex-row items-center gap-2">
                           <Checkbox
                             id={`cpflight-capture-${panelKey(endpoint)}`}
@@ -1165,6 +1215,26 @@ const CpFlightSettingsDialog = () => {
                   </select>
                 </Label>
 
+                {newSides.length > 0 && (
+                  <Label className="flex flex-col gap-1">
+                    {t("ControllerManagement.CpFlight.Add.Side")}
+                    <select
+                      className={selectClassName}
+                      value={selectedNewSide}
+                      onChange={(event) => setNewSide(event.target.value)}
+                    >
+                      {newSides.map((side) => (
+                        <option key={side.Id} value={side.Id}>
+                          {sideLabel(side)}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-muted-foreground text-sm font-normal">
+                      {t("ControllerManagement.CpFlight.Add.SideHint")}
+                    </span>
+                  </Label>
+                )}
+
                 <div className="flex flex-col gap-1">
                   <Label id="cpflight-connection-label">
                     {t("ControllerManagement.CpFlight.Add.Connection")}
@@ -1178,7 +1248,7 @@ const CpFlightSettingsDialog = () => {
                     }
                   >
                     <Label className="flex flex-row items-center gap-2">
-                      <RadioGroupItem value="Serial" />
+                      <RadioGroupItem value="Serial" disabled={!canUseSerial} />
                       {t("ControllerManagement.CpFlight.Add.Serial")}
                     </Label>
                     <Label className="flex flex-row items-center gap-2">
@@ -1189,6 +1259,11 @@ const CpFlightSettingsDialog = () => {
                   {!canUseTcp && (
                     <span className="text-muted-foreground text-sm">
                       {t("ControllerManagement.CpFlight.Add.UsbOnly")}
+                    </span>
+                  )}
+                  {!canUseSerial && (
+                    <span className="text-muted-foreground text-sm">
+                      {t("ControllerManagement.CpFlight.Add.TcpOnly")}
                     </span>
                   )}
                 </div>

@@ -53,7 +53,7 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <param name="gate">The lock of the panel.</param>
         /// <param name="now">The clock, replaced by a fake one in tests.</param>
         protected CpFlightController(JoystickDefinition definition, string name, string serial, string connectionText,
-            CpFlightDeviceDescription device, CpFlightConnection connection, Lock gate, Func<DateTime> now)
+            CpFlightDeviceDescription device, ICpFlightLink connection, Lock gate, Func<DateTime> now)
             : base(null, definition)
         {
             ArgumentNullException.ThrowIfNull(device);
@@ -380,7 +380,7 @@ namespace MobiFlight.Joysticks.CpFlight
         }
 
         // Sends what changed since the last flush, and keeps the base class flag in step with the writer.
-        protected void FlushOutputs()
+        protected virtual void FlushOutputs()
         {
             outputs.Flush();
             RequiresOutputUpdate = outputs.RequiresUpdate;

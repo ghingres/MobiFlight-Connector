@@ -127,6 +127,32 @@ The tilt and gain knobs of the weather radar have a fixed range. The panel sends
   gets the 1016. The two fields belong together.
 - The `Command` of a Position knob does not start with `V`; the other two kinds always have a `V` command.
 
+## A CDU with a screen
+
+`device.cdu737pro.json` describes the Ethernet CDU. Every text that goes over the wire is in the file. A file has these sections
+together or not at all:
+
+| Field | What it holds |
+|---|---|
+| `KeysFrom` | The device file the keys are taken from, here `device.cdu.json`: both CDUs send the same keys. It replaces `Keys`. |
+| `Sides` | The places the CDU can be used in, the default first. `PageFeed` is the address the pages arrive on, and `Placeholders` fills the marks of the file and of the keys (`{Unit}` is the last digit of a key). |
+| `Messages` | `Start` and `End` go around every message. `OnConnect` lists what is sent once after connecting. `IgnoreReceived` lists the characters to skip between keys. |
+| `Screen.Areas` | The parts of the screen that are sent as a whole, with their rows and the `Command` in front. Together they cover rows 1 to 14 once. |
+| `Screen.RowStart`, `RowEnd` | What is sent before and after each row. The row starts in the size and colour that `RowStart` sets. |
+| `Screen.Sizes`, `Colours` | `MobiFlight` is the value in a MobiFlight page, `Send` the code for the CDU. `UnknownColour` is sent for a colour that is not listed. |
+| `Screen.Characters` | Characters the CDU has under another byte. Write a byte as an escape: `\u00B0` is byte B0. A character is one byte, so a character above FF needs an entry; without one `UnknownCharacter` is shown. |
+| `Lamps` | The `Command` with the mark `[Lamps]`, the characters for `On` and `Off`, and the lamp at each position. The `Id` is the name of the output in MobiFlight. |
+
+Every section and entry can have a `$comment`. In this file a note that starts with **GUESS** or **NOT KNOWN** marks what was not read
+from a recording (the lamps say it in their `Description`, which is also on the reference page). Search the file for these two
+words to see what still has to be confirmed, and remove the note when it is.
+
+**When the code of a colour is found**, for example amber, change `Send` of that colour (and its `Name`), generate `cdu737pro.md` again, and
+it works. The colours without a known code are sent as white.
+
+A page must not contain the start, end or code characters (`!`, `^`, `@`), or the CDU would read them as a command. MobiFlight shows
+`UnknownCharacter` instead.
+
 ## How a window shows a value
 
 `Format` of a display says how a number from a config is written to the window. Values outside the limits are sent as the

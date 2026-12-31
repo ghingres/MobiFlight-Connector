@@ -49,6 +49,14 @@ namespace MobiFlightCpFlight.Session
         public bool Enabled { get; set; } = true;
 
         /// <summary>
+        /// For a model with sides (an Ethernet CDU): the Id of the side it is used on, for example "FO". Empty means the first
+        /// side of the device file, and is not written to the stored settings.
+        /// </summary>
+        [DefaultValue("")]
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public string Side { get; set; } = string.Empty;
+
+        /// <summary>
         /// When true, everything this panel and MobiFlight say to each other is also written to a capture file (see
         /// <see cref="CpFlightCaptureWriter"/>), so the owner of a device the developers do not have can send in what
         /// it does. Off by default, and not written to the stored settings while it is off.
@@ -157,8 +165,10 @@ namespace MobiFlightCpFlight.Session
         /// </summary>
         /// <param name="endpoints">The complete list the user wants to keep.</param>
         /// <param name="connectionsByModel">For each known model name, the connection types the model supports.</param>
+        /// <param name="sidesByModel">For each model with sides, their Ids; null when no model has any.</param>
         public static List<CpFlightProblem> Validate(IEnumerable<CpFlightEndpoint> endpoints,
-            IReadOnlyDictionary<string, IReadOnlyList<CpFlightEndpointType>> connectionsByModel)
+            IReadOnlyDictionary<string, IReadOnlyList<CpFlightEndpointType>> connectionsByModel,
+            IReadOnlyDictionary<string, IReadOnlyList<string>> sidesByModel = null)
         {
             ArgumentNullException.ThrowIfNull(connectionsByModel);
 
@@ -184,6 +194,11 @@ namespace MobiFlightCpFlight.Session
                     problems.Add(new CpFlightProblem(CpFlightProblemCode.ModelUnknown, name));
                 else if (!allowedConnections.Contains(endpoint.Type))
                     problems.Add(new CpFlightProblem(CpFlightProblemCode.ConnectionNotSupported, name));
+
+                // No side is fine: it means the first one.
+                if (!string.IsNullOrEmpty(endpoint.Side) &&
+                    !(sidesByModel is not null && sidesByModel.TryGetValue(model, out var sides) && sides.Contains(endpoint.Side)))
+                    problems.Add(new CpFlightProblem(CpFlightProblemCode.SideInvalid, name));
 
                 if (!seenControllerSerials.Add(CpFlightEndpoint.ControllerSerialFor(model, name)))
                     problems.Add(new CpFlightProblem(CpFlightProblemCode.NameInUse, name));

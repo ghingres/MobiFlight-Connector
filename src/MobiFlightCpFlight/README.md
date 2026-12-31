@@ -10,6 +10,11 @@ Status: the **MCP737EL** is tested on hardware (firmware 116, USB serial, FTDI 0
 
 In the dialog you pick a device family, then the model, then the connection. The TCP/IP address and port start with the model's defaults from `cpflight.config.json` (see `docs/cpflight/config-file.md`). **Clear stored values** in the same dialog forgets the values that panels reported at offsets (radio frequencies and so on); it takes effect at once.
 
+## The Ethernet CDU (CDU737PRO)
+- Add it by TCP/IP (port 6000) and choose the side, captain or first officer. Set the same side in the menu of the CDU. The controller is `JS-CPFLIGHT-CDU737PRO-<endpoint name>`.
+- It shows the pages the MobiFlight CDU scripts send, has all keys as buttons, and seven lamps as outputs.
+- **Not tested on a real CDU.** The screen and lamp format comes from recordings of CPFlight's software. The way the keys arrive is assumed from CPFlight's key list, the names of lamps 2 to 7 and the bytes of the up and down arrows are guesses, reverse text is shown as normal text, and amber, cyan, yellow, blue, khaki and red show as white because no code is known. The guesses are marked in `device.cdu737pro.json` (search for GUESS and NOT KNOWN), and all of it can be changed there. See `docs/cpflight/tcp-connection.md`.
+
 ## Inputs
 - Buttons: momentary buttons (SPD INTV, ALT INTV, N1, SPEED, C/O, mode buttons, external TO/GA = K121) and the four switches (FD Capt, FD F/O, A/T, A/P disengage; press = ON, release = OFF).
 - Switch positions after loading: MobiFlight sends the switches that are ON when a config starts. If the simulator loads its aircraft later, the panel sends all switch positions again, ON and OFF, a few seconds after that (`SwitchResendMs` in the device file, 5 seconds). This needs MobiFlight's auto retrigger setting. Use separate ON and OFF actions for a switch, not a toggle: a toggle would flip each time the position is sent.
@@ -56,7 +61,7 @@ In the dialog you pick a device family, then the model, then the connection. The
 ## Known limits
 - Tested on the MCP737EL, firmware 116, only. The MCP737NG and MCP737PRO (USB and TCP/IP) are described by device files but have not been run on hardware.
 - Firmware 124, sessions longer than about 16 minutes and USB-only powered panels are not covered.
-- Only the mode control panel and the chained modules with a device file are supported. The module list a panel chain reports in its `MOD485` message is read into known modules (EFIS, radios, ATC, MIPs, audio, radar and so on) and unknown ids are logged and ignored, but BRT2 and BRTINT1 have no device file, because we have no command list for them, and neither do the standalone Ethernet devices (CDU737PRO, the overhead panels).
+- Only the mode control panel and the chained modules with a device file are supported. The module list a panel chain reports in its `MOD485` message is read into known modules (EFIS, radios, ATC, MIPs, audio, radar and so on) and unknown ids are logged and ignored, but BRT2 and BRTINT1 have no device file, because we have no command list for them, and neither do the overhead panels, which are standalone Ethernet devices.
 
 ## Documentation
 - `docs/cpflight/architecture.md`: how the code is built (connection, input mapper, output writer, session, offset store).
@@ -66,4 +71,5 @@ In the dialog you pick a device family, then the model, then the connection. The
 - `docs/cpflight/settings-dialog.md`: the CPFlight panels dialog, its rules and **problem codes**.
 - `docs/cpflight/mcp737-models.md`, `mcp737el.md`, `mcp737ng.md`, `mcp737pro.md`: the models and their generated reference pages.
 - `docs/cpflight/tcp-connection.md`: the experimental TCP/IP connection and its log lines.
+- `docs/cpflight/cdu737pro.md`: the generated reference page of the Ethernet CDU.
 - `docs/cpflight/capture.md`: capturing a panel's traffic and what the capture file contains.

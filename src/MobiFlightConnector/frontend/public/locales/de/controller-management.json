@@ -78,6 +78,8 @@
         "Tcp": "TCP/IP {{host}}:{{port}}, Zeitlimit {{seconds}} s",
         "Enable": "{{name}} aktivieren",
         "Remove": "{{name}} entfernen",
+        "Side": "Seite",
+        "SideOf": "Seite von {{name}}",
         "Reset": "Reset panel {{name}}",
         "ResetButton": "Reset",
         "ResetSent": "Reset sent. The panel ends its session and reconnects, which takes about 10 seconds."
@@ -98,6 +100,9 @@
         "TcpPort": "TCP-Port",
         "ConnectTimeout": "Verbindungs-Zeitlimit (Sekunden)",
         "UsbOnly": "Dieses Modell wird nur per USB angeschlossen.",
+        "TcpOnly": "Dieses Modell wird nur per TCP/IP angeschlossen.",
+        "Side": "Seite",
+        "SideHint": "Stelle im Menü der CDU dieselbe Seite ein.",
         "Button": "Panel hinzufügen"
       },
       "AutoDetect": {
@@ -186,13 +191,18 @@
           "OffFor": "{{output}} off for {{name}}"
         }
       },
-      "TcpExperimental": "TCP/IP-Panels sind experimentell. CPFlight hat das TCP/IP-Protokoll nicht veröffentlicht, daher nimmt MobiFlight an, dass es dem USB-Protokoll entspricht. Verbindet ein Panel nicht, nennt das Protokoll den fehlgeschlagenen Schritt.",
+      "TcpExperimental": "TCP/IP-Panels sind experimentell: CPFlight hat nicht veröffentlicht, wie sie kommunizieren, und MobiFlight wurde noch mit keinem getestet. Verbindet ein Panel nicht, nennt das Protokoll den fehlgeschlagenen Schritt.",
+      "Sides": {
+        "CAPT": "Kapitän",
+        "FO": "Erster Offizier"
+      },
       "Problems": {
         "BackendRefused": "MobiFlight hat die Änderung nicht akzeptiert:",
         "Panel": "{{name}}:",
         "NameInvalid": "Der Name muss aus 1 bis 16 Buchstaben, Ziffern, - oder _ bestehen.",
         "ModelUnknown": "Das Modell ist nicht bekannt.",
         "ConnectionNotSupported": "Dieses Modell kann so nicht verbunden werden. Entferne das Gerät und füge es mit einer vom Modell unterstützten Verbindung erneut hinzu.",
+        "SideInvalid": "Dieses Modell hat diese Seite nicht. Wähle eine andere.",
         "NameInUse": "Ein anderes Panel dieses Modells verwendet diesen Namen bereits.",
         "PortInvalid": "Der serielle Port muss wie COM5 aussehen.",
         "HostMissing": "Gib den Hostnamen oder die IP-Adresse ein.",

@@ -39,6 +39,9 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
 | `CpFlightSerialTransport`, `CpFlightTcpTransport` | The port or socket under the session (`ICpFlightTransport`). TCP opens in the background (`ICpFlightAsyncOpen`). The serial port writes and closes on a thread of its own (`CpFlightSerialWriter`), because a USB driver can hold a write for many seconds; a write longer than `WriteStallMs` counts as a lost connection, and closing waits at most `CloseWaitMs`. |
 | `CpFlightEndpoint`, `CpFlightEndpointList` | A panel the user added (model, name, COM port or host and port) and the rules a list must follow. |
 | `CpFlightDeviceDescription` and its loader, validator and documentation generator | What a model has: keys, LEDs, display windows, values. Read from the `device.*.json` files. |
+| `CpFlightCduInfo`, `CpFlightCduValidator` | The part of a device file only an Ethernet CDU has: sides, messages, screen and lamps. |
+| `CpFlightCduPage`, `CpFlightCduFrameBuilder` | Read a page MobiFlight got (24 x 14 cells) and turn it, and the lamps, into the messages of the CDU, with the texts of the device file. |
+| `CpFlightCduKeyDecoder` | Finds the key texts in what the CDU sends. |
 | `CpFlightFamilyCatalog`, `CpFlightConfig` | The configuration file `cpflight.config.json`: families, device links, connection defaults and the module table. |
 | `CpFlightOffsetStore` | The last value of every offset a panel reported (radio frequencies and so on). One shared instance, memory only. |
 | `CpFlightPortLocator`, `CpFlightProbe` | Auto-detect: find USB serial ports that look like a CPFlight panel and ask them with one `Q001`. |
@@ -62,6 +65,20 @@ transport and waits 500 ms; the normal poll then starts a new session, which res
 config's states again. `CpFlightMcp737.ResetPanel`, `SetTestOutput` and `EndOutputTest` are the entry points for the
 dialog's Reset button and output test (see [capture.md](capture.md)); `SetTestOutput` answers with
 `CpFlightTestOutputResult`.
+
+### The Ethernet CDU
+
+`CpFlightCdu737Pro` is the controller of a CDU737PRO. It shares `CpFlightController` with the others, but there is no session, so
+`CpFlightCduConnection` takes the place of `CpFlightConnection`: it connects, retries every 3 seconds and passes bytes on. Both implement
+`ICpFlightLink`, make their transport with `CpFlightTransportFactory` and open it with `CpFlightBackgroundOpen`. `JoystickManager` picks the
+class by the device file (a file with a `Screen` is a CDU) and knows both as `ICpFlightPanel`.
+
+- **Pages.** The CDU registers at `ICduWebsocketHub` with the `PageFeed` of its side, as the WinWing CDUs do, so the same scripts feed it. A CPFlight
+  CDU has no USB product id to look up a script by, so `ScriptRunner` offers it every CDU script and picks by aircraft.
+- **Sending.** A page arrives on another thread and is only stored; the next update compares it with what the CDU shows and sends the areas
+  that differ. Pages that arrive between two updates are skipped, except the last.
+- **Lamps** are outputs like any LED, and are sent together in one message.
+- **Sides.** One device file gives one description per side. The side is stored in the endpoint (`Side`; empty is the first side).
 
 ### Chained modules
 

@@ -7,7 +7,7 @@ namespace MobiFlight.Joysticks.CpFlight
 {
     /// <summary>
     /// Keeps what the config wants on the panel (button LEDs and display windows), remembers what was already sent, and
-    /// sends the difference through a <see cref="CpFlightConnection"/> when the panel is ready. It also lets a knob own
+    /// sends the difference through a <see cref="ICpFlightLink"/> when the panel is ready. It also lets a knob own
     /// its display window after a turn (see <see cref="NoteKnobTurn"/>), and sends a changed LED a second time to catch
     /// a command the panel missed. Everything model specific (which command a LED needs, which outputs clear at stop) comes
     /// from the <see cref="CpFlightDeviceDescription"/>.
@@ -20,7 +20,7 @@ namespace MobiFlight.Joysticks.CpFlight
         private readonly string name;
         private readonly string connectionText;
         private readonly CpFlightDeviceDescription device;
-        private readonly CpFlightConnection connection;
+        private readonly ICpFlightLink connection;
         private readonly Func<DateTime> now;
 
         // What the config wants and what the panel was last sent, per LED (by output id) and per display window (by its command, for example V03).
@@ -88,7 +88,7 @@ namespace MobiFlight.Joysticks.CpFlight
         /// <param name="connection">The link the commands are sent through.</param>
         /// <param name="now">The clock, replaced by a fake one in tests.</param>
         public CpFlightOutputWriter(string name, string connectionText, CpFlightDeviceDescription device,
-            CpFlightConnection connection, Func<DateTime> now)
+            ICpFlightLink connection, Func<DateTime> now)
         {
             ArgumentNullException.ThrowIfNull(device);
             ArgumentNullException.ThrowIfNull(connection);

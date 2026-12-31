@@ -22,6 +22,9 @@ namespace MobiFlightCpFlight.Session
         /// <summary>The model cannot be connected the way the entry says (for example a USB-only model by TCP/IP).</summary>
         ConnectionNotSupported,
 
+        /// <summary>The model does not have the side the entry says (captain or first officer).</summary>
+        SideInvalid,
+
         /// <summary>Another panel of the same model already uses the name.</summary>
         NameInUse,
 
@@ -78,6 +81,7 @@ namespace MobiFlightCpFlight.Session
                 CpFlightProblemCode.NameInvalid => $"{label}: the name must be 1 to 16 letters, digits, '-' or '_'.",
                 CpFlightProblemCode.ModelUnknown => $"{label}: the model is not known.",
                 CpFlightProblemCode.ConnectionNotSupported => $"{label}: the model cannot be connected this way.",
+                CpFlightProblemCode.SideInvalid => $"{label}: the model has no such side.",
                 CpFlightProblemCode.NameInUse => $"{label}: another panel of this model already uses this name.",
                 CpFlightProblemCode.PortInvalid => $"{label}: the serial port must look like COM5.",
                 CpFlightProblemCode.HostMissing => $"{label}: enter the host name or IP address.",

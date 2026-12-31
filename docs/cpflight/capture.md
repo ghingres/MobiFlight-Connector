@@ -48,7 +48,7 @@ connects late; the question is cheap and does not list the serial ports.
 
 The files are written to the `CpFlightCaptures` folder, next to MobiFlight's own `log.txt`, one file per start of
 MobiFlight, named `cpflight-capture_<model>-<panel name>_<date>_<time>.log` (UTC). The panel name is the one chosen when the panel was added
-(for example `CAPT` and `FO` for two CDUs on TCP/IP): the file holds no address, so the name is what tells two panels of
+(for example `CAPT` and `FO` for two CDUs on TCP/IP; the name does not set the side): the file holds no address, so the name is what tells two panels of
 one model apart. Name them clearly before you send captures in. Capturing is off unless the panel's `CaptureTraffic`
 setting is on, and the size of a file is limited to 20 MiB: the capture then stops with a last line that says so, and the
 panel keeps working.

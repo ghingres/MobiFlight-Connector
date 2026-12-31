@@ -39,7 +39,15 @@ namespace MobiFlight.BrowserMessages.Outgoing
 
         /// <summary>The TCP port a new TCP/IP panel of this model starts with; the general default when the catalogue gives none.</summary>
         public int DefaultTcpPort { get; set; }
+
+        /// <summary>The sides the model can be used on, the default one first. Empty for a model without sides.</summary>
+        public List<CpFlightSideOption> Sides { get; set; } = [];
     }
+
+    /// <summary>A side a CDU can be used on, as the dialog offers it.</summary>
+    /// <param name="Id">The value stored in the endpoint, for example "FO".</param>
+    /// <param name="Label">The name shown in the dialog.</param>
+    internal sealed record CpFlightSideOption(string Id, string Label);
 
     /// <summary>
     /// Tells the frontend everything the CPFlight dialog needs: what is configured, what can be configured and

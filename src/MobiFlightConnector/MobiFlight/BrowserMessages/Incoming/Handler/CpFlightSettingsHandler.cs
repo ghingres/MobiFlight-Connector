@@ -374,7 +374,8 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 return;
             }
 
-            var problems = CpFlightEndpointList.Validate(message.Endpoints, GetConnectionsByModel(GetModelOptions()));
+            var models = GetModelOptions();
+            var problems = CpFlightEndpointList.Validate(message.Endpoints, GetConnectionsByModel(models), GetSidesByModel(models));
             if (problems.Count > 0)
             {
                 Log.Instance.log($"CPFlight settings not saved: {string.Join(" ", problems.Select(problem => problem.Describe()))}", LogSeverity.Warn);
@@ -500,6 +501,8 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 FamilyLabel = family?.Label ?? string.Empty,
                 DefaultHost = catalogModel?.TcpDefaults?.Host ?? string.Empty,
                 DefaultTcpPort = catalogModel?.TcpDefaults?.Port ?? CpFlightEndpoint.DefaultTcpPort,
+                Sides = CpFlightDeviceCatalog.FindSides(device.Model).Where(side => side.Cdu is not null)
+                    .Select(side => new CpFlightSideOption(side.Cdu.Side.Id, side.Cdu.Side.Label)).ToList(),
             };
         }
 
@@ -517,6 +520,9 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
 
         private static Dictionary<string, IReadOnlyList<CpFlightEndpointType>> GetConnectionsByModel(List<CpFlightModelOption> options)
             => options.ToDictionary(option => option.Model, option => (IReadOnlyList<CpFlightEndpointType>)option.Connections);
+
+        private static Dictionary<string, IReadOnlyList<string>> GetSidesByModel(List<CpFlightModelOption> options)
+            => options.ToDictionary(option => option.Model, option => (IReadOnlyList<string>)option.Sides.Select(side => side.Id).ToList());
 
         /// <summary>Lists the serial ports: likely CPFlight panels (FTDI chips) first, then all others in name order.</summary>
         private static List<CpFlightPortOption> ListSerialPorts()

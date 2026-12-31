@@ -1,0 +1,69 @@
+{
+  "$schema": "cpflight-device.schema.json",
+  "$comment": "The Ethernet control display unit. The messages to the CDU come from recordings of CPFlight's own software; none of it has been checked on a CDU yet. The keys are those of device.cdu.json: CPFlight's key list is the same for both, but how the CDU sends them over Ethernet has not been recorded. The last digit of a key message is the side (1 captain, 2 first officer). Every character is one byte; \\u00B0 is the byte B0. What is not certain has a $comment that starts with GUESS or NOT KNOWN, or a lamp Description that starts with GUESS; everything else was read from the recordings. How to maintain this file: docs/adding-a-device.md and docs/json-files.md.",
+  "Model": "CDU737PRO",
+  "Label": "CPFlight CDU737PRO control display unit (Ethernet)",
+  "Connections": ["Tcp"],
+  "Joystick": {"InstanceName": "CPFlight CDU737PRO {Name}", "VendorId": "0x0403", "ProductId": "0x6001"},
+  "KeysFrom": "device.cdu.json",
+  "Sides": [
+    {"Id": "CAPT", "Label": "Captain", "PageFeed": "/winwing/cdu-captain", "Placeholders": {"Name": "CAPT", "Unit": "1"}},
+    {"Id": "FO", "Label": "First officer", "PageFeed": "/winwing/cdu-co-pilot", "Placeholders": {"Name": "F/O", "Unit": "2"}}
+  ],
+  "Messages": {
+    "$comment": "GUESS: the CDU is expected to send the bare key texts of KeysFrom (pLK11, rLK11), and IgnoreReceived is what may stand around them. KbLt50 was recorded, but what it does is NOT KNOWN; it could be the backlight.",
+    "Start": "!",
+    "End": "^",
+    "OnConnect": ["KbLt50"],
+    "IgnoreReceived": "!^\u0000\r\n"
+  },
+  "Screen": {
+    "$comment": "NOT KNOWN: the code for reverse text. PMDG can mark a character as reverse; it is shown as normal text.",
+    "Areas": [
+      {"Name": "Page", "FirstRow": 1, "LastRow": 13, "Command": "Wr01"},
+      {"Name": "Scratchpad", "FirstRow": 14, "LastRow": 14, "Command": "Wr14"}
+    ],
+    "RowStart": "@b@w",
+    "RowEnd": "",
+    "Sizes": [
+      {"MobiFlight": 0, "Name": "Large", "Send": "@b"},
+      {"MobiFlight": 1, "Name": "Small", "Send": "@s"}
+    ],
+    "Colours": [
+      {"MobiFlight": "w", "Name": "White", "Send": "@w"},
+      {"MobiFlight": "g", "Name": "Green", "Send": "@g"},
+      {"MobiFlight": "m", "Name": "Magenta", "Send": "@m"},
+      {"MobiFlight": "e", "Name": "Grey", "Send": "@d", "$comment": "The code was recorded; that it is the dim text MobiFlight calls grey is a GUESS."},
+      {"MobiFlight": "a", "Name": "Amber (no code known, shown white)", "Send": "@w", "$comment": "NOT KNOWN: no recording shows this colour, so white is sent."},
+      {"MobiFlight": "c", "Name": "Cyan (no code known, shown white)", "Send": "@w", "$comment": "NOT KNOWN: no recording shows this colour, so white is sent."},
+      {"MobiFlight": "r", "Name": "Red (CPFlight's software sends white)", "Send": "@w", "$comment": "Recorded: CPFlight's software sends white for red text. Whether the CDU has a code for red is NOT KNOWN."},
+      {"MobiFlight": "y", "Name": "Yellow (no code known, shown white)", "Send": "@w", "$comment": "NOT KNOWN: no recording shows this colour, so white is sent."},
+      {"MobiFlight": "o", "Name": "Blue (no code known, shown white)", "Send": "@w", "$comment": "NOT KNOWN: no recording shows this colour, so white is sent."},
+      {"MobiFlight": "k", "Name": "Khaki (no code known, shown white)", "Send": "@w", "$comment": "NOT KNOWN: no recording shows this colour, so white is sent."}
+    ],
+    "UnknownColour": "@w",
+    "Characters": [
+      {"MobiFlight": "°", "Name": "Degree sign", "Send": "\u00B0"},
+      {"MobiFlight": "☐", "Name": "Empty box", "Send": "\u0008"},
+      {"MobiFlight": "←", "Name": "Left arrow", "Send": "\u00A1"},
+      {"MobiFlight": "→", "Name": "Right arrow", "Send": "\u00A2"},
+      {"MobiFlight": "↑", "Name": "Up arrow (probably)", "Send": "\u00A3", "$comment": "GUESS: PMDG uses the bytes A1 to A4 for the four arrows, and CPFlight sends the same bytes for left and right."},
+      {"MobiFlight": "↓", "Name": "Down arrow (probably)", "Send": "\u00A4", "$comment": "GUESS, as for the up arrow."}
+    ],
+    "UnknownCharacter": " "
+  },
+  "Lamps": {
+    "Command": "StLD[Lamps]",
+    "On": "1",
+    "Off": "0",
+    "Positions": [
+      {"Position": 1, "Id": "EXEC LED", "Description": "Read from a recording of the CPFlight software."},
+      {"Position": 2, "Id": "DSPY LED", "Description": "GUESS: taken from the order of the lamps in CPFlight's list for the other CDU."},
+      {"Position": 3, "Id": "FAIL LED", "Description": "GUESS, as for DSPY."},
+      {"Position": 4, "Id": "MSG LED", "Description": "GUESS: a recording shows this lamp on, and CPFlight's list has MSG in the same place."},
+      {"Position": 5, "Id": "OFST LED", "Description": "GUESS, as for DSPY."},
+      {"Position": 6, "Id": "LEFT YELLOW LED", "Description": "GUESS, as for DSPY."},
+      {"Position": 7, "Id": "RIGHT YELLOW LED", "Description": "GUESS, as for DSPY."}
+    ]
+  }
+}

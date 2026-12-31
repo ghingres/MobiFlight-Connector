@@ -25,7 +25,7 @@ namespace MobiFlightCpFlight.Protocol
         public const string SchemaFileName = "cpflight-config.schema.json";
 
         /// <summary>The protocols that have code behind them. The schema lists the same keys.</summary>
-        private static readonly string[] KnownProtocols = [CpFlightFamilyInfo.McpAsciiProtocol];
+        private static readonly string[] KnownProtocols = [CpFlightFamilyInfo.McpAsciiProtocol, CpFlightFamilyInfo.CduAsciiProtocol];
 
         private static readonly object Gate = new object();
         private static List<CpFlightFamilyInfo> loadedFamilies;

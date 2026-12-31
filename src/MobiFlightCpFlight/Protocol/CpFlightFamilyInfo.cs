@@ -59,6 +59,9 @@ namespace MobiFlightCpFlight.Protocol
         /// <summary>The wire protocol key of the MCP737 text protocol.</summary>
         public const string McpAsciiProtocol = "mcp-ascii";
 
+        /// <summary>The wire protocol key of the Ethernet CDU: framed messages for the screen and the lamps, no Q001.</summary>
+        public const string CduAsciiProtocol = "cdu-ascii";
+
         /// <summary>Short unique name, for example MCP.</summary>
         public string Id { get; }
 

@@ -3,6 +3,9 @@
 The MCP737PRO2 and PRO3 have an Ethernet socket. In the CPFlight panels dialog, a PRO can be added with a host (or IP
 address), a TCP port and a connect timeout instead of a COM port. The EL and NG are USB only.
 
+The CDU737PRO is TCP/IP only and speaks another language: see [The Ethernet CDU](#the-ethernet-cdu) below. Everything
+up to that section is about the PRO.
+
 ## What is assumed
 
 CPFlight has not published the TCP/IP protocol, and nobody has captured it yet. `CpFlightTcpTransport` assumes:
@@ -37,6 +40,28 @@ other side, or the operating system's keep-alive probes (first after 10 s of sil
 nothing there. The log then says `The TCP/IP connection to <host>:<port> closed (panel switched off, cable pulled or
 network lost).` MobiFlight reconnects from step 1 after 3 seconds, the same as for a pulled USB cable. If the panel was
 left in an old session, the existing recovery sends `K999` and starts again, up to twice, exactly as on USB.
+
+## The Ethernet CDU
+
+The CDU737PRO listens on port 6000. What MobiFlight sends was read from recordings of CPFlight's own software talking to a
+stand-in for the CDU, so the format of the screen and the lamps is known. **Nothing has been checked on a real CDU.**
+
+- There is no greeting, no answer to wait for and no keep-alive message: MobiFlight connects, sends the messages of
+  `OnConnect`, then the screen and the lamps. Steps 3 to 5 of the table above do not exist.
+- A message starts with `!` and ends with `^`. There is no NUL at the end. A character is one byte.
+- `Wr01` carries rows 1 to 13 and `Wr14` the scratchpad (row 14), 24 characters a row; `StLD` carries the seven lamps.
+- Only what changed is sent. After a lost connection everything is sent again.
+- **How the CDU sends its keys has not been recorded.** MobiFlight expects the texts of CPFlight's key list (`pLK11` for a
+  press, `rLK11` for the release) and finds them wherever they stand in what arrives. Text that is not a key is written to
+  the log, each text once and at most 20 of them, so the first real CDU shows whether this is right.
+- The last digit of a key is the side set in the menu of the CDU: 1 for the captain, 2 for the first officer. When keys of the other side
+  arrive, the log says once that the side in MobiFlight and in the CDU differ.
+- **Reverse text** is shown as normal text: PMDG can mark a character as reverse, but no code for it is known. The bytes of the up and down
+  arrows are guesses.
+- Colour samples that PMDG draws on its COLORS pages are not in the data it gives to other programs, so no CDU can show them.
+- When a config stops, the lamps go off and the screen stays. When MobiFlight closes, the screen is cleared too.
+
+All these texts are in `device.cdu737pro.json`. [adding-a-device.md](adding-a-device.md#a-cdu-with-a-screen) explains the fields.
 
 ## Seeing the traffic
 
