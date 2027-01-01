@@ -104,7 +104,65 @@ namespace MobiFlightCpFlight.Session.Tests
 
             // Assert
             Assert.AreEqual(CpFlightProbeOutcome.Silent, result.Outcome);
-            CollectionAssert.AreEqual(new[] { "Q001\\0", "K999\\0" }, scriptedPort.Written);
+            Assert.AreEqual(1, scriptedPort.OpenCount);
+            Assert.AreEqual("K999\\0", scriptedPort.Written[^1]);
+            Assert.IsTrue(scriptedPort.Written.SkipLast(1).All(text => text == "Q001\\0"));
+            Assert.IsLessThanOrEqualTo(17, scriptedPort.Written.Count);
+        }
+
+        [TestMethod]
+        public void Run_ShouldRecognizeThePanel_WhenItDropsTheFirstQ001()
+        {
+            // Arrange: as after MobiFlight's Arduino check, the panel answers only the sixth Q001.
+            // Act
+            var result = CpFlightProbe.Run(scriptedPort, CpFlightProbe.DefaultTimeout, clock.Read, span =>
+            {
+                clock.AdvanceMs((int)span.TotalMilliseconds);
+                if (scriptedPort.Written.Count == 6) scriptedPort.Receive("KCPF", "CPMCP737EL116");
+            });
+
+            // Assert
+            Assert.AreEqual(CpFlightProbeOutcome.Recognized, result.Outcome);
+            Assert.AreEqual("MCP737EL", result.Model);
+        }
+
+        [TestMethod]
+        public void Run_ShouldResetAndAskAgain_WhenThePanelSendsSwitchPositionsInsteadOfItsModel()
+        {
+            // Arrange
+            scriptedPort.Receive("K037", "K041", "K019", "K018");
+            var answered = false;
+
+            // Act
+            var result = CpFlightProbe.Run(scriptedPort, CpFlightProbe.DefaultTimeout, clock.Read, span =>
+            {
+                clock.AdvanceMs((int)span.TotalMilliseconds);
+                if (answered || scriptedPort.OpenCount < 2) return;
+                answered = true;
+                scriptedPort.Receive("KCPF", "CPMCP737EL116");
+            });
+
+            // Assert
+            Assert.AreEqual(CpFlightProbeOutcome.Recognized, result.Outcome);
+            CollectionAssert.AreEqual(new[] { "Q001\\0", "K999\\0", "Q001\\0", "K999\\0" }, scriptedPort.Written);
+        }
+
+        [TestMethod]
+        public void Run_ShouldStopAfterTheLastAttempt_WhenTheDeviceNeverSendsItsModel()
+        {
+            // Arrange
+            // Act
+            var result = CpFlightProbe.Run(scriptedPort, CpFlightProbe.DefaultTimeout, clock.Read, span =>
+            {
+                clock.AdvanceMs((int)span.TotalMilliseconds);
+                scriptedPort.Receive("K037");
+            });
+
+            // Assert
+            Assert.AreEqual(CpFlightProbeOutcome.Silent, result.Outcome);
+            Assert.AreEqual(CpFlightProbe.MaxAttempts, scriptedPort.OpenCount);
+            Assert.Contains("not its model", result.Message);
+            Assert.IsFalse(scriptedPort.IsOpen);
         }
 
         [TestMethod]

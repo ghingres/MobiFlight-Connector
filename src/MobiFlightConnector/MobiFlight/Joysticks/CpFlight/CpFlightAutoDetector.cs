@@ -71,7 +71,7 @@ namespace MobiFlight.Joysticks.CpFlight
                     return null;
 
                 default:
-                    Log.Instance.log($"CPFlight auto-detect: {portName} is not a CPFlight panel.", LogSeverity.Debug);
+                    Log.Instance.log($"CPFlight auto-detect: {portName} is not a CPFlight panel. {result.Message}", LogSeverity.Info);
                     return null;
             }
         }

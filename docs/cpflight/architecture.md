@@ -44,7 +44,7 @@ JSON files (device, catalogue, definition)      CPFlight panel (USB or TCP/IP)
 | `CpFlightCduKeyDecoder` | Finds the key texts in what the CDU sends. |
 | `CpFlightFamilyCatalog`, `CpFlightConfig` | The configuration file `cpflight.config.json`: families, device links, connection defaults and the module table. |
 | `CpFlightOffsetStore` | The last value of every offset a panel reported (radio frequencies and so on). One shared instance, memory only. |
-| `CpFlightPortLocator`, `CpFlightProbe` | Auto-detect: find USB serial ports that look like a CPFlight panel and ask them with one `Q001`. |
+| `CpFlightPortLocator`, `CpFlightProbe` | Auto-detect: find USB serial ports that look like a CPFlight panel and ask them with `Q001`, repeated every 250 ms until something answers (at most 4 s). One `Q001` is not enough: a real MCP737EL drops it just after MobiFlight looked for an Arduino on the port. A panel that answers without its model is reset and asked once more. |
 | `CpFlightProblem` | The codes the settings dialog uses for what is wrong with a list. |
 
 ## The MobiFlight side (`MobiFlight.Joysticks.CpFlight`)

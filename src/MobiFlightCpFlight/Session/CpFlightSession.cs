@@ -168,8 +168,8 @@ namespace MobiFlightCpFlight.Session
         public event EventHandler<string> HandlerFault;
 
         /// <param name="resendQ001">
-        /// Resend Q001 every 250 ms while no byte has arrived (the panel drops it for 2.4 s after a reset). Switch off to
-        /// probe an unknown device with a single Q001.
+        /// Resend Q001 every 250 ms while no byte has arrived (the panel drops it for 2.4 s after a reset, and just after
+        /// MobiFlight looked for an Arduino on the port). Switch off to send a single Q001.
         /// </param>
         /// <param name="device">
         /// The keys of the panel being driven; the session needs it to tell switch positions from momentary keys.
