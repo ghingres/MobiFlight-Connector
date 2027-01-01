@@ -491,12 +491,24 @@ test.describe("CPFlight panels dialog", () => {
       await expect(dialog.getByTestId("cpflight-capture-section")).toBeHidden()
     })
 
+    await test.step("The capture folder can be opened while capture is off", async () => {
+      await mobiFlightPage.trackCommand("CommandOpenCpFlightCaptureFolder")
+      await expect(
+        dialog.getByText(/Finished recordings are kept here/),
+      ).toBeVisible()
+      await dialog.getByRole("button", { name: "Open capture folder" }).click()
+      const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
+      expect(commands.map((c) => c.key)).toEqual([
+        "CommandOpenCpFlightCaptureFolder",
+      ])
+    })
+
     await test.step("Switching it on makes Apply available and sends the flag", async () => {
       await capture.click()
       await dialog.getByRole("button", { name: "Apply changes" }).click()
       const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
-      expect(commands).toHaveLength(1)
-      const payload = (commands[0] as CommandUpdateCpFlightSettings).payload
+      expect(commands).toHaveLength(2)
+      const payload = (commands[1] as CommandUpdateCpFlightSettings).payload
       expect(payload.Endpoints[0].CaptureTraffic).toBe(true)
     })
   })
@@ -587,6 +599,9 @@ test.describe("CPFlight panels dialog", () => {
     })
 
     await test.step("Open the capture folder", async () => {
+      await expect(
+        dialog.getByText(/Finished recordings are kept here/),
+      ).toBeHidden()
       await dialog.getByRole("button", { name: "Open capture folder" }).click()
       const commands = (await mobiFlightPage.getTrackedCommands()) ?? []
       expect(commands.map((c) => c.key)).toContain(

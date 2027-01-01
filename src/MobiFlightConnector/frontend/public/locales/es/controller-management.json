@@ -139,6 +139,7 @@
         "MarkButton": "Mark",
         "Marked": "Note added.",
         "OpenFolder": "Open capture folder",
+        "FolderHint": "Finished recordings are kept here. The newest cpflight-capture file is the last one.",
         "Checklist": {
           "Title": "Guided checklist",
           "Progress": "Step {{current}} of {{total}}",
@@ -208,7 +209,7 @@
           "OnFor": "{{output}} on for {{name}}",
           "OffFor": "{{output}} off for {{name}}"
         },
-        "SendFile": "When you are finished, press Open capture folder and send this file: {{file}}",
+        "SendFile": "When you are finished, untick Capture traffic and press Apply changes, so the file is complete. Then open this window again, press Open capture folder and send this file: {{file}}",
         "Targets": {
           "Title": "Panels to test",
           "Hint": "Work through them in any order. Your place in each one is kept until you close MobiFlight.",

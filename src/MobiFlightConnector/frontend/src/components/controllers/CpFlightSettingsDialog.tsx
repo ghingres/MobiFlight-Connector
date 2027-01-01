@@ -1776,11 +1776,20 @@ const CpFlightSettingsDialog = () => {
                       )
                     },
                   )}
-                  <div>
-                    <Button variant="outline" onClick={openCaptureFolder}>
-                      {t("ControllerManagement.CpFlight.Capture.OpenFolder")}
-                    </Button>
-                  </div>
+                </div>
+              )}
+
+              {/* Outside the capture section: a file is complete, and ready to send, only after capture is switched off. */}
+              {stored && stored.Endpoints.length > 0 && (
+                <div className="flex flex-row items-center gap-3">
+                  <Button variant="outline" onClick={openCaptureFolder}>
+                    {t("ControllerManagement.CpFlight.Capture.OpenFolder")}
+                  </Button>
+                  {!stored.Endpoints.some((e) => e.CaptureTraffic) && (
+                    <span className="text-muted-foreground text-sm">
+                      {t("ControllerManagement.CpFlight.Capture.FolderHint")}
+                    </span>
+                  )}
                 </div>
               )}
 

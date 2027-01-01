@@ -17,7 +17,10 @@ checklist are in place.
 3. Do one thing with the panel (turn a knob, press a button, flip a switch), type what you did in the note box, for
    example `turned the NAV1 standby knob right three clicks`, and press **Mark** (or Enter). The note is written to the
    file at that moment, so the traffic just before it belongs to the action. Wait a second between actions.
-4. Press **Open capture folder** to find the file and send it to the developers. Untick the box and Apply to stop.
+4. When you are finished, untick **Capture traffic** and press **Apply changes**. This stops the recording, so the file
+   is complete.
+5. Open the window again and press **Open capture folder**. The button is there whenever a panel is in the list, also
+   when nothing is recording. Send the newest `cpflight-capture_` file to the developers.
 
 ## The guided checklist
 
