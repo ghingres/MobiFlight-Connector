@@ -412,8 +412,23 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                 $"CPFlight settings saved: {message.Endpoints.Count} panel(s), auto-detect {(message.AutoDetect ? "on" : "off")}.",
                 LogSeverity.Info);
 
+            // First the port list, because restarting the controllers publishes it.
+            RefreshPorts();
             RestartControllers();
             TryPublishCurrentSettings(problems: []);
+        }
+
+        /// <summary>Stops listing the port of a new panel as an Arduino. A failure only leaves the old name in the list, so it is logged.</summary>
+        private void RefreshPorts()
+        {
+            try
+            {
+                getExecutionManager()?.RefreshCpFlightPorts();
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Failed to refresh the port list after a CPFlight settings change: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         /// <summary>Publishes the settings and logs, instead of throwing, when that is not possible.</summary>

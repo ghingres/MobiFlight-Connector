@@ -1,4 +1,5 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MobiFlightCpFlight.Session;
 using Moq;
 using System.Collections.Generic;
 using System.Linq;
@@ -158,6 +159,53 @@ namespace MobiFlight.Tests
             {
                 settings.IgnoreComPorts = originalIgnoreComPorts;
                 settings.IgnoredComPortsList = originalIgnoredComPortsList;
+            }
+        }
+
+        #endregion
+
+        #region CPFlight ports
+
+        [TestMethod]
+        [DataRow("TestBoard", null, "COM5", MobiFlightModule.TYPE_CPFLIGHT, DisplayName = "Arduino without firmware")]
+        [DataRow(MobiFlightModule.TYPE_BUSYPORT, null, "COM5", MobiFlightModule.TYPE_CPFLIGHT, DisplayName = "Busy port")]
+        [DataRow("TestBoard", null, "COM6", "TestBoard", DisplayName = "Port of no panel")]
+        [DataRow("TestBoard", "2.5.1", "COM5", "TestBoard", DisplayName = "Board with MobiFlight firmware")]
+        [DataRow(MobiFlightModule.TYPE_IGNORED, null, "COM5", MobiFlightModule.TYPE_IGNORED, DisplayName = "Ignored port")]
+        public void RefreshCpFlightPorts_ShouldReplaceOnlyUnusedPortsOfPanels_WhenPanelIsAdded(string type, string version, string port, string expectedType)
+        {
+            // Arrange
+            var settings = MobiFlightProperties.Settings.Default;
+            var originalEndpoints = settings.CpFlightEndpoints;
+            var cache = new TestableMobiFlightCache();
+            var board = CreateMinimalBoard();
+            cache.GetAvailableComModules().Add(new MobiFlightModuleInfo { Port = "COM1", Type = "Other", Name = "Other", Board = board });
+            cache.GetAvailableComModules().Add(new MobiFlightModuleInfo
+            {
+                Port = port, Type = type, Version = version, Name = "Before", Board = board, HardwareId = "VID_0403+PID_6001"
+            });
+
+            try
+            {
+                settings.CpFlightEndpoints = CpFlightEndpointList.Serialize([new CpFlightEndpoint { Name = "1", Port = "COM5" }]);
+
+                // Act
+                cache.RefreshCpFlightPorts();
+
+                // Assert
+                Assert.HasCount(2, cache.GetAvailableComModules());
+                Assert.AreEqual("Other", cache.GetAvailableComModules()[0].Type);
+                var entry = cache.GetAvailableComModules()[1];
+                var expectedName = expectedType == MobiFlightModule.TYPE_CPFLIGHT ? "CPFlight Device at Port COM5" : "Before";
+                Assert.AreEqual(expectedType, entry.Type);
+                Assert.AreEqual(expectedName, entry.Name);
+                Assert.AreEqual(port, entry.Port);
+                Assert.AreEqual("VID_0403+PID_6001", entry.HardwareId);
+                Assert.AreSame(board, entry.Board);
+            }
+            finally
+            {
+                settings.CpFlightEndpoints = originalEndpoints;
             }
         }
 

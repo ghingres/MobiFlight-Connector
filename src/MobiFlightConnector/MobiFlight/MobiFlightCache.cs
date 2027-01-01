@@ -257,16 +257,46 @@ namespace MobiFlight
         private void OnCpFlightPortDetected(PortDetails portDetails)
         {
             Log.Instance.log($"Skipping {portDetails.Name} since it is used by a CPFlight device.", LogSeverity.Info);
-            var cpFlightPort = new MobiFlightModuleInfo()
-            {
-                Port = portDetails.Name,
-                Type = MobiFlightModule.TYPE_CPFLIGHT,
-                Name = $"CPFlight Device at Port {portDetails.Name}",
-                Board = portDetails.Board,
-                HardwareId = portDetails.HardwareId
-            };
+            AvailableComModules.Add(CreateCpFlightPort(portDetails.Name, portDetails.Board, portDetails.HardwareId));
+        }
 
-            AvailableComModules.Add(cpFlightPort);
+        /// <summary>The list entry for a port that a CPFlight panel uses. No firmware is offered for this type.</summary>
+        private static MobiFlightModuleInfo CreateCpFlightPort(string port, Board board, string hardwareId)
+        {
+            return new MobiFlightModuleInfo()
+            {
+                Port = port,
+                Type = MobiFlightModule.TYPE_CPFLIGHT,
+                Name = $"CPFlight Device at Port {port}",
+                Board = board,
+                HardwareId = hardwareId
+            };
+        }
+
+        /// <summary>
+        /// Replaces the entries of ports that now belong to a configured CPFlight panel, so that a panel added while
+        /// MobiFlight runs is no longer listed as an Arduino and gets no firmware offer.
+        /// </summary>
+        /// <remarks>
+        /// Ports are only identified when they are detected, and a new panel was detected before it was added. Its FTDI
+        /// chip is also on some Arduino Mega boards, so it was listed as one until the next start. The entry is replaced
+        /// without opening the port, because the panel connection is about to use it. Left alone are ignored ports (the
+        /// same order as at detection) and boards with MobiFlight firmware, which are connected and in use.
+        /// A removed panel keeps its CPFlight entry until the port is detected again.
+        /// </remarks>
+        public void RefreshCpFlightPorts()
+        {
+            for (var index = 0; index < AvailableComModules.Count; index++)
+            {
+                var entry = AvailableComModules[index];
+                var keepsItsEntry = entry.HasMfFirmware()
+                    || entry.Type == MobiFlightModule.TYPE_IGNORED
+                    || entry.Type == MobiFlightModule.TYPE_CPFLIGHT;
+                if (keepsItsEntry || !CpFlightSettings.IsPortClaimed(entry.Port)) continue;
+
+                Log.Instance.log($"{entry.Port} is now used by a CPFlight device and no longer listed as {entry.Name}.", LogSeverity.Info);
+                AvailableComModules[index] = CreateCpFlightPort(entry.Port, entry.Board, entry.HardwareId);
+            }
         }
 
         private void OnBusyPortDetected(ConnectResult connectResult, PortDetails portDetails)

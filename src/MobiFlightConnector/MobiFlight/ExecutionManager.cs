@@ -864,6 +864,15 @@ namespace MobiFlight
         }
 
         /// <summary>
+        /// Lists the ports of newly added CPFlight panels as CPFlight instead of Arduino. It does not publish the list:
+        /// <see cref="RestartJoystickManager"/>, which follows a CPFlight settings change, does.
+        /// </summary>
+        public virtual void RefreshCpFlightPorts()
+        {
+            mobiFlightCache.RefreshCpFlightPorts();
+        }
+
+        /// <summary>
         /// Restarts MIDI controller handling so a changed EnableMidiSupport setting takes effect.
         /// </summary>
         public virtual void RestartMidiBoardManager()

@@ -376,6 +376,35 @@ namespace MobiFlightUnitTests.MobiFlight.BrowserMessages.Incoming.Handler
         }
 
         [TestMethod]
+        public void Handle_ShouldRefreshPortsBeforeTheRestart_WhenListIsValid()
+        {
+            // Arrange
+            List<string> calls = [];
+            mockExecutionManager.Setup(m => m.RefreshCpFlightPorts()).Callback(() => calls.Add("ports"));
+            mockExecutionManager.Setup(m => m.RestartJoystickManager()).Callback(() => calls.Add("restart"));
+
+            // Act
+            handler.Handle(new CommandUpdateCpFlightSettings { Endpoints = [new CpFlightEndpoint { Name = "1", Port = "COM5" }] });
+
+            // Assert
+            CollectionAssert.AreEqual(new List<string> { "ports", "restart" }, calls);
+        }
+
+        [TestMethod]
+        public void Handle_ShouldStillRestartControllers_WhenRefreshingPortsFails()
+        {
+            // Arrange
+            mockExecutionManager.Setup(m => m.RefreshCpFlightPorts()).Throws(new InvalidOperationException("refresh failed"));
+
+            // Act
+            handler.Handle(new CommandUpdateCpFlightSettings { Endpoints = [new CpFlightEndpoint { Name = "1", Port = "COM5" }] });
+
+            // Assert
+            mockExecutionManager.Verify(m => m.RestartJoystickManager(), Times.Once);
+            Assert.HasCount(1, publishedUpdates);
+        }
+
+        [TestMethod]
         public void Handle_ShouldStillPublishSettings_WhenRestartFails()
         {
             // Arrange
